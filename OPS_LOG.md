@@ -12,6 +12,23 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-11-29 (Sun) / 2026-11-28 (Sat)
+
+- **Daily safety check 11-29 04:41 UTC, covering 11-28 too:** bot alive on `ae833ad` (ready,
+  scheduler heartbeat and eToro value history fresh at 04:40, reconciliation ok, no halt, kill
+  switch off and unchanged since 11-07, worker never restarted, paper mode, real trading off).
+  No safety event since the 11-27 check. Paper's COST, WMT and DIS and eToro's PYPL and SPY
+  unchanged; eToro cash $2,990.20. Markets shut since 18:00 UTC on 11-27.
+- **The 11-28 check did not finish:** its database query waited for an approval nobody was there
+  to give, and the session restarted. The 11-29 check used the hosted data and the Railway error
+  log, which need none. The task's stored prompt now names those first and the database only as
+  a fallback, as the hourly watch's already does.
+- **Error log since 11-27 04:40 UTC, all harmless:** a 404 from eToro's `/trading/info/pnl`
+  about every 31 minutes (the endpoint has never existed for this account; the client catches it
+  and reads the portfolio instead, `etoro_client.py:98`, but logs it at error level); and one
+  eToro read timeout at 10:27 UTC on 11-28 in the backup-stop check, which read normally on the
+  next pass and halted nothing.
+
 ## 2026-11-27 (Fri — half day, close 13:00 New York)
 
 - **Daily safety check 04:42 UTC:** bot alive on `ae833ad` (ready, scheduler heartbeat fresh,
