@@ -31,6 +31,10 @@ without explicit operator sign-off recorded here.
   ticks and ran 121.4 and 89.5 s, so the auto-propose pass ran after 130 s (the 165 s scan stop
   less rule 2's 35 s, `PROPOSAL_SECONDS`) and refused them. Nothing brought them back:
   `deferred_exploration` took 0.0 s in the next ticks.
+- **By the close it was 6 of 6:** four more at 20:48 UTC, NFLX, AVGO, XOM and CSCO (scores 47.2
+  to 63.5; paper holds none of them), the same key and the same refusal. The session ended with
+  22 scans with candidates and 44 candidates: 33 `exploration_lane_focus_only`, 6
+  `paper_only_cadence_budget_spent`, 5 on evidence and governance; no proposal.
 - **It is structural, not a slow tick.** The eight swing scans between 17:58 and 19:46 UTC
   started 74.9 to 104.9 s into their ticks and ran 74.1 to 121.4 s: the earliest ended at
   159.9 s, none before 130 s. The exploration lane met the same wall
