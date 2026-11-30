@@ -46,6 +46,25 @@ without explicit operator sign-off recorded here.
   paper-only proposal a pass, the eToro account's symbols, paper's day and book headroom,
   automatic only, the tag), and it starts no later than the pass's entry deadline
   (`paper_only_pass_time_spent`). Funnel: `paper_only_deferred_kept`.
+- **Independent review (a separate agent, the code not the conclusion):** no way found for a
+  kept candidate to be proposed untagged, and no gate or cap loosened; it ran verdict changes
+  between the scan and the tick in both directions, both evidence switches turned off, a stale
+  verdicts read, verdict shorts, crypto and a riders'-pass keep: each was tagged or not proposed.
+  Three findings, all fixed before the deploy:
+  1. The pass's order puts a main-gate paper-only entry ahead of the lane's, so beside two kept
+     focus candidates it took the second one's entry window (simulated: UBER and V placed, ADP
+     refused `exploration_lane_pass_time_spent`), and it has no entry-drift read of its own.
+     Fixed: a pass with a kept focus candidate takes the lane's candidates alone, exactly as
+     before today; the paper-only ones of that tick wait for a scan to find them again.
+  2. Places were filled before any symbol rule is read, so two unplaceable candidates could push
+     out a placeable third. The allowance is 3, not 2 (the pass still makes one proposal).
+  3. A key refused as the other kind replaced its kept copy without that kind's allowance being
+     checked. It now gives its place up and takes one of the new kind's, or none.
+- **Stated, not changed:** a paper-only entry this pass places counts toward its correlation
+  group's daily entries like one a scan's own pass places (`paper_only.py` rule 4, operator
+  10-22), so a focus signal in that group later that day is refused
+  `exploration_lane_headroom_correlation_bucket`. Option B's rule, live again now that these
+  entries can be placed; put to the operator.
 
 ## 2026-11-29 (Sun) / 2026-11-28 (Sat)
 
