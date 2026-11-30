@@ -65,6 +65,15 @@ without explicit operator sign-off recorded here.
   10-22), so a focus signal in that group later that day is refused
   `exploration_lane_headroom_correlation_bucket`. Option B's rule, live again now that these
   entries can be placed; put to the operator.
+- **Tests:** `tests/test_paper_only_deferred.py`, 15 cases (a late refusal proposed at the next
+  tick with the `oos_only` tag; every rule again, here the day's headroom gone by then; a spent
+  budget in that pass not kept again; a verdict that passes or fails by then, lane off: nothing
+  proposed; evidence failing by then with the lane on: the lane's entry and tag; only the spent
+  budget alone keeps; one proposal a pass; a held symbol leaves it to the next kept; the two
+  allowances; a key moving kinds; the deadline, at the gate and through the pass; one pass
+  taking both kinds; a kept focus candidate having the pass to itself). 8 of the first 10 fail
+  without the change, and the focus case fails with its rule switched off. Full suite 2,187
+  passed, 6 skipped (2,172 before); `ruff check` clean on the touched files.
 
 ## 2026-11-29 (Sun) / 2026-11-28 (Sat)
 
