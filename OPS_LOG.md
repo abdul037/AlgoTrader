@@ -78,6 +78,10 @@ without explicit operator sign-off recorded here.
   taking both kinds; a kept focus candidate having the pass to itself). 8 of the first 10 fail
   without the change, and the focus case fails with its rule switched off. Full suite 2,187
   passed, 6 skipped (2,172 before); `ruff check` clean on the touched files.
+- **Deployed after the close:** `ae833ad..f102741` pushed to `claude/repo-audit-962zde` at
+  21:07:50 UTC; Railway deployment `787364b1` live by 21:14:02 UTC (`/version` f102741, ready,
+  scheduler running). Paper held COST, WMT and DIS and had nothing in flight; eToro's PYPL and
+  SPY untouched. The first chance for the new path is the 12-01 session.
 
 ## 2026-11-29 (Sun) / 2026-11-28 (Sat)
 
