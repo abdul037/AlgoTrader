@@ -39,6 +39,20 @@ budgeted) could fall due while a pass of that length ran, and maintenance then r
 tick, up to about 230 s of the 240 s cap. So no entry starts within ``ENTRY_SECONDS`` of the
 ledger cycle falling due: a pass that close to it leaves the candidates for the next tick (as a
 tick with the cycle due always did), and the cycle's due time caps the pass's entry deadline.
+
+Paper-only entries of the main gate (2026-11-30). The pass's other paper-only entries (an
+OOS-only one, a short its own verdict admits; app/workflow/paper_only.py rule 2) stand aside
+for the same spent budget (``paper_only_cadence_budget_spent``) and had no second chance: a
+swing scan starts 75 to 105 s into its tick and runs 74 to 121 s, so every one of its
+candidates met that refusal (2 of 2 on 11-30, one in a symbol paper did not hold; all 25
+proposals since 11-16 were exploration entries, 23 of them from this pass). Such a candidate is
+now kept too, in an allowance of its own (``MAX_KEPT_PAPER_ONLY``; the lane's ``MAX_KEPT`` is
+untouched, so a focus cluster is still kept whole), and offered by the same pass on the same
+terms: the pass takes it only while its own verdicts read still makes it paper-only
+(``PaperOnlyPass.is_paper_only``; one whose verdict passes by then is eToro-eligible and is
+left to the next scan), every rule of paper_only.py applies again (one paper-only proposal a
+pass, the eToro account's symbols, paper's day and book, automatic only, the tag), and it
+starts no later than the pass's entry deadline (``paper_only_pass_time_spent``).
 """
 
 from __future__ import annotations
@@ -51,12 +65,18 @@ from typing import Any
 
 MAX_AGE_SECONDS = 300.0
 MAX_KEPT = 5  # 3 until 2026-11-22: a focus cluster is 5 symbols in one scan
-ENTRY_WINDOW_SECONDS = 60.0  # into the tick; no exploration entry of this pass starts later
+# The main gate's paper-only candidates (2026-11-30): the pass proposes one (``MAX_PER_PASS``);
+# the second is there if the first meets a room rule by then.
+MAX_KEPT_PAPER_ONLY = 2
+ENTRY_WINDOW_SECONDS = 60.0  # into the tick; no entry of this pass starts later
 ENTRY_SECONDS = 45.0  # one entry, proposal to fill (36 to 41 s measured), with a margin
 ORIGIN = "exploration_deferred"
+EXPLORATION, PAPER_ONLY = "exploration", "paper_only"  # what a kept candidate was refused as
+_ALLOWANCE = {EXPLORATION: MAX_KEPT, PAPER_ONLY: MAX_KEPT_PAPER_ONLY}
 
 _LOCK = threading.Lock()
-_KEPT: list[tuple[float, Any]] = []  # (time.monotonic() when kept, candidate), oldest first
+# (time.monotonic() when kept, candidate, kind), oldest first
+_KEPT: list[tuple[float, Any, str]] = []
 
 
 def _key(candidate: Any) -> tuple[str, str, str]:
@@ -67,21 +87,22 @@ def _key(candidate: Any) -> tuple[str, str, str]:
     )
 
 
-def keep(candidate: Any, origin: str) -> bool:
-    """Keep a candidate the lane refused only for the tick's spent budget (whether it was)."""
+def keep(candidate: Any, origin: str, kind: str = EXPLORATION) -> bool:
+    """Keep a candidate refused only for the tick's spent budget (whether it was): by the lane
+    (``EXPLORATION``) or as another paper-only entry (``PAPER_ONLY``), each in its allowance."""
 
-    if origin == ORIGIN:
+    if origin == ORIGIN or kind not in _ALLOWANCE:
         return False
     key, now = _key(candidate), time.monotonic()
     with _LOCK:
         _KEPT[:] = [entry for entry in _KEPT if now - entry[0] <= MAX_AGE_SECONDS]
         for index, entry in enumerate(_KEPT):
             if _key(entry[1]) == key:
-                _KEPT[index] = (now, candidate)  # the newer scan's copy, in its place
+                _KEPT[index] = (now, candidate, kind)  # the newer scan's copy, in its place
                 return True
-        if len(_KEPT) >= MAX_KEPT:
+        if sum(1 for entry in _KEPT if entry[2] == kind) >= _ALLOWANCE[kind]:
             return False  # the pass's better-ranked candidates came first
-        _KEPT.append((now, candidate))
+        _KEPT.append((now, candidate, kind))
         return True
 
 
@@ -100,7 +121,7 @@ def run_deferred_exploration(service: Any) -> int:
     with _LOCK:
         kept, _KEPT[:] = list(_KEPT), []
     now = time.monotonic()
-    fresh = [candidate for at, candidate in kept if now - at <= MAX_AGE_SECONDS]
+    fresh = [entry[1] for entry in kept if now - entry[0] <= MAX_AGE_SECONDS]
     if not fresh:
         return 0
     from app.workflow.operations import auto_propose_candidates
@@ -113,7 +134,13 @@ def run_deferred_exploration(service: Any) -> int:
             deadlines.append(now + ledger_in - ENTRY_SECONDS)
         deadline = min(deadlines) if deadlines else None
         paper_only = PaperOnlyPass(getattr(service, "auto_trading", None), entry_deadline=deadline)
-        fresh = [candidate for candidate in fresh if paper_only.exploration.likely(candidate)]
+        # By the pass's own verdicts read, whatever it was kept as: still an exploration
+        # candidate, or still paper-only at the main gate. Never one that passes by now.
+        fresh = [
+            candidate
+            for candidate in fresh
+            if paper_only.exploration.likely(candidate) or paper_only.is_paper_only(candidate)
+        ]
         if not fresh:
             return 0
         response = SimpleNamespace(candidates=fresh)

@@ -13,7 +13,10 @@ pass) gives a paper-only entry these rules:
    allowance, from an eToro-eligible one in the same pass.
 2. Bounded work: at most ``MAX_PER_PASS`` paper-only proposal a pass, and none once a cadence
    tick is within ``PROPOSAL_SECONDS`` of its scan stop (the tick's post-scan reserve stays for
-   the work it was reserved for).
+   the work it was reserved for). A candidate refused only for that is kept and offered once
+   more at the start of the next tick, to a pass with every rule here (2026-11-30;
+   app/workflow/exploration_deferred.py): a swing scan uses its whole budget, so without that
+   its paper-only candidates were never proposed.
 3. Never a symbol the real eToro account holds or has in flight: reconcile's open list (its
    raw instrument ids mapped back to symbols through the scorecard and the test order) and the
    scorecard's open and pending-fill trades, read as the mirror's room check reads them
@@ -260,7 +263,9 @@ class PaperOnlyPass:
         if self._paper_only_created >= MAX_PER_PASS:
             return [PREFIX + "pass_limit"]
         if _budget_spent():
-            return [PREFIX + "cadence_budget_spent"]
+            return [PREFIX + "cadence_budget_spent"]  # kept for the next tick (record_blocked)
+        if self.past_entry_deadline():  # the next-tick pass: no entry of it starts later
+            return [PREFIX + "pass_time_spent"]
         symbol = str(getattr(candidate, "symbol", "") or "").upper()
         held = self._read("held", self._etoro_held)
         if held is _UNREADABLE:
@@ -398,6 +403,11 @@ class PaperOnlyPass:
 
             if keep(candidate, origin):
                 funnel["exploration_deferred_kept"] += 1
+        elif blockers == [f"{PREFIX}cadence_budget_spent"]:  # an OOS-only or short one, likewise
+            from app.workflow.exploration_deferred import PAPER_ONLY, keep
+
+            if keep(candidate, origin, PAPER_ONLY):
+                funnel["paper_only_deferred_kept"] += 1
         if self.log_blocked(candidate, blockers):  # paper-only: once a day
             payload: dict[str, Any] = {"origin": origin, "symbol": symbol, "blockers": blockers}
             if not_ready:
