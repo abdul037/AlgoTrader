@@ -82,6 +82,10 @@ without explicit operator sign-off recorded here.
   21:07:50 UTC; Railway deployment `787364b1` live by 21:14:02 UTC (`/version` f102741, ready,
   scheduler running). Paper held COST, WMT and DIS and had nothing in flight; eToro's PYPL and
   SPY untouched. The first chance for the new path is the 12-01 session.
+- **First ticks (to 21:42 UTC):** worker running, no restart, no error and no cadence timeout
+  this time: the first maintenance run (tick ended 21:21:06) took 226.9 s of the 240 s cap, its
+  post-restart reconciliation 183.8 s; ticks since ran 73 to 197 s. `deferred_exploration` runs
+  at the start of each tick (0.0 s, nothing kept: the market is closed).
 
 ## 2026-11-29 (Sun) / 2026-11-28 (Sat)
 
