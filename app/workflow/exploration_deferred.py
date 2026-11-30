@@ -53,6 +53,17 @@ terms: the pass takes it only while its own verdicts read still makes it paper-o
 left to the next scan), every rule of paper_only.py applies again (one paper-only proposal a
 pass, the eToro account's symbols, paper's day and book, automatic only, the tag), and it
 starts no later than the pass's entry deadline (``paper_only_pass_time_spent``).
+
+Review 2026-11-30: the pass's order puts a main-gate paper-only entry ahead of the lane's, so
+beside two kept focus candidates it would take the entry window of the second (and has no
+entry-drift read of its own: one the market has left costs about 33 s before its refusal). So
+a pass with a kept focus candidate (a focus is set and one of the lane's kept candidates is in
+it) takes the lane's candidates alone, exactly as before this change; the paper-only ones of
+that tick are dropped and wait for a scan to find them again. Not changed, and stated: a
+paper-only entry this pass does place counts, like one a scan's own pass places, toward its
+correlation group's daily entries (paper_only.py rule 4), so a focus signal in that group later
+that day is refused ``exploration_lane_headroom_correlation_bucket``. That is option B's rule
+as the operator set it (10-22), live again now that these entries can be placed.
 """
 
 from __future__ import annotations
@@ -66,8 +77,9 @@ from typing import Any
 MAX_AGE_SECONDS = 300.0
 MAX_KEPT = 5  # 3 until 2026-11-22: a focus cluster is 5 symbols in one scan
 # The main gate's paper-only candidates (2026-11-30): the pass proposes one (``MAX_PER_PASS``);
-# the second is there if the first meets a room rule by then.
-MAX_KEPT_PAPER_ONLY = 2
+# the others are there if a better-ranked one meets a room rule by then (they are kept before
+# any symbol rule is read: on 11-30 one of the day's two was in a symbol paper held).
+MAX_KEPT_PAPER_ONLY = 3
 ENTRY_WINDOW_SECONDS = 60.0  # into the tick; no entry of this pass starts later
 ENTRY_SECONDS = 45.0  # one entry, proposal to fill (36 to 41 s measured), with a margin
 ORIGIN = "exploration_deferred"
@@ -97,9 +109,11 @@ def keep(candidate: Any, origin: str, kind: str = EXPLORATION) -> bool:
     with _LOCK:
         _KEPT[:] = [entry for entry in _KEPT if now - entry[0] <= MAX_AGE_SECONDS]
         for index, entry in enumerate(_KEPT):
-            if _key(entry[1]) == key:
+            if _key(entry[1]) == key and entry[2] == kind:
                 _KEPT[index] = (now, candidate, kind)  # the newer scan's copy, in its place
                 return True
+        # Refused as the other kind now: it gives its place up and takes one of this kind's.
+        _KEPT[:] = [entry for entry in _KEPT if _key(entry[1]) != key]
         if sum(1 for entry in _KEPT if entry[2] == kind) >= _ALLOWANCE[kind]:
             return False  # the pass's better-ranked candidates came first
         _KEPT.append((now, candidate, kind))
@@ -136,11 +150,11 @@ def run_deferred_exploration(service: Any) -> int:
         paper_only = PaperOnlyPass(getattr(service, "auto_trading", None), entry_deadline=deadline)
         # By the pass's own verdicts read, whatever it was kept as: still an exploration
         # candidate, or still paper-only at the main gate. Never one that passes by now.
-        fresh = [
-            candidate
-            for candidate in fresh
-            if paper_only.exploration.likely(candidate) or paper_only.is_paper_only(candidate)
-        ]
+        lane = [candidate for candidate in fresh if paper_only.exploration.likely(candidate)]
+        if not _focus_among(paper_only, lane):  # else the focus has the pass to itself (review)
+            mine = {id(candidate) for candidate in lane}
+            lane = [c for c in fresh if id(c) in mine or paper_only.is_paper_only(c)]
+        fresh = lane
         if not fresh:
             return 0
         response = SimpleNamespace(candidates=fresh)
@@ -151,6 +165,17 @@ def run_deferred_exploration(service: Any) -> int:
         with suppress(Exception):
             service.run_logs.log("exploration_deferred_failed", {"error": str(exc)[:300]})
         return 0
+
+
+def _focus_among(paper_only: Any, lane: list[Any]) -> bool:
+    """Whether the lane has a focus and one of ``lane`` (its kept candidates) is a focus key."""
+
+    from app.workflow.exploration import lane_focus
+
+    exploration = paper_only.exploration
+    return bool(lane) and bool(lane_focus(exploration.settings)) and any(
+        exploration.focused(candidate) for candidate in lane
+    )
 
 
 def _ledger_due_in(service: Any) -> float | None:

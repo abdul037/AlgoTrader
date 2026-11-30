@@ -22,14 +22,24 @@ from app.performance.strategy_evidence import VERDICTS_KEY
 from app.workflow import exploration_deferred as deferred
 from app.workflow.operations import auto_propose_candidates
 from app.workflow.paper_only import MAX_PER_PASS, PaperOnlyPass
-from tests.test_paper_exploration_lane import EXPLORATION_TAGS, EXPLORE, _lane, _lane_workflow
+from tests.test_paper_exploration_lane import (
+    BYPASSED,
+    EXPLORATION_TAGS,
+    EXPLORE,
+    _lane,
+    _lane_workflow,
+    _tags,
+)
 from tests.test_paper_only_pass import (
+    BOOK,
+    EXECUTED,
     FULL,
     NOW,
     TAGS,
     VERDICTS,
     _auto,
     _blockers,
+    _Broker,
     _candidate,
     _Executions,
     _response,
@@ -162,26 +172,44 @@ def test_only_the_spent_budget_alone_keeps_a_paper_only_candidate(tmp_path) -> N
 
 
 def test_the_next_tick_s_pass_makes_one_paper_only_proposal(tmp_path, monkeypatch) -> None:
-    assert MAX_PER_PASS == 1 and deferred.MAX_KEPT_PAPER_ONLY == 2
+    assert MAX_PER_PASS == 1 and deferred.MAX_KEPT_PAPER_ONLY == 3
     auto, _ = _auto(tmp_path)
     workflow, proposals = _workflow(tmp_path, auto)
     _spent(monkeypatch, True)
     ranked = [
-        _scan_candidate(s, OOS, score) for s, score in (("UBER", 95.0), ("V", 90.0), ("MA", 85.0))
+        _scan_candidate(s, OOS, score)
+        for s, score in (("UBER", 95.0), ("V", 90.0), ("MA", 85.0), ("ADP", 80.0))
     ]
     auto_propose_candidates(workflow, _response(*ranked), origin="swing_scan", notify=False)
-    assert _funnel(workflow)["paper_only_deferred_kept"] == 2  # a pass runs best-first: MA is not
-    assert [entry[1].symbol for entry in deferred._KEPT] == ["UBER", "V"]
+    assert _funnel(workflow)["paper_only_deferred_kept"] == 3  # a pass runs best-first: not ADP
+    assert [entry[1].symbol for entry in deferred._KEPT] == ["UBER", "V", "MA"]
 
     _spent(monkeypatch, False)
     assert deferred.run_deferred_exploration(workflow) == 1
     assert [r.symbol for r in proposals.created] == ["UBER"]
-    assert _blocked(workflow)[-1] == {
-        "origin": deferred.ORIGIN,
-        "symbol": "V",
-        "blockers": ["paper_only_pass_limit"],
-    }
+    assert [(p["origin"], p["symbol"], p["blockers"]) for p in _blocked(workflow)[-2:]] == [
+        (deferred.ORIGIN, "V", ["paper_only_pass_limit"]),
+        (deferred.ORIGIN, "MA", ["paper_only_pass_limit"]),
+    ]
     assert deferred.kept_count() == 0
+
+
+def test_a_better_ranked_candidate_paper_holds_leaves_the_proposal_to_the_next(
+    tmp_path, monkeypatch
+) -> None:
+    """They are kept before any symbol rule is read (11-30: one of the day's two was in a symbol
+    paper held), so the allowance is more than the pass's one proposal."""
+
+    auto, _ = _auto(tmp_path, broker=_Broker(["UBER"]), **BOOK)
+    workflow, proposals = _workflow(tmp_path, auto)
+    _spent(monkeypatch, True)
+    ranked = [_scan_candidate("UBER", OOS, 95.0), _scan_candidate("ADP", OOS, 90.0)]
+    auto_propose_candidates(workflow, _response(*ranked), origin="swing_scan", notify=False)
+    assert [entry[1].symbol for entry in deferred._KEPT] == ["UBER", "ADP"]
+    _spent(monkeypatch, False)
+    assert deferred.run_deferred_exploration(workflow) == 1
+    assert [r.symbol for r in proposals.created] == ["ADP"]
+    assert _blocked(workflow)[-1]["blockers"] == ["paper_only_paper_symbol_held"]
 
 
 def test_paper_only_candidates_are_kept_in_an_allowance_of_their_own() -> None:
@@ -190,18 +218,38 @@ def test_paper_only_candidates_are_kept_in_an_allowance_of_their_own() -> None:
     def c(symbol):
         return SimpleNamespace(symbol=symbol, strategy_name="s", timeframe="1d")
 
-    assert [deferred.keep(c(s), "swing_scan", deferred.PAPER_ONLY) for s in "ABC"] == [
-        True,
-        True,
-        False,
-    ]
-    assert [deferred.keep(c(s), "intraday_scan") for s in "DEFGHI"] == [True] * 5 + [False]
-    assert deferred.kept_count() == deferred.MAX_KEPT + deferred.MAX_KEPT_PAPER_ONLY == 7
+    kept = [deferred.keep(c(s), "swing_scan", deferred.PAPER_ONLY) for s in "ABCD"]
+    assert kept == [True, True, True, False]
+    assert [deferred.keep(c(s), "intraday_scan") for s in "EFGHIJ"] == [True] * 5 + [False]
+    assert deferred.kept_count() == deferred.MAX_KEPT + deferred.MAX_KEPT_PAPER_ONLY == 8
     assert deferred.keep(c("B"), "swing_scan", deferred.PAPER_ONLY)  # a newer copy, in its place
-    assert [entry[1].symbol for entry in deferred._KEPT] == list("ABDEFGH")
+    assert [entry[1].symbol for entry in deferred._KEPT] == list("ABCEFGHI")
     assert not deferred.keep(c("Z"), deferred.ORIGIN, deferred.PAPER_ONLY)  # the offering pass
     assert not deferred.keep(c("Z"), "swing_scan", "something_else")
-    assert deferred.kept_count() == 7
+    assert deferred.kept_count() == 8
+
+
+def test_a_key_refused_as_the_other_kind_moves_to_that_kind_s_allowance() -> None:
+    """Review 2026-11-30: a newer copy replaced the kept one whatever its kind, so a full
+    allowance could grow by one."""
+
+    def c(symbol):
+        return SimpleNamespace(symbol=symbol, strategy_name="s", timeframe="1d")
+
+    def kinds():
+        return [(entry[1].symbol, entry[2]) for entry in deferred._KEPT]
+
+    for symbol in "ABC":
+        assert deferred.keep(c(symbol), "swing_scan", deferred.PAPER_ONLY)
+    assert deferred.keep(c("D"), "swing_scan")  # an exploration candidate
+    assert not deferred.keep(c("D"), "swing_scan", deferred.PAPER_ONLY)  # paper-only is full
+    assert kinds() == [(s, deferred.PAPER_ONLY) for s in "ABC"]  # and its lane place is given up
+    assert deferred.keep(c("A"), "swing_scan")  # the other way, with room: one place, moved
+    assert kinds() == [
+        ("B", deferred.PAPER_ONLY),
+        ("C", deferred.PAPER_ONLY),
+        ("A", deferred.EXPLORATION),
+    ]
 
 
 def test_no_paper_only_entry_of_the_next_tick_s_pass_starts_after_its_deadline(
@@ -248,3 +296,82 @@ def test_one_next_tick_pass_takes_a_paper_only_and_an_exploration_candidate(
     assert _paper_tags(proposals.created[0]) == TAGS
     assert _paper_tags(proposals.created[1]) == EXPLORATION_TAGS
     assert deferred.kept_count() == 0
+
+
+def test_a_kept_focus_candidate_has_the_next_tick_s_pass_to_itself(tmp_path, monkeypatch) -> None:
+    """Review 2026-11-30: the pass's order puts a main-gate paper-only entry first, so beside two
+    kept focus candidates it took the second one's entry window. With a focus candidate kept,
+    the pass is the lane's alone, as before; without one, the paper-only candidate is offered."""
+
+    clock = SimpleNamespace(now=1_000.0)
+    monkeypatch.setattr(deferred.time, "monotonic", lambda: clock.now)
+    auto, _ = _auto(
+        tmp_path,
+        paper_exploration_lane_enabled=True,
+        paper_exploration_lane_focus=[f"{EXPLORE}:1d"],
+    )
+    workflow, proposals = _lane_workflow(tmp_path, auto)
+
+    def place(*_a, **_k):  # an entry takes about 40 s from its proposal to its fill
+        clock.now += 40.0
+        return EXECUTED
+
+    auto.approve_enqueue_execute = place
+
+    def offer(*kept):
+        proposals.created.clear()
+        for candidate, kind in kept:
+            assert deferred.keep(candidate, "swing_scan", kind)
+        workflow._tick_started_at = clock.now - 5.0  # 5 s into the tick
+        created = deferred.run_deferred_exploration(workflow)
+        assert deferred.kept_count() == 0
+        return created, [(r.symbol, r.strategy_name) for r in proposals.created]
+
+    oos = (_scan_candidate("UBER", OOS, 99.0), deferred.PAPER_ONLY)
+    focus = [(_scan_candidate(s, EXPLORE, 90.0), deferred.EXPLORATION) for s in ("V", "ADP")]
+    assert offer(oos, *focus) == (2, [("V", EXPLORE), ("ADP", EXPLORE)])  # both focus entries
+    assert offer(oos) == (1, [("UBER", OOS)])  # no focus candidate that tick: it is offered
+    assert _paper_tags(proposals.created[0]) == TAGS
+
+
+def test_the_next_tick_s_pass_refuses_a_paper_only_entry_at_its_window(
+    tmp_path, monkeypatch
+) -> None:
+    clock = SimpleNamespace(now=1_000.0)
+    monkeypatch.setattr(deferred.time, "monotonic", lambda: clock.now)
+    auto, _ = _auto(tmp_path)
+    workflow, proposals = _workflow(tmp_path, auto)
+
+    def offer(elapsed):
+        assert deferred.keep(_scan_candidate("UBER", OOS, 95.0), "swing_scan", deferred.PAPER_ONLY)
+        workflow._tick_started_at = clock.now - elapsed
+        return deferred.run_deferred_exploration(workflow)
+
+    assert offer(deferred.ENTRY_WINDOW_SECONDS) == 0 and proposals.created == []
+    assert _blocked(workflow)[-1] == {
+        "origin": deferred.ORIGIN,
+        "symbol": "UBER",
+        "blockers": ["paper_only_pass_time_spent"],
+    }
+    assert offer(deferred.ENTRY_WINDOW_SECONDS - 0.1) == 1
+    assert [r.symbol for r in proposals.created] == ["UBER"]
+
+
+def test_a_kept_candidate_whose_evidence_fails_by_then_meets_the_lane_s_rules(
+    tmp_path, monkeypatch
+) -> None:
+    """Kept as paper-only, an exploration candidate by the next tick's verdicts read: it is the
+    lane's to admit or refuse, and tagged as the lane tags."""
+
+    auto, state = _lane(tmp_path)
+    workflow, proposals = _lane_workflow(tmp_path, auto)
+    _spent(monkeypatch, True)
+    response = _response(_scan_candidate("UBER", OOS, 95.0))
+    auto_propose_candidates(workflow, response, origin="swing_scan", notify=False)
+    assert deferred._KEPT[0][2] == deferred.PAPER_ONLY
+    _spent(monkeypatch, False)
+    failing = {"passed": False, "paper_oos_passed": False}
+    state[VERDICTS_KEY] = json.dumps({"verdicts": {**VERDICTS, f"{OOS}:1d": failing}})
+    assert deferred.run_deferred_exploration(workflow) == 1
+    (request,) = proposals.created
+    assert _tags(request) == {**EXPLORATION_TAGS, BYPASSED: ["strategy_lacks_oos_evidence"]}
