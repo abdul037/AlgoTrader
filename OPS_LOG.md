@@ -12,6 +12,41 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-11-30 (Mon) — the main gate's paper-only candidates never reached a proposal: next-tick pass
+
+- **Daily safety check 04:41 UTC:** bot alive on `ae833ad` (ready, scheduler heartbeat fresh,
+  reconciliation ok 04:40, no halt, kill switch off, paper mode, real trading off); no safety
+  event and no error-level log line other than the known `/trading/info/pnl` 404 in 24 h. Paper's
+  COST, WMT and DIS and eToro's PYPL and SPY unchanged.
+- **Session to 19:53 UTC:** no proposal, no entry, no close. 19 scans had candidates (12 swing, 6
+  intraday, 1 market open), 36 in all: 29 refused `exploration_lane_focus_only` (none a focus
+  key), 5 on evidence and governance (`strategy_lacks_oos_evidence` with
+  `strategy_not_production_approved`), and 2 refused `paper_only_cadence_budget_spent`. The SPY
+  reserve check ran 14:45 UTC and bought nothing.
+- **Those 2 are the finding.** The verdicts as recomputed today leave one daily key with pooled
+  OOS evidence, `inside_bar_narrow_range_breakout:1d` (+0.021R over 262 trades, holdout not
+  passed): an OOS-only, paper-only entry at the main gate (option B, 10-21). Its two candidates,
+  DIS at 18:22 UTC (paper holds DIS, so no entry could follow) and AMZN at 19:26 UTC (score
+  59.3; paper does not hold AMZN), came from swing scans that started 80.8 and 104.9 s into their
+  ticks and ran 121.4 and 89.5 s, so the auto-propose pass ran after 130 s (the 165 s scan stop
+  less rule 2's 35 s, `PROPOSAL_SECONDS`) and refused them. Nothing brought them back:
+  `deferred_exploration` took 0.0 s in the next ticks.
+- **It is structural, not a slow tick.** The eight swing scans between 17:58 and 19:46 UTC
+  started 74.9 to 104.9 s into their ticks and ran 74.1 to 121.4 s: the earliest ended at
+  159.9 s, none before 130 s. The exploration lane met the same wall
+  on 11-13 and got a next-tick pass; of the 25 proposals since 11-16, all exploration entries,
+  23 came from that pass and 2 from a scan's own. The main gate's paper-only entries had no such
+  pass, so since the ticks grew they could not be proposed from a scan at all.
+- **Built (paper only; no gate, cap or eToro rule changes):** a main-gate paper-only candidate
+  (OOS-only, or a short its own verdict admits) refused ONLY for the spent budget is kept and
+  offered once by the same next-tick pass (`app/workflow/exploration_deferred.py`), in an
+  allowance of its own (`MAX_KEPT_PAPER_ONLY` 2; the lane's 5 untouched). The pass takes it only
+  while its own verdicts read still makes it paper-only (one whose verdict passes by then is
+  eToro-eligible and is left to the next scan), every rule of `paper_only.py` applies again (one
+  paper-only proposal a pass, the eToro account's symbols, paper's day and book headroom,
+  automatic only, the tag), and it starts no later than the pass's entry deadline
+  (`paper_only_pass_time_spent`). Funnel: `paper_only_deferred_kept`.
+
 ## 2026-11-29 (Sun) / 2026-11-28 (Sat)
 
 - **Daily safety check 11-29 04:41 UTC, covering 11-28 too:** bot alive on `ae833ad` (ready,
