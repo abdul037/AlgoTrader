@@ -12,6 +12,43 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-01 (Tue) — first entry through the next-tick pass for a main-gate paper-only candidate
+
+- **Daily safety check 04:41 UTC:** bot alive on `f102741` (ready, scheduler heartbeat fresh,
+  reconciliation ok 04:39, no halt, kill switch off, paper mode, real trading off, no restart);
+  no safety event. The only error-level log lines in 24 h are uvicorn's start and stop lines of
+  the 11-30 deploy. Read from the hosted data and the Railway log, no database query.
+- **Session:** 24 passes with candidates (14 swing scans, 8 intraday, 1 market open, 1 next-tick
+  pass) and 49 candidates: 42 refused `exploration_lane_focus_only`, 5 on evidence and governance
+  (`strategy_lacks_oos_evidence` with `strategy_not_production_approved`), 1
+  `paper_only_cadence_budget_spent`, 1 proposed. The SPY reserve check ran 14:45 UTC and bought
+  nothing; eToro's PYPL and SPY untouched, no eToro trade.
+- **DIS closed at its target:** the exploration long of 11-24 (60 at 122.04,
+  `inside_bar_narrow_range_breakout:1d`) closed 16:27:42 UTC at its 130.44 target, +$504.33: the
+  first winning exploration long of the 14-day window.
+- **NFLX, the 11-30 change working as built:** the swing scan's candidate of 18:36:34 UTC
+  (`trend_following` 1d, a short its own verdict admits, score 59.8) was refused
+  `paper_only_cadence_budget_spent`, kept, and proposed by the next tick's pass at 18:38:06
+  (`proposal_origin: exploration_deferred`, `paper_only_reason: short`); filled 18:38:46, short
+  117 at 61.04 (proposed 61.165, 20 bps of slippage), stop 65.28, target 52.93, sized at the risk
+  gate's budget (about $496 at the stop). Reconciliation ok after it. Before 11-30 the candidate
+  had no second chance.
+- **Seen, not yet explained:** the four `inside_bar_narrow_range_breakout:1d` candidates of the
+  day (INTC 17:56, TSLA 17:58, AVGO 20:17, CSCO 20:18 UTC) were refused
+  `exploration_lane_focus_only`. The lane only speaks when the evidence gate has refused the key
+  (`candidate_proposal_blockers`), so at those passes the key was not OOS-only at the main gate
+  as it was on 11-30. The hosted verdicts show the pooled numbers moving from refresh to refresh:
+  11-30 +0.0207R over 262 trades; 12-01 20:46 UTC +0.0232R over 269 (`paper_oos_passed` true);
+  21:50 UTC +0.0512R over 265. At 20:46 `connors_rsi2_reversion:1d` also carried
+  `paper_oos_passed` (+0.0034R, 374); at 21:50 it did not, and `ema_trend_stack:1d` (+0.0184R,
+  249) and `gap_continuation_fade:15m` (+0.0311R, 50) did. The gate refresh re-runs a few symbols
+  every 30 minutes (`app/backtesting/gate_refresh.py`), so a key near the bar can change sides
+  within a day. No verdict has `passed`. The hourly check now prints the OOS-only keys with
+  their numbers, so the flips are on record before anything is concluded; it matters for the
+  eToro rule, which asks for 24 h of passing without a break.
+- **Watch prompts:** the two gold watch tasks now read the account before advising (nothing
+  about any holding is stored in a prompt).
+
 ## 2026-11-30 (Mon) — the main gate's paper-only candidates never reached a proposal: next-tick pass
 
 - **Daily safety check 04:41 UTC:** bot alive on `ae833ad` (ready, scheduler heartbeat fresh,
