@@ -12,6 +12,57 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-02 (Wed) — two OOS-only longs through the next-tick pass; one kept candidate aged out
+
+- **Daily safety check 04:42 UTC:** bot alive on `f102741` (ready, scheduler heartbeat fresh,
+  reconciliation ok, no halt, kill switch off, paper mode, real trading off, no restart); no
+  safety event and no error-level log line other than the known `/trading/info/pnl` 404 in 24 h.
+- **Session:** 21 passes with candidates (9 swing scans, 7 intraday, 3 next-tick passes, 1 market
+  open, 1 end of day) and 29 candidates, the 3 re-offered ones counted twice: 18 refused
+  `exploration_lane_focus_only`, 4 `paper_only_cadence_budget_spent`, 4
+  `strategy_lacks_oos_evidence` (3 with `strategy_not_production_approved`), 1
+  `paper_only_headroom_correlation_bucket`, 2 proposed and filled. The SPY reserve check ran and
+  bought nothing; eToro's PYPL and SPY untouched, no eToro trade, no restart, reconciliation ok
+  after each entry.
+- **AMZN, the first OOS-only long the pass placed:** the swing scan's candidate of 17:14:50 UTC
+  (`ema_trend_stack` 1d, score 63.1) was refused `paper_only_cadence_budget_spent`, kept, and
+  proposed by the next tick's pass at 17:16:53 (`proposal_origin: exploration_deferred`,
+  `paper_only_reason: oos_only`); filled 17:17:30, 18 at 261.99 (proposed 261.975), stop 235.97,
+  target 319.19, about $468 at the stop. The eToro mirror refused it `etoro_live_paper_only`.
+- **AAPL, the same path:** candidate 19:44:05 UTC (`inside_bar_narrow_range_breakout` 1d, score
+  71.2), kept, proposed 19:46:15, filled 19:46:54, 28 at 351.94 (proposed 351.85), stop 344.95,
+  target 366.34. Its amount is 10,000.00 exactly, which reads as a size cap (the 2% stop would
+  size it larger at the risk budget), so about $196 at the stop. The eToro mirror refused it
+  `etoro_live_paper_only` at 19:46:59.
+- **AAPL again, refused by the group rule:** `ema_trend_stack` 1d at 20:40:48 (score 67.7) was
+  kept and the next tick's pass refused it `paper_only_headroom_correlation_bucket`: its group
+  had its entry of the day. The 10-22 rule, as the 11-30 review stated it.
+- **PYPL, kept and then dropped unseen:** `ema_trend_stack` 1d at 19:35:05 (score 70.7) was kept
+  (`paper_only_cadence_budget_spent`) and no pass ever offered it. The tick of 19:35:53 had the
+  ledger cycle due, so the pass stood aside as designed (`deferred_exploration@2.7+0.6`, then
+  `ledger_cycle`; the tick ran 186 s to 19:38:59). The next tick started 19:42:24: no cadence tick
+  for 205 s. The 30-minute `backtest_gate_refresh` job last ran 20:39:21, which puts a run at
+  about 19:39; the scheduler's jobs run one at a time and the job logs nothing, so that is the
+  likely cause, not a confirmed one. By 19:42:27 the candidate was about 7 minutes old and
+  `MAX_AGE_SECONDS` (300) dropped it, with no log row. Nothing was lost today: the eToro account
+  holds PYPL, so rule 3 would have refused it (`paper_only_etoro_live_symbol_held`). The path is
+  real for any other symbol: a ledger tick alone leaves a kept candidate about 250 s old, and a
+  gate refresh after it takes it past 300. Of the 5 main-gate candidates kept since 11-30, 3 were
+  placed, 1 refused by a rule and 1 aged out. Not changed: 300 s is the lane's staleness bound
+  for its 5 to 15 minute keys, and a main-gate entry has no entry-drift read, so a longer age for
+  1d keys wants that read with it. Counting further cases first.
+- **Verdicts, the 12-01 reading holds:** `inside_bar_narrow_range_breakout:1d` was OOS-only at
+  every pass today (+0.0597R over 274) and AAPL went by the main gate's paper-only path, not the
+  lane. The hourly check logged the daily verdicts at each recompute (15:37, 16:37, 17:40, 18:44,
+  19:47, 20:50 UTC): not one daily number moved in the session. They move between days: since
+  12-01, `ema_trend_stack:1d` +0.0184R/249 to +0.0225R/263, `trend_following:1d` -0.0266R/243 to
+  +0.0199R/247, `inside_bar_narrow_range_breakout:1d` +0.0512R/265 to +0.0597R/274. So a key
+  near the bar changes sides from one daily cycle to the next, not within a session. No verdict
+  has `passed`.
+- **At the close:** paper holds COST (-$105), WMT (+$9), the NFLX short (+$96), AMZN (+$10) and
+  AAPL (-$24). The exploration window (14 days) reads 7 closed longs -$900.60 (1 win) and 2
+  closed shorts -$129.44 (1 win): one older trade of each side left the window today.
+
 ## 2026-12-01 (Tue) — first entry through the next-tick pass for a main-gate paper-only candidate
 
 - **Daily safety check 04:41 UTC:** bot alive on `f102741` (ready, scheduler heartbeat fresh,
