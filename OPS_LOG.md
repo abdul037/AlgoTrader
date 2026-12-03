@@ -12,6 +12,61 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-03 (Thu) — why the daily verdicts change sides: the fold grid slides a bar a day
+
+- **Daily safety check 04:42 UTC:** bot alive on `f102741` (ready, scheduler heartbeat fresh,
+  reconciliation ok, no halt, kill switch off, paper mode, real trading off, no restart); no
+  safety event and no error-level log line other than the known `/trading/info/pnl` 404 in 24 h.
+- **Session:** 19 passes with candidates (10 swing scans, 7 intraday, 2 next-tick passes) and 45
+  candidates, the 2 re-offered ones counted twice: 33 refused `exploration_lane_focus_only`, 5
+  `exploration_lane_intraday_entry_too_late`, 3 `strategy_lacks_oos_evidence` (with
+  `strategy_not_production_approved`), 2 `paper_only_cadence_budget_spent`, 1
+  `paper_only_etoro_live_symbol_held`, 1 proposed and filled. The SPY reserve check ran and
+  bought nothing; eToro's PYPL and SPY untouched, no eToro trade, no restart.
+- **AAPL stopped out:** the 12-02 OOS-only long (28 at 351.94, `inside_bar_narrow_range_breakout`
+  1d) closed at its 344.95 stop at 14:51:09 UTC, -$196.56.
+- **CSCO, a third OOS-only long through the next-tick pass:** candidate 18:54:45 UTC
+  (`ema_trend_stack` 1d, score 70.7) refused `paper_only_cadence_budget_spent`, kept, proposed
+  18:56:34 (`proposal_origin: exploration_deferred`, `paper_only_reason: oos_only`), filled
+  18:57:10, 23 at 110.10 (proposed 110.195), stop 90.00, target 154.62, about $462 at the stop.
+  The stock was up about 8% on the day. The stop looked wide and was checked: 90.00 is the low of
+  11-20, the 10-day swing low, and the strategy's stop is the lowest of that, the EMA50 and
+  entry less one ATR (`app/strategies/ema_trend_stack.py`); the size follows from it. The eToro
+  mirror refused it `etoro_live_paper_only` at 18:57:15.
+- **PYPL, the 12-02 prediction seen:** `ema_trend_stack` 1d at 16:34:51 was kept and the next
+  tick's pass refused it `paper_only_etoro_live_symbol_held` (rule 3; the eToro account holds
+  PYPL). No ledger tick or gate refresh fell in between this time, so the pass saw it.
+- **The daily verdicts, three readings in one day:** 04:39 UTC only `ema_trend_stack:1d` carried
+  `paper_oos_passed` (+0.0023R over 271); 14:35 none did (`ema_trend_stack` -0.0005R/276,
+  `trend_following` -0.0122R/252, `inside_bar_narrow_range_breakout` -0.0374R/308); 15:40
+  `ema_trend_stack` (+0.0333R/283) and `trend_following` (+0.0133R/260) did again and
+  `inside_bar_narrow_range_breakout` stood at -0.0457R/291, a day after +0.0597R/274. So the
+  12-02 note (no move within a session) does not hold in general: the numbers move whenever the
+  gate refresh's daily pass re-runs symbols, and that fell inside the session today.
+- **Cause, read from the code:** `WalkForwardSplitter.split` starts its fold grid at the first
+  bar of the history it is given (`train_start = ts.min()`, `app/backtesting/walk_forward.py`),
+  and a daily history is the latest 500 bars (`history_bars_for`), so every new daily bar moves
+  the first bar, and with it every 14-day test window, by one bar. Each fold runs on its own, so
+  where its edges fall decides which trades exist and how they end. A symbol's row is therefore
+  a different set of trades after each re-run, and a verdict pools about 25 such rows of about
+  11 trades each. With a per-trade deviation near 1R (assumed, not measured) the pooled mean
+  over about 270 trades has a standard error near 0.06R: every reading above lies within one of
+  zero. No daily key shows an edge the sample can tell from none.
+- **What follows, nothing changed:** the paper-only admission (pooled OOS above zero) is close
+  to a coin toss for these keys from one refresh to the next; AMZN and AAPL on 12-02 and CSCO
+  today were admitted on such readings. `passed` (the holdout as well) and the eToro rule
+  (+0.03R for 24 h without a break) are out of reach for a key this close to zero, and the daily
+  redraw is what makes the 24 h rule a test: an edge has to hold on several fold grids, not one.
+  A fixed fold grid would steady the readings and would also let one lucky grid pass for two
+  weeks, so it is not proposed. Told to the operator in plain words the same day.
+- **Gold watch tasks:** the buy-level alert was delivered 11:04 UTC (eToro's gold price held
+  above 3,695 for a full hourly candle, 10:00 to 11:00). The 2-hourly off-hours check is
+  disabled and the US-hours task is now a follow-up that speaks only on two lines it names; no
+  holding is stored in a prompt.
+- **At the close:** paper holds COST (-$81), WMT (-$12), the NFLX short (+$150), AMZN (-$59) and
+  CSCO (-$24). The exploration window (14 days) reads 6 closed longs -$650.80 (1 win) and 1
+  closed short -$216.32 (no win): AAPL came in and three older trades left it today.
+
 ## 2026-12-02 (Wed) — two OOS-only longs through the next-tick pass; one kept candidate aged out
 
 - **Daily safety check 04:42 UTC:** bot alive on `f102741` (ready, scheduler heartbeat fresh,
