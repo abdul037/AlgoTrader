@@ -12,6 +12,41 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-04 (Fri) — a quiet session; four stray 401s from eToro's search route
+
+- **Daily safety check 04:42 UTC:** bot alive on `f102741` (ready, scheduler heartbeat fresh,
+  reconciliation ok, no halt, kill switch off, paper mode, real trading off, no restart); no
+  safety event. Four error-level log lines in 24 h besides the known `/trading/info/pnl` 404:
+  `401 Unauthorized` from eToro's `market-data/search` (PYPL at 13:12:13 and 13:20:27, SPY at
+  13:12:15 and 13:14:35 UTC on 12-03). Each was one request among 200s on the same route seconds
+  before and after, and `trading/info/portfolio` answered 200 throughout, so the key is fine and
+  the refusals were eToro's. Nothing halted, no run_logs event, none since.
+- **Session:** 23 passes with candidates (15 swing scans, 5 intraday, 1 market open, 1 end of
+  day, 1 next-tick pass) and 42 candidates, the re-offered one counted twice: 34 refused
+  `exploration_lane_focus_only`, 6 `strategy_lacks_oos_evidence` (5 with
+  `strategy_not_production_approved`), 1 `paper_only_cadence_budget_spent`, 1
+  `paper_only_paper_symbol_held`. No proposal, no entry, no close. The SPY reserve check ran and
+  bought nothing; eToro's PYPL and SPY untouched, no eToro trade, no restart.
+- **The one kept candidate:** CSCO `relative_strength_momentum` 1d at 19:23:49 UTC (score 64.9)
+  was kept and the next tick's pass refused it `paper_only_paper_symbol_held`: paper holds CSCO
+  since 12-03.
+- **The verdicts kept moving:** the keys carrying `paper_oos_passed` were `ema_trend_stack:1d`
+  (+0.0653R/277), `momentum_breakout:1d` (+0.0629R/228) and `trend_following:1d` (+0.0193R/261)
+  at 04:15 UTC; the same three at 14:35; `momentum_breakout:1d` alone (+0.0307R/203) at 17:46;
+  and `momentum_breakout:1d` (+0.0550R/184) with `relative_strength_momentum:1d` (+0.0316R/267)
+  from 18:48. `momentum_breakout:1d` stood at -0.0483R/213 on 12-02 and
+  `relative_strength_momentum:1d` at -0.0911R then. So the day's `ema_trend_stack` and
+  `trend_following` 1d candidates after 17:46 (INTC 70.0, SPY, QQQ, AMZN; AVGO, META) went to
+  the lane and met its focus rule. Five keys have now been on both sides of zero within three
+  days, as the 12-03 reading of the fold grid expects. No verdict has `passed`.
+- **Gold watch tasks:** the follow-up task reported its two lines (14:32 and 18:53 UTC) and is
+  disabled; with the off-hours check disabled on 12-03, no gold task is left. The first line had
+  been met overnight, while the off-hours check was off, and was reported at the next US-hours
+  run. No holding is stored in a prompt.
+- **At the close:** paper holds COST (-$31), WMT (+$13), the NFLX short (+$357), AMZN (-$136) and
+  CSCO (-$14). The exploration window (14 days) reads 3 closed longs +$64.21 (1 win) and 1
+  closed short -$216.32: three older losing longs left it today.
+
 ## 2026-12-03 (Thu) — why the daily verdicts change sides: the fold grid slides a bar a day
 
 - **Daily safety check 04:42 UTC:** bot alive on `f102741` (ready, scheduler heartbeat fresh,
