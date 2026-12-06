@@ -129,7 +129,9 @@ EXPLORATION_BYPASSED_FIELD = "paper_exploration_bypassed"  # the blockers an ent
 SPARE_CHECKS = 1  # unattended-path checks (candidate_blockers) a pass may spend beyond its entries
 MAX_DRIFT_READS = 5  # fresh quotes a pass may read to fail fast on a drifted entry (a kept cluster)
 FOCUS_RESERVED_OPEN = 4  # of the lane's open places, never taken by a key outside a set focus
-INTRADAY_LAST_ENTRY = clock(15, 30)  # New York; the flatten closes intraday positions at 15:50
+# New York, on a full session; the flatten closes intraday positions at 15:50. On an early-close
+# day both move with the close (12:30 and 12:50): see ``_late_for_intraday``.
+INTRADAY_LAST_ENTRY = clock(15, 30)
 NEW_YORK = ZoneInfo("America/New_York")
 
 
@@ -347,7 +349,7 @@ class ExplorationLane:
 
         settings = self.settings
         focused = self.focused(candidate)
-        late = _new_york_now().time() >= INTRADAY_LAST_ENTRY
+        late = _late_for_intraday(_new_york_now())
         if not focused and not late:
             return "focus_only"  # until the day's intraday (focus) entries are over
         if self.created >= max_per_pass(settings):
@@ -417,3 +419,15 @@ def _intraday(candidate: Any) -> bool:
 
 def _new_york_now() -> Any:
     return utc_now().astimezone(NEW_YORK)
+
+
+def _late_for_intraday(now_ny: Any) -> bool:
+    """Whether the day's intraday entries are over: ``INTRADAY_LAST_ENTRY``, moved earlier on an
+    early-close day by the hours the session lost (the broker's clock moves the flatten too)."""
+
+    from app.utils import market_calendar
+
+    planned = now_ny.replace(
+        hour=INTRADAY_LAST_ENTRY.hour, minute=INTRADAY_LAST_ENTRY.minute, second=0, microsecond=0
+    )
+    return now_ny >= market_calendar.close_relative(planned)

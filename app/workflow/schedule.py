@@ -6,6 +6,7 @@ from datetime import UTC, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from app.utils import market_calendar
 from app.utils.time import utc_now
 
 
@@ -147,8 +148,18 @@ def schedule_zone(service: Any) -> ZoneInfo:
 
 
 def combine_local_time(service: Any, current: datetime, raw_time: str) -> datetime:
+    """A configured time of day on ``current``'s date.
+
+    The configured times are planned for a full session. On an early-close day (13:00 New York)
+    a time later than the close keeps its distance to it, so the 15:30 scan end is 12:30 and the
+    15:50 end-of-day scan runs at 12:50 (``market_calendar.close_relative``).
+    """
+
     hour, minute = service._parse_time(raw_time)
-    return datetime.combine(current.date(), time(hour=hour, minute=minute), tzinfo=current.tzinfo)
+    planned = datetime.combine(
+        current.date(), time(hour=hour, minute=minute), tzinfo=current.tzinfo
+    )
+    return market_calendar.close_relative(planned)
 
 
 def parse_time(raw_time: str) -> tuple[int, int]:
@@ -160,13 +171,13 @@ def parse_time(raw_time: str) -> tuple[int, int]:
 
 
 def is_market_day(value: datetime) -> bool:
-    """Return whether the local date is a regular US equity weekday."""
+    """Return whether the local date has a US equity session: a weekday that is not a holiday."""
 
-    return value.weekday() < 5
+    return market_calendar.is_session_day(value.date())
 
 
 def next_market_day(value: datetime) -> datetime:
-    """Return the next local datetime that falls on a regular market weekday."""
+    """Return the next local datetime that falls on a US equity session day."""
 
     candidate = value
     while not is_market_day(candidate):

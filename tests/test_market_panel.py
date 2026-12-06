@@ -363,6 +363,7 @@ def test_the_deep_scans_ticks_are_never_shared(tmp_path, monkeypatch) -> None:
         (datetime(2026, 10, 15, 13, 29, 31, tzinfo=UTC), {}),  # 09:29:31: 30 s would pass 09:30
         (datetime(2026, 10, 15, 13, 5, tzinfo=UTC), {"market_open_scan_time_local": "09:05"}),
         (datetime(2026, 10, 17, 12, 35, tzinfo=UTC), {}),  # Saturday
+        (datetime(2026, 12, 25, 13, 35, tzinfo=UTC), {}),  # 08:35 EST on Christmas Day, a Friday
         (MORNING, {"premarket_market_panel_enabled": False}),
         (MORNING, {"premarket_deep_scan_enabled": False}),
     ],

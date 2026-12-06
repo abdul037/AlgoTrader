@@ -10,9 +10,10 @@ Rule, for a 1d entry whose signal carries ``max_hold_bars`` = N: while the regul
 open (Alpaca's clock), once N or more sessions have started since the New York date the entry
 filled, the bracket legs are cancelled and the position is closed at market. So an entry filled
 on day T with N=1 closes at the first scheduler tick after day T+1's open, as the backtest
-closes at the open of the bar after its entry bar. Sessions are counted as weekdays: the clock
-is closed on a market holiday, so nothing closes then, and N=1 is exact; a holiday inside a
-longer hold counts as a session.
+closes at the open of the bar after its entry bar. Sessions are counted on the exchange calendar
+(``app/utils/market_calendar.py``, 2026-12-06): a market holiday is not a session, as it is not a
+bar in the backtest. They were counted as weekdays before, so a holiday inside a longer hold
+counted as a session and closed the trade a session early.
 
 Paper only (``execution_mode=paper``, real trading off), like the intraday close. It is a
 strategy exit, not a safety flatten, so it writes no ``paper_safety_flatten`` marker: the eToro
@@ -24,10 +25,11 @@ turns it off.
 from __future__ import annotations
 
 import contextlib
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from app.utils import market_calendar
 from app.utils.time import utc_now
 
 NEW_YORK = ZoneInfo("America/New_York")
@@ -50,15 +52,9 @@ def max_hold_bars(request: dict[str, Any]) -> int | None:
 
 
 def sessions_since(entry_day: date, today: date) -> int:
-    """Weekday sessions after ``entry_day`` up to and including ``today``."""
+    """Exchange sessions after ``entry_day`` up to and including ``today``."""
 
-    count = 0
-    day = entry_day + timedelta(days=1)
-    while day <= today:
-        if day.weekday() < 5:
-            count += 1
-        day += timedelta(days=1)
-    return count
+    return market_calendar.sessions_between(entry_day, today)
 
 
 def _parse(stamp: Any) -> datetime | None:

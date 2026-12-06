@@ -12,10 +12,8 @@ from __future__ import annotations
 import logging
 from contextlib import suppress
 from datetime import date, datetime
-from datetime import time as local_time
 from types import SimpleNamespace
 from typing import Any
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.broker import crypto as crypto_symbols
 from app.models.signal import Signal, SignalAction
@@ -26,6 +24,7 @@ from app.screener.profiles import (
     paper_exploration_profile_enabled,
 )
 from app.screener.short_mirror import mirrors_short
+from app.utils import market_calendar
 from app.utils.time import utc_now
 
 _logger = logging.getLogger(__name__)
@@ -199,12 +198,9 @@ def _diagnostic_intelligence(context: Any, diagnostics: dict[str, Any]) -> Any:
 def _regular_market_hours_open(settings: Any) -> bool:
     if not bool(getattr(settings, "paper_exploration_require_regular_hours", True)):
         return True
-    try:
-        zone = ZoneInfo(str(getattr(settings, "schedule_timezone", "America/New_York") or "America/New_York"))
-    except ZoneInfoNotFoundError:
-        zone = ZoneInfo("America/New_York")
-    now = utc_now().astimezone(zone)
-    return now.weekday() < 5 and local_time(9, 30) <= now.time() < local_time(16, 0)
+    # New York's session, whatever ``schedule_timezone`` is: closed on a holiday and from 13:00
+    # on an early-close day (2026-12-06; it read every weekday as 09:30-16:00 before).
+    return market_calendar.is_session_open(utc_now())
 
 
 def _weak_valid_count_rows(repository: Any, today: date) -> Any:

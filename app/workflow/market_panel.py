@@ -74,6 +74,7 @@ import time
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from app.utils import market_calendar
 from app.utils.time import utc_now
 from app.workflow.cadence_budget import (
     MIN_USEFUL_SCAN_SECONDS,
@@ -221,7 +222,10 @@ def _tick(service: Any, started_at: float, deferred: list, clock: Any, provider:
     zone = _zone(settings)
     now = utc_now().astimezone(zone)
     day = now.date().isoformat()
-    if now.weekday() >= 5 or getattr(service, "_market_panel_done", None) == day:
+    # No session today (a weekend or an exchange holiday), or already done for the day.
+    if not market_calendar.is_session_day(now.date()):
+        return None
+    if getattr(service, "_market_panel_done", None) == day:
         return None
     opens = parse_time(str(getattr(settings, "market_open_scan_time_local", "09:35")))
     starts = parse_time(str(getattr(settings, "premarket_scan_time_local", "08:30")))

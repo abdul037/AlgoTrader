@@ -58,6 +58,7 @@ from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
+from app.utils import market_calendar
 from app.utils.time import utc_now
 from app.workflow.cadence_budget import (
     MIN_USEFUL_SCAN_SECONDS,
@@ -165,7 +166,10 @@ def _tick(service: Any, started_at: float, deferred: list[str], clock: Any) -> d
     zone = _zone(settings)
     now_ny = utc_now().astimezone(zone)
     session_date = now_ny.date().isoformat()
-    if now_ny.weekday() >= 5 or getattr(service, "_open_shadow_done", None) == session_date:
+    # No session today (a weekend or an exchange holiday), or already done for the day.
+    if not market_calendar.is_session_day(now_ny.date()):
+        return None
+    if getattr(service, "_open_shadow_done", None) == session_date:
         return None
     opens = parse_time(str(getattr(settings, "market_open_scan_time_local", "09:35")))
     if now_ny < _at(now_ny, opens) or now_ny >= _at(now_ny, CLOSE_OUT_ENDS):

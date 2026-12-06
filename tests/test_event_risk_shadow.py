@@ -382,6 +382,9 @@ def test_intraday_entries_are_flattened_so_only_the_entry_session_counts(tmp_pat
     assert risk.assess({**record, "upcoming": ["2026-10-19"]}, hold=1, **kw)["would_block"]
     assert risk.add_sessions(date(2026, 10, 16), 1) == date(2026, 10, 19)  # Friday -> Monday
     assert risk.next_session(date(2026, 10, 18)) == date(2026, 10, 19)
+    # Christmas Day 2026 (a Friday) is not a session: the next one is Monday 28 Dec.
+    assert risk.next_session(date(2026, 12, 25)) == date(2026, 12, 28)
+    assert risk.add_sessions(date(2026, 12, 24), 1) == date(2026, 12, 28)
 
 
 def test_missing_stale_odd_or_fund_data_never_flags() -> None:

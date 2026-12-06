@@ -172,6 +172,12 @@ def test_sessions_and_hold_parsing() -> None:
     assert sessions_since(fri, datetime(2026, 11, 8).date()) == 0  # the weekend
     assert sessions_since(fri, datetime(2026, 11, 9).date()) == 1
     assert sessions_since(fri, datetime(2026, 11, 13).date()) == 5
+    # A market holiday is not a session, as it is not a bar in the backtest: from Wednesday
+    # 25 Nov, Thanksgiving (26 Nov) adds nothing and Friday's half day is the first session.
+    wed = datetime(2026, 11, 25).date()
+    assert sessions_since(wed, datetime(2026, 11, 26).date()) == 0
+    assert sessions_since(wed, datetime(2026, 11, 27).date()) == 1
+    assert sessions_since(datetime(2026, 12, 24).date(), datetime(2026, 12, 28).date()) == 1
     for raw, expected in ((1, 1), ("2", 2), (0, None), (-1, None), (True, None), ("x", None), (None, None)):
         assert max_hold_bars({"metadata": {"max_hold_bars": raw}}) == expected, raw
     assert max_hold_bars({}) is None

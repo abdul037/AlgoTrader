@@ -802,6 +802,7 @@ def test_off_switches(tmp_path, monkeypatch, settings) -> None:
         datetime(2026, 10, 12, 13, 34, tzinfo=UTC),  # 09:34 EDT, before the market-open scan
         datetime(2026, 10, 12, 20, 0, tzinfo=UTC),  # 16:00 EDT
         datetime(2026, 10, 10, 13, 40, tzinfo=UTC),  # a Saturday
+        datetime(2026, 12, 25, 14, 40, tzinfo=UTC),  # 09:40 EST on Christmas Day, a Friday
     ],
 )
 def test_outside_its_window_it_reads_nothing(tmp_path, monkeypatch, moment) -> None:

@@ -183,8 +183,12 @@ def test_an_empty_or_partial_table_reports_calendar_unknown(calendar) -> None:
 def test_the_real_tables_horizon_ends_in_calendar_unknown() -> None:
     late = risk._macro_for(date(2027, 12, 27), risk.HOLD_SESSIONS)  # runs to 2028-01-07
     assert (late["reason"], late["unknown_kinds"]) == ("calendar_unknown", ["cpi", "ppi", "jobs"])
-    year_end = risk._macro_for(date(2027, 12, 20), risk.HOLD_SESSIONS)  # to 12-31: still known
+    year_end = risk._macro_for(date(2027, 12, 17), risk.HOLD_SESSIONS)  # to 12-31: still known
     assert (year_end["reason"], year_end["unknown_kinds"]) == ("no_macro_in_window", [])
+    # Friday 2027-12-24 is the Christmas holiday, not a session: ten sessions from 12-20 end on
+    # 2028-01-03, past the table (they ended on 12-31 while sessions were counted as weekdays).
+    assert risk.add_sessions(date(2027, 12, 20), risk.HOLD_SESSIONS - 1) == date(2028, 1, 3)
+    assert risk._macro_for(date(2027, 12, 20), risk.HOLD_SESSIONS)["reason"] == "calendar_unknown"
     assert risk._macro_for(date(2028, 2, 1), 1)["reason"] == "calendar_unknown"
     assert risk._macro_for(date(2026, 9, 30), 1)["reason"] == "calendar_unknown"
     assert risk._macro_for(date(2027, 12, 16), 1)["reason"] == "no_macro_in_window"

@@ -16,9 +16,10 @@ boundary (the rest end earlier at a stop or a target), the shadow ledger's ``tim
 the same horizon, and the strategy-lab daily templates cap holds at 12-20 bars. The live rule
 has no time exit, so a trade can run longer; 10 sessions covers the horizon the backtest priced.
 Intraday strategies (5m/15m/... 1h) are flattened before the close, so their window is the entry
-session alone. Sessions are weekdays, as everywhere else in the bot (no holiday calendar), so
-around a holiday the window ends a day early. Days and the 16:00 close are New York's, whatever
-``schedule_timezone`` is: the sessions and the earnings dates are US ones.
+session alone. Sessions are the exchange's (``app/utils/market_calendar.py``, 2026-12-06): a
+holiday is not one, and a proposal after an early 13:00 close enters on the next session. They
+were weekdays before, so around a holiday the window ended a day early. Days and the close are
+New York's, whatever ``schedule_timezone`` is: the sessions and the earnings dates are US ones.
 
 The macro rule (``assess_macro``, the post-mortem's calendar item): a scheduled CPI, PPI, jobs
 report (Employment Situation) or FOMC statement day from the entry session through the same
@@ -51,6 +52,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from app.utils import market_calendar
 from app.utils.time import utc_now
 
 EVENT = "event_risk_shadow"
@@ -58,7 +60,8 @@ HOLD_SESSIONS = 10  # daily and longer: the walk-forward fold, about 10 sessions
 INTRADAY_HOLD_SESSIONS = 1  # flattened before the close: the entry session alone
 MAX_AGE_DAYS = 7  # earnings dates fetched longer ago than this are not trusted
 NEW_YORK = ZoneInfo("America/New_York")  # the US session's clock and day, not schedule_timezone
-SESSION_CLOSE = (16, 0)  # New York: a proposal after the close enters on the next session
+# New York: a proposal after the close enters on the next session (13:00 on an early-close day).
+SESSION_CLOSE = market_calendar.REGULAR_CLOSE
 # Reasons that clear an entry: no report in its window, or an instrument that never reports.
 CLEAR_REASONS = frozenset({"no_earnings_in_window", "not_applicable"})
 MACRO_CLEAR_REASONS = frozenset({"no_macro_in_window"})  # never calendar_unknown
@@ -98,20 +101,15 @@ def hold_sessions(timeframe: Any, settings: Any) -> int:
 
 
 def next_session(day: date) -> date:
-    """``day`` itself when it is a weekday, else the following Monday."""
+    """``day`` itself when it has a session, else the next day that has one."""
 
-    while day.weekday() >= 5:
-        day += timedelta(days=1)
-    return day
+    return market_calendar.next_session_day(day)
 
 
 def add_sessions(day: date, count: int) -> date:
-    """The session ``count`` weekdays after ``day`` (``day`` itself for 0)."""
+    """The session ``count`` sessions after ``day`` (``day`` itself for 0)."""
 
-    day = next_session(day)
-    for _ in range(max(int(count), 0)):
-        day = next_session(day + timedelta(days=1))
-    return day
+    return market_calendar.add_sessions(day, count)
 
 
 def assess(
@@ -262,9 +260,8 @@ def log_proposal_event_risk(service: Any, created: list[tuple[Any, Any]]) -> Non
     except Exception:  # noqa: BLE001 - shadow only
         return
     today = now_ny.date()
-    entry = next_session(
-        today + timedelta(days=1) if (now_ny.hour, now_ny.minute) >= SESSION_CLOSE else today
-    )
+    close = market_calendar.session_close(today) or SESSION_CLOSE
+    entry = next_session(today + timedelta(days=1) if now_ny.time() >= close else today)
     for proposal_id, candidate in created:
         payload: dict[str, Any] = {"proposal_id": str(proposal_id)}
         hold: Any = HOLD_SESSIONS
