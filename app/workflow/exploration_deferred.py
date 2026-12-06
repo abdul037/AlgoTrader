@@ -76,7 +76,10 @@ execution check refuses an entry a fresh quote has left by more than
 ``execution_max_entry_drift_bps``, and this pass now reads that quote first for its main-gate
 candidates too (``PaperOnlyPass(kept=True)``: ``paper_only_entry_drifted``, the lane's rule 7),
 so one the market has left costs a quote read, not an entry window. A candidate dropped for its
-age is now logged (``exploration_deferred_aged_out``). No cap, gate or bypass changes.
+age is now logged (``exploration_deferred_aged_out``: a log line always, and a run log when the
+offering pass drops it). No cap, gate or bypass changes. Stated: a daily candidate between 300
+and 600 s old now still holds its place in its allowance when a scan keeps new ones before a
+pass has run (a tick that stood aside), so that scan's fourth paper-only candidate is not kept.
 """
 
 from __future__ import annotations
@@ -201,15 +204,15 @@ def run_deferred_exploration(service: Any) -> int:
     with _LOCK:
         kept, _KEPT[:] = list(_KEPT), []
     now = time.monotonic()
-    still, aged = _split_by_age(kept, now)
-    _aged_out(aged, now, service)
-    fresh = [entry[1] for entry in still]
-    if not fresh:
-        return 0
-    from app.workflow.operations import auto_propose_candidates
-    from app.workflow.paper_only import PaperOnlyPass
-
     try:
+        from app.workflow.operations import auto_propose_candidates
+        from app.workflow.paper_only import PaperOnlyPass
+
+        still, aged = _split_by_age(kept, now)
+        _aged_out(aged, now, service)
+        fresh = [entry[1] for entry in still]
+        if not fresh:
+            return 0
         started = getattr(service, "_tick_started_at", None)  # None outside a scheduled tick
         deadlines = [] if started is None else [float(started) + ENTRY_WINDOW_SECONDS]
         if ledger_in is not None:  # an entry started later would still run when the cycle is due

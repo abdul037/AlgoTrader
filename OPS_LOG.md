@@ -37,9 +37,18 @@ without explicit operator sign-off recorded here.
     intraday end is 12:30, the 15:45 intelligent end 12:45 and the 15:50 end-of-day scan
     12:50); the exploration lane's last intraday entry (12:30 on such a day; the flatten was
     already on the broker's clock); promotion's regular-hours check; the market panel and the
-    open shadow (nothing on a holiday); the max-hold exit and the event-risk shadow's windows
-    (a holiday is not a session, as it is not a bar in the backtest: a hold over a holiday is
-    no longer closed a session early, and a ten-session window no longer ends a day early).
+    open shadow (nothing on a holiday); the event-risk shadow's windows (a holiday is not a
+    session, so a ten-session window no longer ends a day early).
+  - What an early-close day now looks like: the day's scans keep their distance to the close,
+    as on any other day. Before, the swing and intraday scans ran on to 13:00 and the
+    end-of-day scan ran at 15:50, after the close, where nothing could be entered. Now the
+    end-of-day scan runs at 12:50 with the market open, so an entry it finds can be placed,
+    and one whose strategy qualified for eToro would be copied like any other day's. No
+    strategy qualifies today; stated to the operator before the deploy.
+  - Not moved to the calendar: the max-hold exit (`sessions_since` still counts weekdays).
+    Counting a holiday out would close a hold of two or more bars one session later, and the
+    eToro exit copy follows that exit: a real-money change, the operator's to decide (review
+    finding). `overnight_drift` (one bar) would not change either way.
   - Not changed: the broker's clock stays the authority for every order. The eToro side reads
     no calendar: the SPY reserve still buys only in its 09:45-15:45 window while the broker's
     clock says open (so nothing on a holiday, and until 13:00 on an early-close day, as
@@ -61,7 +70,22 @@ without explicit operator sign-off recorded here.
     so no gate is loosened: a drifted entry was refused before too, 33 s later.
   - A candidate dropped for its age is now logged (`exploration_deferred_aged_out`: symbol,
     strategy, timeframe, kind, age), so the next case is counted, not inferred.
-- **Tests:** see the deploy entry.
+- **Review (an independent read of the diff before the deploy):** no blocking defect. It
+  brute-forced the old and new schedule functions over 2024-2028 (no difference on an ordinary
+  day) and the holiday rules over 2015-2030. Acted on: the max-hold exit taken back out (above);
+  the age split and its log moved inside the pass's `try`, so nothing between emptying the store
+  and the pass can escape the tick. Stated, not changed: with scan times other than the
+  defaults a window that starts after 10:00 and ends before 16:00 would be empty on an
+  early-close day (the live schedule runs the defaults: 08:30, 09:35, 10:00, 15:50 New York);
+  the calendar reads New York dates whatever `schedule_timezone` is (live: New York); a
+  candidate a scan's `keep` prunes for its age gets the log line only, no run log; a daily
+  candidate 300 to 600 s old still holds its allowance place when no pass has run.
+- **Tests:** the full suite on the untouched tree: 2187 passed, 6 skipped. With the changes:
+  2237 passed, 6 skipped before the review's changes (the run after them: the deploy line). New: `tests/test_market_calendar.py` (the published 2026-2028 calendar, earlier
+  years, the session helpers), `tests/test_market_calendar_wiring.py` (the schedule on
+  Christmas Day and Christmas Eve 2026, the lane's last entry, promotion's hours), and in
+  `tests/test_paper_only_deferred.py` the 12-02 path, the ages, the price read and the logs.
+- **Deploy:** not yet at this commit; written with the final test count.
 - **The operator's other database projects:** the operator said to leave them. Nothing of theirs is
   touched from here on.
 

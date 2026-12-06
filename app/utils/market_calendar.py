@@ -205,6 +205,11 @@ def close_relative(moment: datetime) -> datetime:
     an early-close day a time later than that day's close is moved earlier by the hours the
     session lost, so 15:30 becomes 12:30 and 16:10 becomes 13:10. A time at or before the
     early close, and any time on a full or a closed day, is returned unchanged.
+
+    The bot's windows start in the morning (10:00 at the latest) and end near the close, so
+    they stay windows. One that started after 10:00 and ended before 16:00 could end before it
+    starts on such a day (12:00-14:30 becomes 12:00-11:30): it is then empty for the day, which
+    is what the callers' ``now < start or now > end`` reads, and nothing raises.
     """
 
     ny = _new_york(moment)

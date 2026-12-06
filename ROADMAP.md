@@ -78,7 +78,9 @@ recommendation to the operator will be to stop the search and keep the account i
 risk per trade (a higher one is not approved).
 
 **Stage 1 (2026-12-06):** built with tests; see OPS_LOG 2026-12-06 for the two changes and
-their deploy.
+their deploy. One decision left with the operator from it: whether the max-hold exit should
+count sessions on the exchange calendar (it would close a hold over a holiday one session
+later, on eToro too).
 
 ---
 
