@@ -90,6 +90,18 @@ without explicit operator sign-off recorded here.
   markets closed until Monday 14:30 UTC; the operator told before and after. It carries the
   OPS_LOG entries of 11-30 to 12-04 that waited on the work branch. The first ticks after it:
   the next entry.
+- **After the deploy (this line is on the work branch only):** pushed 19:49:57 UTC, not 19:55;
+  `/version` served `f07c21b` (deployment `f5df11bb`) from 19:57:12, ready 200, the old
+  instance shut down 19:57:06. First ticks 19:56:56 (4.9 s) and 19:57:25 (58.4 s, maintenance
+  with the open-signal check): `flatten`, `max_hold`, `deferred_exploration`, `maintenance`,
+  `open_shadow`, no error line. Paper mode, real trading off, not paused; reconciliation ok
+  with the same 5 paper positions; eToro unchanged (PYPL and SPY, cash $2,990.20, value
+  $9,777.31). `/workflow/schedule`: every scan next due Monday 12-07 at its usual New York time
+  (08:30, 09:35, 10:00, 15:50). To watch: Monday's session for the next-tick pass; 12-24 for
+  the early close (last intraday scan 12:30, end-of-day scan 12:50 New York); 12-25 and
+  2027-01-01 for no scans.
+- **Open with the operator from today:** whether the max-hold exit should count sessions on
+  the exchange calendar (a hold over a holiday would close one session later, on eToro too).
 - **The operator's other database projects:** the operator said to leave them. Nothing of theirs is
   touched from here on.
 
