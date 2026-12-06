@@ -80,12 +80,16 @@ without explicit operator sign-off recorded here.
   the calendar reads New York dates whatever `schedule_timezone` is (live: New York); a
   candidate a scan's `keep` prunes for its age gets the log line only, no run log; a daily
   candidate 300 to 600 s old still holds its allowance place when no pass has run.
-- **Tests:** the full suite on the untouched tree: 2187 passed, 6 skipped. With the changes:
-  2237 passed, 6 skipped before the review's changes (the run after them: the deploy line). New: `tests/test_market_calendar.py` (the published 2026-2028 calendar, earlier
-  years, the session helpers), `tests/test_market_calendar_wiring.py` (the schedule on
-  Christmas Day and Christmas Eve 2026, the lane's last entry, promotion's hours), and in
+- **Tests:** the full suite on the untouched tree: 2187 passed, 6 skipped. With the changes,
+  after the review's: 2238 passed, 6 skipped, none failed (commit `15ece22`). New:
+  `tests/test_market_calendar.py` (the published 2026-2028 calendar, earlier years, the session
+  helpers), `tests/test_market_calendar_wiring.py` (the schedule on Christmas Day and Christmas
+  Eve 2026, the lane's last entry, promotion's hours), and in
   `tests/test_paper_only_deferred.py` the 12-02 path, the ages, the price read and the logs.
-- **Deploy:** not yet at this commit; written with the final test count.
+- **Deploy:** pushed to `claude/repo-audit-962zde` about 19:55 UTC (23:55 Dubai), a Sunday,
+  markets closed until Monday 14:30 UTC; the operator told before and after. It carries the
+  OPS_LOG entries of 11-30 to 12-04 that waited on the work branch. The first ticks after it:
+  the next entry.
 - **The operator's other database projects:** the operator said to leave them. Nothing of theirs is
   touched from here on.
 
