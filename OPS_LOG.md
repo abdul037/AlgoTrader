@@ -12,6 +12,59 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-06 (Sun) — the roadmap; a market calendar; a daily kept candidate lives ten minutes
+
+- **Operator:** "work on the algobot - give me the roadmap for the plan". The plan is in
+  `ROADMAP.md` ("The plan from 2026-12-06"): the strategies are the bottleneck (48 keys, none
+  passes; every minute-bar key with 40+ OOS trades is below zero; the best daily one is +0.011R
+  over 205 trades, inside the noise), so: stage 1 keep it running right, 2 a strategy review,
+  3 new candidates against a pass mark fixed in advance, 4 paper proof, 5 real money in the
+  steps already approved, and a checkpoint at the end of February.
+- **Safety check (18:32 UTC, markets closed):** healthy, paper mode, real trading off, no
+  restart since the 11-30 deploy, no safety event. Paper: 5 open (COST, WMT, NFLX short, AMZN,
+  CSCO), equity $98,579.61. eToro: $9,777.31, SPY and PYPL held, no trade since 11-18.
+- **Stage 1a, a market holiday and early-close calendar** (`app/utils/market_calendar.py`).
+  - The gap: the schedule read every weekday as a full 09:30-16:00 New York session. On
+    Thanksgiving (11-26) and after the 13:00 close of 11-27 the bot kept scanning the last
+    session's prices. No order could come of it (entries, the intraday close and the SPY
+    reserve ask the broker's clock), but the scans were wasted and the schedule report was
+    wrong for the day. The next ones: 12-24 (13:00 close), 12-25 and 2027-01-01 (closed).
+  - The calendar computes the exchange's holidays and 13:00 closes from its rules (no list to
+    keep up); `tests/test_market_calendar.py` checks it against the exchange's published
+    2026, 2027 and 2028 calendar (NYSE Group release of 2025-12-23), date for date.
+  - Used by: the scan schedule (`is_market_day`: no scan on a holiday; `combine_local_time`:
+    on an early-close day a time later than the close keeps its distance to it, so the 15:30
+    intraday end is 12:30, the 15:45 intelligent end 12:45 and the 15:50 end-of-day scan
+    12:50); the exploration lane's last intraday entry (12:30 on such a day; the flatten was
+    already on the broker's clock); promotion's regular-hours check; the market panel and the
+    open shadow (nothing on a holiday); the max-hold exit and the event-risk shadow's windows
+    (a holiday is not a session, as it is not a bar in the backtest: a hold over a holiday is
+    no longer closed a session early, and a ten-session window no longer ends a day early).
+  - Not changed: the broker's clock stays the authority for every order. The eToro side reads
+    no calendar: the SPY reserve still buys only in its 09:45-15:45 window while the broker's
+    clock says open (so nothing on a holiday, and until 13:00 on an early-close day, as
+    before); the overnight alert and the daily report still read weekdays (on 12-24 the alert
+    starts at 16:00 New York, not 13:00; on 12-25 a report goes out with nothing new). A
+    closure the exchange announces at short notice is not in the rules: the bot then scans as
+    it did.
+- **Stage 1b, the kept candidate that aged out on 12-02** (`app/workflow/exploration_deferred.py`,
+  `app/workflow/paper_only.py`).
+  - A daily-or-longer key is kept 600 s (`MAX_AGE_SECONDS_DAILY`); an intraday key 300 s as
+    before. The 12-02 path (a tick standing aside for the ledger cycle, then no cadence tick
+    for 205 s) left the candidate 442 s old.
+  - With it, a fresh price read for the main gate's kept candidates: the next-tick pass
+    (`PaperOnlyPass(kept=True)`) reads one fresh quote, as the execution check will, and
+    refuses one already further from its planned entry than `execution_max_entry_drift_bps`
+    (`paper_only_entry_drifted`, a `paper_only_entry_drifted` run log), the lane's rule 7 for
+    its own. At most 3 reads a pass; a scan's own pass reads nothing; a quote that cannot be
+    read refuses nothing. The execution check still judges every proposal on its own quote,
+    so no gate is loosened: a drifted entry was refused before too, 33 s later.
+  - A candidate dropped for its age is now logged (`exploration_deferred_aged_out`: symbol,
+    strategy, timeframe, kind, age), so the next case is counted, not inferred.
+- **Tests:** see the deploy entry.
+- **The operator's other database projects:** the operator said to leave them. Nothing of theirs is
+  touched from here on.
+
 ## 2026-12-04 (Fri) — a quiet session; four stray 401s from eToro's search route
 
 - **Daily safety check 04:42 UTC:** bot alive on `f102741` (ready, scheduler heartbeat fresh,

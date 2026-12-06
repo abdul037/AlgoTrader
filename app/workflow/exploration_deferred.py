@@ -64,17 +64,36 @@ paper-only entry this pass does place counts, like one a scan's own pass places,
 correlation group's daily entries (paper_only.py rule 4), so a focus signal in that group later
 that day is refused ``exploration_lane_headroom_correlation_bucket``. That is option B's rule
 as the operator set it (10-22), live again now that these entries can be placed.
+
+A daily key is kept longer (2026-12-06). On 12-02 a kept ``ema_trend_stack`` 1d candidate (PYPL,
+19:35:05 UTC) was never offered: the next tick had the ledger cycle due and stood aside (186 s),
+no cadence tick ran for the 205 s after it (the scheduler runs one job at a time and the
+30-minute gate refresh was due), and by 19:42:27 the candidate was 442 s old and dropped without
+a log row. ``MAX_AGE_SECONDS`` is the lane's bound for its 5 to 15 minute keys, where a signal
+is one bar; a daily-or-longer key's bar is the session, so it is kept ``MAX_AGE_SECONDS_DAILY``
+(600 s: that path with a margin). Its price is still judged where every entry's is: the
+execution check refuses an entry a fresh quote has left by more than
+``execution_max_entry_drift_bps``, and this pass now reads that quote first for its main-gate
+candidates too (``PaperOnlyPass(kept=True)``: ``paper_only_entry_drifted``, the lane's rule 7),
+so one the market has left costs a quote read, not an entry window. A candidate dropped for its
+age is now logged (``exploration_deferred_aged_out``). No cap, gate or bypass changes.
 """
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from contextlib import suppress
 from types import SimpleNamespace
 from typing import Any
 
-MAX_AGE_SECONDS = 300.0
+logger = logging.getLogger(__name__)
+
+MAX_AGE_SECONDS = 300.0  # an intraday key: its signal is one 5 to 15 minute bar
+# A daily-or-longer key (2026-12-06): a tick that stands aside for the ledger cycle (about
+# 250 s with the scan before it) and a gate refresh after it (about 205 s) are 442 s on 12-02.
+MAX_AGE_SECONDS_DAILY = 600.0
 MAX_KEPT = 5  # 3 until 2026-11-22: a focus cluster is 5 symbols in one scan
 # The main gate's paper-only candidates (2026-11-30): the pass proposes one (``MAX_PER_PASS``);
 # the others are there if a better-ranked one meets a room rule by then (they are kept before
@@ -99,6 +118,45 @@ def _key(candidate: Any) -> tuple[str, str, str]:
     )
 
 
+def max_age(candidate: Any) -> float:
+    """How long ``candidate`` is kept: ``MAX_AGE_SECONDS``, or ``MAX_AGE_SECONDS_DAILY`` for a
+    daily-or-longer timeframe. An unnamed timeframe gets the shorter bound."""
+
+    from app.automation.intraday_exit import INTRADAY_TIMEFRAMES
+
+    timeframe = _key(candidate)[2]
+    if not timeframe or timeframe in INTRADAY_TIMEFRAMES:
+        return MAX_AGE_SECONDS
+    return MAX_AGE_SECONDS_DAILY
+
+
+def _split_by_age(entries: list[tuple[float, Any, str]], now: float) -> tuple[list, list]:
+    """(still fresh, aged out), each in its kept order."""
+
+    fresh = [entry for entry in entries if now - entry[0] <= max_age(entry[1])]
+    aged = [entry for entry in entries if now - entry[0] > max_age(entry[1])]
+    return fresh, aged
+
+
+def _aged_out(entries: list[tuple[float, Any, str]], now: float, service: Any = None) -> None:
+    """Say which kept candidates were dropped for their age, never offered (2026-12-06: the one
+    of 12-02 left no trace). A log line and, with a service, one run log; never raises."""
+
+    for kept_at, candidate, kind in entries:
+        symbol, strategy, timeframe = _key(candidate)
+        payload = {
+            "symbol": symbol,
+            "strategy": strategy,
+            "timeframe": timeframe,
+            "kind": kind,
+            "age_seconds": round(now - kept_at, 1),
+            "max_age_seconds": max_age(candidate),
+        }
+        logger.info("exploration_deferred_aged_out %s", payload)
+        with suppress(Exception):
+            service.run_logs.log("exploration_deferred_aged_out", payload)
+
+
 def keep(candidate: Any, origin: str, kind: str = EXPLORATION) -> bool:
     """Keep a candidate refused only for the tick's spent budget (whether it was): by the lane
     (``EXPLORATION``) or as another paper-only entry (``PAPER_ONLY``), each in its allowance."""
@@ -107,7 +165,8 @@ def keep(candidate: Any, origin: str, kind: str = EXPLORATION) -> bool:
         return False
     key, now = _key(candidate), time.monotonic()
     with _LOCK:
-        _KEPT[:] = [entry for entry in _KEPT if now - entry[0] <= MAX_AGE_SECONDS]
+        _KEPT[:], aged = _split_by_age(_KEPT, now)
+        _aged_out(aged, now)
         for index, entry in enumerate(_KEPT):
             if _key(entry[1]) == key and entry[2] == kind:
                 _KEPT[index] = (now, candidate, kind)  # the newer scan's copy, in its place
@@ -135,7 +194,9 @@ def run_deferred_exploration(service: Any) -> int:
     with _LOCK:
         kept, _KEPT[:] = list(_KEPT), []
     now = time.monotonic()
-    fresh = [entry[1] for entry in kept if now - entry[0] <= MAX_AGE_SECONDS]
+    still, aged = _split_by_age(kept, now)
+    _aged_out(aged, now, service)
+    fresh = [entry[1] for entry in still]
     if not fresh:
         return 0
     from app.workflow.operations import auto_propose_candidates
@@ -147,7 +208,9 @@ def run_deferred_exploration(service: Any) -> int:
         if ledger_in is not None:  # an entry started later would still run when the cycle is due
             deadlines.append(now + ledger_in - ENTRY_SECONDS)
         deadline = min(deadlines) if deadlines else None
-        paper_only = PaperOnlyPass(getattr(service, "auto_trading", None), entry_deadline=deadline)
+        paper_only = PaperOnlyPass(
+            getattr(service, "auto_trading", None), entry_deadline=deadline, kept=True
+        )
         # By the pass's own verdicts read, whatever it was kept as: still an exploration
         # candidate, or still paper-only at the main gate. Never one that passes by now.
         lane = [candidate for candidate in fresh if paper_only.exploration.likely(candidate)]

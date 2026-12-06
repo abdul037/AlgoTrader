@@ -375,3 +375,185 @@ def test_a_kept_candidate_whose_evidence_fails_by_then_meets_the_lane_s_rules(
     assert deferred.run_deferred_exploration(workflow) == 1
     (request,) = proposals.created
     assert _tags(request) == {**EXPLORATION_TAGS, BYPASSED: ["strategy_lacks_oos_evidence"]}
+
+
+# --- a daily key is kept longer, with a fresh price read (2026-12-06) -------------------------
+
+
+def _drift_reads(auto, drift):
+    """Give the pass's coordinator a drift read: a number, None, an exception or a
+    ``{symbol: bps}`` map (a symbol it does not name has not moved)."""
+
+    from tests.test_workflow_service import FakeLogs
+
+    seen: list[str] = []
+
+    def read(candidate):
+        seen.append(candidate.symbol)
+        value = drift.get(candidate.symbol, 0.0) if isinstance(drift, dict) else drift
+        if isinstance(value, Exception):
+            raise value
+        return value
+
+    auto.execution.planned_entry_drift_bps = read
+    auto.logs = FakeLogs()
+    return seen
+
+
+def _clock(monkeypatch, start=1_000.0):
+    clock = SimpleNamespace(now=start)
+    monkeypatch.setattr(deferred.time, "monotonic", lambda: clock.now)
+    return clock
+
+
+@pytest.mark.parametrize(
+    "timeframe, seconds",
+    [
+        ("5m", deferred.MAX_AGE_SECONDS),
+        ("15m", deferred.MAX_AGE_SECONDS),
+        ("1h", deferred.MAX_AGE_SECONDS),
+        ("", deferred.MAX_AGE_SECONDS),  # unnamed: the shorter bound
+        ("1d", deferred.MAX_AGE_SECONDS_DAILY),
+        ("1D", deferred.MAX_AGE_SECONDS_DAILY),
+        ("1w", deferred.MAX_AGE_SECONDS_DAILY),
+    ],
+)
+def test_a_daily_key_is_kept_ten_minutes_an_intraday_one_five(timeframe, seconds) -> None:
+    assert (deferred.MAX_AGE_SECONDS, deferred.MAX_AGE_SECONDS_DAILY) == (300.0, 600.0)
+    candidate = SimpleNamespace(symbol="AAA", strategy_name="s", timeframe=timeframe)
+    assert deferred.max_age(candidate) == seconds
+
+
+def test_the_path_of_12_02_now_reaches_its_pass(tmp_path, monkeypatch) -> None:
+    """Kept at 19:35:05; the tick of 19:35:53 has the ledger cycle due and stands aside; no
+    cadence tick until 19:42:24. At 19:42:27 the candidate is 442 s old: it was dropped unseen."""
+
+    clock = _clock(monkeypatch)
+    auto, _ = _auto(tmp_path)
+    workflow, proposals = _workflow(tmp_path, auto)
+    _spent(monkeypatch, True)
+    response = _response(_scan_candidate("UBER", OOS, 95.0))
+    assert auto_propose_candidates(workflow, response, origin="swing_scan", notify=False) == 0
+    assert deferred.kept_count() == 1
+
+    _spent(monkeypatch, False)
+    clock.now += 48
+    monkeypatch.setattr(workflow, "_ledger_cycle_due", lambda: True, raising=False)
+    assert deferred.run_deferred_exploration(workflow) == 0 and deferred.kept_count() == 1
+
+    clock.now += 394  # 442 s after it was kept
+    monkeypatch.setattr(workflow, "_ledger_cycle_due", lambda: False, raising=False)
+    assert deferred.run_deferred_exploration(workflow) == 1
+    (request,) = proposals.created
+    assert (request.symbol, request.strategy_name) == ("UBER", OOS)
+    assert _paper_tags(request) == TAGS and request.metadata["proposal_origin"] == deferred.ORIGIN
+    assert [e for e, _ in workflow.run_logs.items if e == "exploration_deferred_aged_out"] == []
+
+
+def test_a_candidate_dropped_for_its_age_is_logged(tmp_path, monkeypatch) -> None:
+    clock = _clock(monkeypatch)
+    auto, _ = _auto(tmp_path)
+    workflow, proposals = _workflow(tmp_path, auto)
+    _spent(monkeypatch, True)
+    response = _response(_scan_candidate("UBER", OOS, 95.0))
+    auto_propose_candidates(workflow, response, origin="swing_scan", notify=False)
+    _spent(monkeypatch, False)
+    clock.now += deferred.MAX_AGE_SECONDS_DAILY + 1
+    assert deferred.run_deferred_exploration(workflow) == 0
+    assert proposals.created == [] and deferred.kept_count() == 0
+    assert [p for e, p in workflow.run_logs.items if e == "exploration_deferred_aged_out"] == [
+        {
+            "symbol": "UBER",
+            "strategy": OOS,
+            "timeframe": "1d",
+            "kind": deferred.PAPER_ONLY,
+            "age_seconds": 601.0,
+            "max_age_seconds": 600.0,
+        }
+    ]
+
+
+def test_an_intraday_key_still_ages_out_after_five_minutes(monkeypatch) -> None:
+    clock = _clock(monkeypatch)
+    offered = []
+    monkeypatch.setattr(
+        "app.workflow.operations.auto_propose_candidates",
+        lambda service, response, **kw: offered.append([c.symbol for c in response.candidates])
+        or 0,
+    )
+    monkeypatch.setattr(exploration_module.ExplorationLane, "likely", lambda self, c: True)
+    logs = []
+    service = SimpleNamespace(
+        run_logs=SimpleNamespace(log=lambda e, p: logs.append((e, p["symbol"]))), auto_trading=None
+    )
+    deferred.keep(SimpleNamespace(symbol="FAST", strategy_name="s", timeframe="5m"), "intraday_scan")
+    deferred.keep(SimpleNamespace(symbol="SLOW", strategy_name="s", timeframe="1d"), "swing_scan")
+    clock.now += deferred.MAX_AGE_SECONDS + 1
+    deferred.run_deferred_exploration(service)
+    assert offered == [["SLOW"]]
+    assert logs == [("exploration_deferred_aged_out", "FAST")]
+
+
+def test_a_kept_entry_the_market_has_left_is_refused_before_its_checks(
+    tmp_path, monkeypatch
+) -> None:
+    auto, _ = _auto(tmp_path)
+    seen = _drift_reads(auto, {"UBER": 150.0})
+    checks: list[str] = []
+    auto.candidate_blockers = lambda candidate: checks.append(candidate.symbol) or []
+    workflow, proposals = _workflow(tmp_path, auto)
+    _spent(monkeypatch, True)
+    response = _response(_scan_candidate("UBER", OOS, 95.0), _scan_candidate("V", OOS, 90.0))
+    assert auto_propose_candidates(workflow, response, origin="swing_scan", notify=False) == 0
+    assert deferred.kept_count() == 2 and seen == []  # a scan's own pass reads no quote here
+
+    _spent(monkeypatch, False)
+    checks.clear()
+    assert deferred.run_deferred_exploration(workflow) == 1
+    (request,) = proposals.created
+    assert request.symbol == "V" and seen == ["UBER", "V"]
+    assert checks == ["V"]  # nothing was spent on the drifted one
+    assert _funnel(workflow)["safety_blocked:paper_only_entry_drifted"] == 1
+    assert auto.logs.items == [
+        (
+            "paper_only_entry_drifted",
+            {
+                "symbol": "UBER",
+                "strategy": OOS,
+                "timeframe": "1d",
+                "drift_bps": 150.0,
+                "limit_bps": 35.0,
+            },
+        )
+    ]
+    assert deferred.kept_count() == 0  # a drifted candidate is not kept for another tick
+
+
+@pytest.mark.parametrize("drift", [0.0, 35.0, None, RuntimeError("quote read failed"), "n/a"])
+def test_a_kept_entry_within_the_limit_or_unreadable_goes_on_as_before(
+    tmp_path, monkeypatch, drift
+) -> None:
+    auto, _ = _auto(tmp_path)
+    seen = _drift_reads(auto, drift)
+    workflow, proposals = _workflow(tmp_path, auto)
+    _spent(monkeypatch, True)
+    response = _response(_scan_candidate("UBER", OOS, 95.0))
+    auto_propose_candidates(workflow, response, origin="swing_scan", notify=False)
+    _spent(monkeypatch, False)
+    assert deferred.run_deferred_exploration(workflow) == 1  # the execution check still decides
+    assert [r.symbol for r in proposals.created] == ["UBER"] and seen == ["UBER"]
+    assert auto.logs.items == []
+
+
+def test_only_the_next_tick_pass_reads_a_quote_and_at_most_three(tmp_path) -> None:
+    auto, _ = _auto(tmp_path)
+    seen = _drift_reads(auto, 150.0)
+    candidate = _candidate("UBER", OOS)
+    assert _blockers(auto, candidate, PaperOnlyPass(auto)) == [] and seen == []
+    kept = PaperOnlyPass(auto, kept=True)
+    drifted = ["paper_only_entry_drifted"]
+    for symbol in ("UBER", "V", "MA"):
+        assert _blockers(auto, _candidate(symbol, OOS), kept) == drifted
+    assert seen == ["UBER", "V", "MA"] and kept.drift_reads == paper_only_module.MAX_DRIFT_READS
+    # A fourth is left to the execution check, which judges every proposal on its own quote.
+    assert _blockers(auto, _candidate("ADBE", OOS), kept) == [] and len(seen) == 3

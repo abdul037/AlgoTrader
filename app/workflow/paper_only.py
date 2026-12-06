@@ -72,6 +72,14 @@ pass) gives a paper-only entry these rules:
    approval would skip steps 4 and 5. Other proposals still waiting for a person's approval
    are not counted in steps 4 and 5. A paper-only proposal left open by a crash in its own
    pass holds its symbol until it expires (``proposal_expiry_minutes``).
+   Fail fast for a kept candidate (2026-12-06): the next-tick pass
+   (app/workflow/exploration_deferred.py, ``kept=True``) offers candidates whose prices are up
+   to ten minutes old, so just before that check it reads one fresh quote, as the execution
+   check will, and refuses one the quote has already left by more than that check's own limit
+   (``entry_drifted``; ``execution_max_entry_drift_bps``), as the exploration lane does for its
+   own (its rule 7). The execution check still judges every proposal on its own later quote; a
+   quote that cannot be read or judged refuses nothing here; at most ``MAX_DRIFT_READS`` reads
+   a pass. A scan's own pass reads nothing here.
 7. Tag: its proposal and order carry ``paper_only: true`` and ``paper_only_reason: "oos_only"``
    (``tags``), which make the mirror refuse it (``etoro_live_paper_only``) and keep it out of
    the strategy-name switches, the auto-approval bootstrap and the go-live and weekly-target
@@ -131,6 +139,7 @@ LEAVE_IN_GROUP = 1  # entries in its correlation group that day a paper-only ent
 # and notice reads this name).
 MAX_OPEN_PAPER_ONLY = 5  # operator 2026-10-26 (was 3 from 10-22: paper's 12 places less eToro's 9)
 MAX_PER_PASS = 1  # paper-only proposals an auto-propose pass may create
+MAX_DRIFT_READS = 3  # fresh quotes the next-tick pass may read for its kept candidates
 PROPOSAL_SECONDS = 35.0  # the pass's reads and one paper-only proposal (measured 20-35 s)
 BOOK_ROWS = 500  # newest execution rows read to tell paper-only positions apart
 PREFIX = "paper_only_"  # its proposal blockers
@@ -144,10 +153,19 @@ class PaperOnlyPass:
     """One auto-propose pass's paper-only decisions; ``auto_trading`` is the
     ``PaperAutoTradingService`` (None: no gate, so nothing is paper-only)."""
 
-    def __init__(self, auto_trading: Any, *, only: bool = False, entry_deadline: float | None = None):
+    def __init__(
+        self,
+        auto_trading: Any,
+        *,
+        only: bool = False,
+        entry_deadline: float | None = None,
+        kept: bool = False,
+    ):
         self.auto = auto_trading
         self.only = only  # the riders' pass: nothing but paper-only candidates is considered
         self.entry_deadline = entry_deadline  # time.monotonic(): no exploration entry starts later
+        self.kept = kept  # the next-tick pass: its candidates' prices are minutes old
+        self.drift_reads = 0  # fresh quotes read to fail fast on a drifted kept entry
         self.created_count = 0  # every proposal the pass created (even if it then raised)
         self._reads: dict[str, Any] = {}
         self._paper_only_created = 0
@@ -283,7 +301,44 @@ class PaperOnlyPass:
             facts = self.shorts.fact_blockers(candidate)
             if facts:
                 return [PREFIX + fact for fact in facts]
+        if self._entry_drifted(candidate):
+            return [PREFIX + "entry_drifted"]
         return self._automatic(candidate)
+
+    def _entry_drifted(self, candidate: Any) -> bool:
+        """Fail fast for a kept candidate (2026-12-06; the lane's rule 7 for its own): whether a
+        fresh quote, read as the execution check reads it, is already further from the planned
+        entry than that check allows (``execution_max_entry_drift_bps``). Only in the next-tick
+        pass (``kept``), whose prices are up to ``MAX_AGE_SECONDS_DAILY`` old; a scan's own pass
+        reads nothing here. False when it cannot be told (no coordinator read, no limit, an
+        unreadable or unusable quote) and after ``MAX_DRIFT_READS`` reads: the execution check
+        then decides, as it does for every proposal anyway."""
+
+        if not self.kept or self.drift_reads >= MAX_DRIFT_READS:
+            return False
+        read = getattr(getattr(self.auto, "execution", None), "planned_entry_drift_bps", None)
+        limit = getattr(getattr(self.auto, "settings", None), "execution_max_entry_drift_bps", None)
+        if not callable(read) or not isinstance(limit, int | float) or limit <= 0:
+            return False
+        self.drift_reads += 1
+        try:
+            drift = read(candidate)
+        except Exception:  # noqa: BLE001 - unknown: not refused here
+            return False
+        if not isinstance(drift, int | float) or drift <= float(limit):
+            return False
+        with suppress(Exception):  # a log line never fails the pass
+            self.auto.logs.log(
+                "paper_only_entry_drifted",
+                {
+                    "symbol": str(getattr(candidate, "symbol", "") or "").upper(),
+                    "strategy": str(getattr(candidate, "strategy_name", "") or ""),
+                    "timeframe": str(getattr(candidate, "timeframe", "") or "").lower(),
+                    "drift_bps": round(float(drift), 1),
+                    "limit_bps": float(limit),
+                },
+            )
+        return True
 
     def room(self) -> str | None:
         """The blocker every paper-only candidate of this pass would meet whatever its symbol

@@ -24,6 +24,64 @@ These are permanent guardrails, not goals:
 
 ---
 
+## The plan from 2026-12-06
+
+Operator, 2026-12-06: "work on the algobot - give me the roadmap for the plan". This section is
+the plan as given to the operator that day. The status sections below it are history (September):
+since then the bot runs an eToro real-money mirror beside paper, and the day-by-day record is
+`OPS_LOG.md`.
+
+**Where things stood (figures from `/scorecard/data`, 2026-12-06 18:49 UTC):**
+
+- The machinery works: scans, the evidence gate, the paper lanes, the next-tick pass, the eToro
+  mirror and its guards. No halt and no restart since the 11-30 deploy.
+- No strategy shows a measurable edge after costs. 48 `strategy:timeframe` keys, none passes.
+  - 5m, 10m, 15m: 29 keys; every one with 40+ out-of-sample trades is below zero (best
+    `vwap_reclaim:15m`, -0.073R over 712 trades).
+  - 1d: 19 keys, 13 with 40+ out-of-sample trades, 4 above zero, none at +0.05R (best
+    `momentum_breakout`, +0.011R over 205). That is inside the noise: a pooled mean over about
+    270 trades has a standard error near 0.06R (an estimate; per-trade deviation of 1R assumed).
+    Why the daily verdicts change sides day to day: OPS_LOG 2026-12-03.
+- eToro (real money): $9,777.31, of it SPY $5,745, PYPL $1,042 and $2,990 cash. No trade since
+  11-18. -2.2% since 10-04 against SPY's -5.4%.
+- Pace: the exploration lane closed 4 trades in 14 days; the 30 closed trades the leverage rule
+  asks for would take about 15 weeks at that rate.
+
+**So the bottleneck is the strategies, not the plumbing.** The plan is to find one that makes
+money in testing, prove it on paper, and only then put real money behind it in the steps the
+operator already approved.
+
+| Stage | What | When (estimate) | What ends it |
+|---|---|---|---|
+| 1. Keep it running right | The market holiday and early-close calendar; the kept-candidate expiry gap of 12-02. | Week of 12-07 | Deployed and checked |
+| 2. Strategy review | Every key re-tested with an error range and several fold grids, so one lucky grid cannot decide. Sorted into keep, stop, undecided. | By 12-18 | The operator decides which keys stop placing paper trades |
+| 3. New candidates | 3 to 5 better-founded ideas, each against a pass mark fixed before the test and against holding SPY. | Mid-December to end of January | One passes, or none does |
+| 4. Paper proof | The passing strategy trades paper until it meets the rule for the next step. | From its first trade | The rule is met |
+| 5. Real money, in steps | 1x, then shorts, then leverage; each under the limits below. | See below | The operator's explicit yes at each step |
+
+**Stage 5, the limits already approved:**
+
+1. 1x on eToro: the key passes the evidence gate for 24 hours straight (out-of-sample
+   expectancy at least +0.03R) and has 3 profitable closed paper trades. Late January at the
+   earliest.
+2. Shorts (step 4 of the shorts plan, approved 11-16, not built): the same qualification; at
+   most $1,000, 1x, a stop above the entry, a permanent stop after a $200 loss.
+3. Leverage (approved 11-10, not built): 30 or more closed exploration trades with the total
+   and the mean positive after costs (provisional; confirmed with the operator before going
+   live); at most 5x, at most $1,000 of the account, 0.5% risk a trade, a permanent stop after
+   a $200 loss. Not before March.
+
+**Checkpoint, end of February 2027:** if no strategy has passed stage 3 by then, the
+recommendation to the operator will be to stop the search and keep the account in SPY and cash.
+
+**Not part of this plan and unchanged:** every hard risk gate; the eToro mirror's rules; the
+risk per trade (a higher one is not approved).
+
+**Stage 1 (2026-12-06):** built with tests; see OPS_LOG 2026-12-06 for the two changes and
+their deploy.
+
+---
+
 ## Current status (as of 2026-09-13)
 
 - **Three sessions lost to a persisted kill switch (Thu 2026-09-10 13:06 → Sun 09-13).**
