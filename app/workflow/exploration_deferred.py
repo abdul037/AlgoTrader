@@ -140,8 +140,11 @@ def _split_by_age(entries: list[tuple[float, Any, str]], now: float) -> tuple[li
 
 def _aged_out(entries: list[tuple[float, Any, str]], now: float, service: Any = None) -> None:
     """Say which kept candidates were dropped for their age, never offered (2026-12-06: the one
-    of 12-02 left no trace). A log line and, with a service, one run log; never raises."""
+    of 12-02 left no trace). A log line and, with a service, one run log each; never raises, and
+    a failed run-log write ends the run logs (a database outage costs one timeout, not one a
+    candidate)."""
 
+    run_logs = getattr(service, "run_logs", None)
     for kept_at, candidate, kind in entries:
         symbol, strategy, timeframe = _key(candidate)
         payload = {
@@ -153,8 +156,12 @@ def _aged_out(entries: list[tuple[float, Any, str]], now: float, service: Any = 
             "max_age_seconds": max_age(candidate),
         }
         logger.info("exploration_deferred_aged_out %s", payload)
-        with suppress(Exception):
-            service.run_logs.log("exploration_deferred_aged_out", payload)
+        if run_logs is None:
+            continue
+        try:
+            run_logs.log("exploration_deferred_aged_out", payload)
+        except Exception:  # noqa: BLE001 - a log row never breaks the tick
+            run_logs = None
 
 
 def keep(candidate: Any, origin: str, kind: str = EXPLORATION) -> bool:

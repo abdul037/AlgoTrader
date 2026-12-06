@@ -557,3 +557,19 @@ def test_only_the_next_tick_pass_reads_a_quote_and_at_most_three(tmp_path) -> No
     assert seen == ["UBER", "V", "MA"] and kept.drift_reads == paper_only_module.MAX_DRIFT_READS
     # A fourth is left to the execution check, which judges every proposal on its own quote.
     assert _blockers(auto, _candidate("ADBE", OOS), kept) == [] and len(seen) == 3
+
+
+def test_a_failed_log_write_for_an_aged_out_candidate_is_tried_once(monkeypatch) -> None:
+    clock = _clock(monkeypatch)
+    writes = []
+
+    def log(event, payload):
+        writes.append(payload["symbol"])
+        raise RuntimeError("database unavailable")
+
+    for symbol in ("AAA", "BBB", "CCC"):
+        deferred.keep(SimpleNamespace(symbol=symbol, strategy_name="s", timeframe="5m"), "swing")
+    clock.now += deferred.MAX_AGE_SECONDS + 1
+    service = SimpleNamespace(run_logs=SimpleNamespace(log=log), auto_trading=None)
+    assert deferred.run_deferred_exploration(service) == 0
+    assert writes == ["AAA"] and deferred.kept_count() == 0
