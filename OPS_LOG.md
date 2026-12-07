@@ -51,8 +51,33 @@ without explicit operator sign-off recorded here.
   reads).
 - **Deploy:** pushed to `claude/repo-audit-962zde` about 06:27 UTC (10:27 Dubai), eight hours
   before the US open; the operator told before and after. The first readings: the next entry.
-- **Next:** read the review each day; by 12-18 sort the keys into keep, stop and undecided and
-  put the list to the operator, who decides which keys stop placing paper trades.
+- **After the deploy (this part is on the work branch only):** pushed 06:26:07 UTC; `/version`
+  served `85274dd` (deployment `2bdf8668`) from 06:30:54, ready 200, no restart since, no error
+  line. Paper mode, real trading off, reconciliation ok, the same 5 paper positions, eToro
+  unchanged (PYPL and SPY, cash $2,990.20). The verdicts read as before: none passes.
+- **The first review (06:53:01 UTC, the first phase-gates refresh after the deploy; 48 keys):**
+  - `positive` (the whole 95% range above zero): none.
+  - `negative` (the whole range below zero): 28. Every 5m, 10m and 15m key with 40 or more
+    trades but one (`gap_continuation_fade:15m`, 54 trades), from `vwap_reclaim:15m` (-0.073R,
+    range -0.107 to -0.039, 712 trades) to `rsi_vwap_ema_confluence:5m` (-0.20R, 78), and three
+    daily keys: `pullback_trend` (-0.041R, -0.076 to -0.006, 287), `overnight_drift` (-0.051R,
+    -0.073 to -0.030, 1097) and `ma_crossover` (-0.119R, -0.222 to -0.017, 241).
+  - `unclear` (the range crosses zero): 11. Ten daily keys, from `momentum_breakout` (+0.011R,
+    -0.127 to +0.150, 205) down to `inside_bar_narrow_range_breakout` (-0.118R, -0.237 to
+    +0.002, 276), and `gap_continuation_fade:15m`. `ema_trend_stack:1d`, paper's most traded
+    key (8 closed trades, +$1,213.59), reads -0.038R, -0.105 to +0.029, over 271.
+  - `few` (under 40 trades): 9, `post_earnings_drift:1d` with none.
+  - These are estimates: `exact` is 0 to 7% on every key, the rows written since the deploy
+    being few yet, and an estimated range reads too narrow. A key near the line may move from
+    `negative` to `unclear` as its rows are re-run; none can move toward `positive` that way.
+    One day reading a key so far.
+  - What it already says: no key shows evidence of an edge, and the per-trade spread is about
+    1R on the daily keys (0.07 x sqrt(205)) and about 0.4R on the 5-minute ones, so a daily
+    key needs some thousands of trades before a true +0.03R could be told from zero: paper's
+    pace (4 closed exploration trades in 14 days) cannot settle any of the unclear ones.
+- **Next:** read the review each day as the rows turn exact; by 12-18 sort the keys into keep,
+  stop and undecided and put the list to the operator, who decides which keys stop placing
+  paper trades.
 
 ## 2026-12-06 (Sun) — the roadmap; a market calendar; a daily kept candidate lives ten minutes
 
