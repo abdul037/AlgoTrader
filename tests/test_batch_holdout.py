@@ -90,3 +90,8 @@ def test_run_strategy_evaluates_holdout_and_cost_drag(tmp_path) -> None:
     assert out["holdout_evaluated"] is True
     assert "holdout_return_pct" in out and "holdout_max_drawdown_pct" in out
     assert "cost_drag_pct" in out
+    # Display only (2026-12-07): the row carries the sum of its squared trade results, never
+    # below the count times the mean squared (app/performance/strategy_review.py).
+    count, mean = out["number_of_trades"], out["expectancy_usd"]
+    assert out["pnl_sumsq_usd"] >= count * mean * mean - 1e-3  # the row keeps 4 decimals
+    assert (out["pnl_sumsq_usd"] > 0) == (count > 0)

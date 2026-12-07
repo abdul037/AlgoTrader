@@ -98,6 +98,20 @@ def _bars_before(history: pd.DataFrame, end: Any) -> pd.DataFrame:
     return frame.loc[frame["timestamp"] < pd.Timestamp(end)]
 
 
+def _pnl_sumsq(trades: list[dict]) -> float:
+    """The sum of the squared per-trade results in $ (a trade without a readable one adds 0)."""
+
+    total = 0.0
+    for trade in trades:
+        try:
+            value = float(trade.get("pnl_usd", 0.0) or 0.0)
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if isfinite(value):
+            total += value * value
+    return round(total, 4)
+
+
 def _deep_warmup_bars(timeframe: str, strategy: Any) -> int:
     """The bars a fold's warm-up must hold for ``strategy`` on ``timeframe`` (0: the train
     window as it is, on every timeframe outside ``DEEP_WARMUP_TIMEFRAMES``)."""
@@ -438,6 +452,10 @@ class BatchBacktestService:
         metrics = aggregated["metrics"]
         metrics["out_of_sample"] = True
         metrics["fold_count"] = int(metrics.get("fold_count", 0) or 0)
+        # Display only (2026-12-07, app/performance/strategy_review.py): with the count and the
+        # mean above, the sum of the squared trade results gives the pooled standard error of
+        # a key's expectancy. No gate, verdict or score reads it.
+        metrics["pnl_sumsq_usd"] = _pnl_sumsq(aggregated["merged_trades"])
 
         # Surface cost drag: the per-fold metrics carry cost_drag_pct/total_cost_usd
         # from the engine, but aggregate_out_of_sample rebuilds metrics from trades

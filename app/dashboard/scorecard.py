@@ -101,6 +101,27 @@ def scorecard_data(request: Request, key: str = "") -> JSONResponse:
     return JSONResponse(body, headers={"Cache-Control": "no-store"})
 
 
+@router.get("/scorecard/review", include_in_schema=False)
+def scorecard_review(request: Request, key: str = "") -> JSONResponse:
+    """The strategy review (app/performance/strategy_review.py): each key's pooled expectancy
+    with its error range and its day-by-day readings. Read-only, behind the scorecard's key;
+    it reads one runtime_state value, so it also answers without Postgres."""
+
+    allowed = _authorized(request, key)
+    if allowed is None:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    if not allowed:
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    try:
+        from app.performance.strategy_review import read_review
+        from app.storage.repositories import RuntimeStateRepository
+
+        body = {"d": read_review(RuntimeStateRepository(request.app.state.db))}
+    except Exception as exc:  # noqa: BLE001 - a read that fails says so and changes nothing
+        return JSONResponse({"error": str(exc)[:200]}, status_code=502)
+    return JSONResponse(body, headers={"Cache-Control": "no-store"})
+
+
 def _run(db: Any) -> Any:
     """The page's query in a read-only transaction with a statement timeout, on the driver's own
     cursor with no parameters, so its LIKE '%' patterns are sent as written (through

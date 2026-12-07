@@ -77,12 +77,19 @@ def _timeframe(file_path: str) -> str:
 
 
 def compute_verdicts(
-    db: Any, settings: Any, *, now: Any = None, pattern: str = "%:walk_forward_oos"
+    db: Any,
+    settings: Any,
+    *,
+    now: Any = None,
+    pattern: str = "%:walk_forward_oos",
+    rows_out: list[tuple[str, dict[str, Any]]] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Pooled OOS evidence per ``"<strategy>:<timeframe>"``.
 
     ``pattern`` is a bound LIKE parameter (never inlined: under Postgres a literal ``:name``
-    in the SQL would parse as a bind). The default matches only the long rows.
+    in the SQL would parse as a bind). The default matches only the long rows. ``rows_out``,
+    when given, receives every pooled row as ``(key, metrics)``: the strategy review reads the
+    same rows without a second query (app/performance/strategy_review.py; display only).
     """
 
     from app.backtesting.intraday_plan import is_minute_bar
@@ -107,6 +114,8 @@ def compute_verdicts(
         key = f"{row['strategy_name']}:{_timeframe(row['file_path'])}"
         bucket = pooled.setdefault(key, {**_empty_pool(), "profiles": {}})
         _pool(bucket, metrics)
+        if rows_out is not None:
+            rows_out.append((key, metrics))
         profiles = metrics.get(COST_PROFILES_FIELD)
         for name, profile in (profiles if isinstance(profiles, dict) else {}).items():
             if isinstance(profile, dict):
@@ -216,7 +225,8 @@ def _timeframe_of_key(key: str) -> str:
 def refresh_verdicts(
     db: Any, settings: Any, runtime_state: Any, run_logs: Any | None = None
 ) -> dict[str, dict[str, Any]]:
-    verdicts = compute_verdicts(db, settings)
+    rows: list[tuple[str, dict[str, Any]]] = []
+    verdicts = compute_verdicts(db, settings, rows_out=rows)
     now = utc_now()
     try:  # the previous refresh carries the streaks over; unreadable means they restart
         previous = json.loads(runtime_state.get(VERDICTS_KEY) or "{}")
@@ -241,6 +251,11 @@ def refresh_verdicts(
                 "enforced": bool(getattr(settings, "require_strategy_oos_evidence", False)),
             },
         )
+    # Display only, after the verdicts are written (2026-12-07): each key's error range and its
+    # day-by-day readings, under their own key. It never raises and nothing here reads it.
+    from app.performance.strategy_review import refresh_review
+
+    refresh_review(rows, settings, runtime_state, now)
     return verdicts
 
 
