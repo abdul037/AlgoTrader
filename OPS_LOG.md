@@ -49,7 +49,7 @@ without explicit operator sign-off recorded here.
   older row's estimate, the labels, the day readings over a weekend and a holiday, the 30-day
   window, the verdict payload unchanged, a failing store, the route's key and that it only
   reads).
-- **Deploy:** pushed to `claude/repo-audit-962zde` about 06:40 UTC (10:40 Dubai), eight hours
+- **Deploy:** pushed to `claude/repo-audit-962zde` about 06:27 UTC (10:27 Dubai), eight hours
   before the US open; the operator told before and after. The first readings: the next entry.
 - **Next:** read the review each day; by 12-18 sort the keys into keep, stop and undecided and
   put the list to the operator, who decides which keys stop placing paper trades.
