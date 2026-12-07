@@ -12,6 +12,48 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-07 (Mon) — stage 2 begins: an error range for every key, display only
+
+- **Safety check (04:41 UTC):** quiet. The 12-06 deploy (`f07c21b`) ran the night with no
+  restart and no error line; paper mode, real trading off, reconciliation ok, the same 5 paper
+  positions, eToro unchanged (PYPL and SPY held, no trade).
+- **Stage 2 of the plan (ROADMAP.md), what the review needs from the bot.** Backtests run only
+  in the bot, so the review's numbers have to come from it.
+  - The question a pooled mean cannot answer: is a key losing, or only unproven? On 12-06 the
+    best daily key read +0.011R over 205 trades and the best 15-minute one -0.073R over 712;
+    neither says how sure.
+  - `app/performance/strategy_review.py`: per key the pooled expectancy in R, its standard
+    error and the 95% range, from the very rows the verdicts are computed from (handed on
+    already parsed: no second query). Each OOS row written from this deploy carries the sum of
+    its squared trade results (`pnl_sumsq_usd`, one number), which with its count and mean
+    gives the exact pooled variance; an older row is estimated from its win rate, average win
+    and average loss, which reads too narrow, and `exact` says what share of a pool's trades
+    is exact (rows are re-run within the 7-day lookback, most within a day or two).
+  - The second reading: each key's value on each market day, up to 30 (`days`). A day's
+    reading is one fold grid (OPS_LOG 12-03), so the spread across days shows how much a key
+    depends on where the folds fall, at no extra backtest cost.
+  - Stated in the module: the standard error treats trades as independent, and trades of one
+    strategy on the same days move together, so the true range is wider than shown; the days
+    overlap almost entirely and are not thirty samples. A range that straddles zero is
+    unproven for certain; one that clears zero is weaker evidence than it looks.
+  - Display only. Stored under its own key (`strategy_evidence:review`) after the verdicts are
+    written; `refresh_review` never raises; the verdicts and their payload are what they were
+    (a test compares them). Nothing reads it but `GET /scorecard/review` (read-only, the
+    scorecard's key). No gate, verdict, streak, eToro rule or paper rule changes.
+- **Tests:** the full suite: 2250 passed, 6 skipped, 1 failed, and the one failure was the
+  long-parity pin (`tests/test_backtest_long_parity.py`), which compares every row a backtest
+  writes with the pre-short code's, byte for byte: the new `pnl_sumsq_usd` was in 32 of its
+  204 records. It is additive, like `cost_profiles` before it, so the test now sets both aside
+  and still requires every number the old code wrote to match exactly; that file re-run: 6
+  passed. New: `tests/test_strategy_review.py` (the pooled error against a sample's own, an
+  older row's estimate, the labels, the day readings over a weekend and a holiday, the 30-day
+  window, the verdict payload unchanged, a failing store, the route's key and that it only
+  reads).
+- **Deploy:** pushed to `claude/repo-audit-962zde` about 06:40 UTC (10:40 Dubai), eight hours
+  before the US open; the operator told before and after. The first readings: the next entry.
+- **Next:** read the review each day; by 12-18 sort the keys into keep, stop and undecided and
+  put the list to the operator, who decides which keys stop placing paper trades.
+
 ## 2026-12-06 (Sun) — the roadmap; a market calendar; a daily kept candidate lives ten minutes
 
 - **Operator:** "work on the algobot - give me the roadmap for the plan". The plan is in

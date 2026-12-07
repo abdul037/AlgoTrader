@@ -32,6 +32,10 @@ The 15m case runs with the 2026-10-20 options off (``walk_forward_intraday_entry
 wrote) are left out of the comparison: everything else, the replayed variants included, must
 still match bc82efd exactly.
 
+A walk-forward row's ``pnl_sumsq_usd`` (2026-12-07: the sum of its squared trade results, for
+the strategy review's error range, display only) is additive in the same way and is left out
+too: with it set aside every number bc82efd wrote must still match exactly.
+
 The deep daily warm-up (2026-11-07, ``batch.DEEP_WARMUP_TIMEFRAMES``) is a deliberate long
 change for the two daily strategies whose 210 required bars exceed the ~124-bar train window
 (``DEEP_WARMUP_STRATEGIES``): bc82efd gave them 0 walk-forward trades. The bc82efd comparison
@@ -65,8 +69,11 @@ from app.backtesting import cost_model as cost_module
 from app.backtesting import engine as engine_module
 from app.backtesting import walk_forward as walk_forward_module
 from app.backtesting.venue_costs import COST_PROFILES_FIELD
+from app.performance.strategy_review import SUMSQ_FIELD
 from tests.conftest import make_settings
 
+# Fields today's rows add beside bc82efd's numbers; left out of the exact comparison.
+ADDITIVE_FIELDS = frozenset({COST_PROFILES_FIELD, SUMSQ_FIELD})
 SYMBOL = "SYNA"
 DAILY_BARS = 400
 # Every daily strategy that emits a SELL (entry_short, entry_short_watch or an exit): in long
@@ -221,7 +228,7 @@ def _record(case, summary, rows, events) -> list[tuple[str, str]]:
     """What a run leaves behind, as (label, exact text) pairs."""
 
     def etoro_priced(metrics: dict) -> dict:  # key order kept
-        return {key: value for key, value in metrics.items() if key != COST_PROFILES_FIELD}
+        return {key: value for key, value in metrics.items() if key not in ADDITIVE_FIELDS}
 
     out = []
     for row in rows:  # exactly what BacktestRepository.create persists, minus id and stamps
