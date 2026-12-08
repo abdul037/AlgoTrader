@@ -75,6 +75,29 @@ without explicit operator sign-off recorded here.
     1R on the daily keys (0.07 x sqrt(205)) and about 0.4R on the 5-minute ones, so a daily
     key needs some thousands of trades before a true +0.03R could be told from zero: paper's
     pace (4 closed exploration trades in 14 days) cannot settle any of the unclear ones.
+- **The session (14:30 to 21:00 UTC), the first on the calendar and review deploys:** every
+  scan ran at its usual time (pre-market 13:34, market open 14:39, the intraday rotation from
+  15:00, swing hourly). 27 auto-propose passes, 50 candidates, 2 proposals, both from the
+  next-tick pass, both exploration entries:
+  - 16:44:16 an INTC short (`vwap_reclaim` 15m, a focus key; stop 55.715, target 53.30) was
+    proposed and then refused by the execution check, `entry_drift_too_large`: the lane's own
+    fresh read had let it through seconds before. No order.
+  - 20:51:57 a BAC long (`regime_filtered_mean_reversion` 1d, after 15:30 New York, so a key
+    outside the focus), filled 20:52:38, 177 at 46.5438, stop 45.18, target 52.48, $8,255.45,
+    about $246 at the stop. Not copied to eToro (`paper_only`).
+  - The end-of-day scan, due 20:50, started 20:57:06: the 20:51 tick's next-tick pass and its
+    entry came first. Three minutes before the close, so a candidate of that scan had little
+    time. Seen once; the pass runs ahead of the scans by design (11-13). To watch.
+  - Refusals as expected: `exploration_lane_focus_only` 36, `cadence_budget_spent` 6,
+    `pass_time_spent` 2, `entry_drifted` 1, `etoro_live_symbol_held` 1. No
+    `exploration_deferred_aged_out` and no `paper_only_entry_drifted` line since the 12-06
+    deploy: no main-gate candidate was kept today (none of the daily keys was OOS-only after
+    15:45; at 14:42 three were: `momentum_breakout` +0.029R over 213,
+    `relative_strength_momentum` +0.008R over 297, `regime_filtered_mean_reversion` +0.007R
+    over 40).
+  - eToro: no trade; the SPY reserve checked at 14:45 and bought nothing; PYPL and SPY held.
+- **Safety check, 12-08 04:41 UTC:** quiet. No restart since the 06:26 deploy, no error line,
+  reconciliation ok, 6 paper positions (the five and BAC), eToro unchanged.
 - **Next:** read the review each day as the rows turn exact; by 12-18 sort the keys into keep,
   stop and undecided and put the list to the operator, who decides which keys stop placing
   paper trades.
