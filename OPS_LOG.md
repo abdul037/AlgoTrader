@@ -12,6 +12,60 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-09 (Wed) — the review with exact figures: 30 keys clearly losing, none with an edge
+
+- **Safety check (04:41 UTC):** quiet. No restart since the 12-07 deploy (`85274dd`), no error
+  line, reconciliation ok, 6 paper positions, eToro unchanged (PYPL and SPY, no trade).
+- **The review, 05:51 UTC (`GET /scorecard/review`), every key now 100% exact rows:**
+  - `positive`: none.
+  - `negative` (the whole 95% range below zero), 30: every 5m, 10m and 15m key with 40 or
+    more trades but `gap_continuation_fade:15m` (25 keys; the range's upper end from -0.020R,
+    `early_breakout_pullback_continuation:15m`, to -0.126R, `opening_range_breakout_retest:5m`;
+    below zero on each of the three day readings), and five daily keys: `overnight_drift`
+    (-0.057R, -0.086 to -0.029, 1073 trades), `pullback_trend` (-0.083R, 262),
+    `regime_aligned_trend_continuation` (-0.091R, upper end -0.005, 273), `trend_following`
+    (-0.133R, 234) and `ema_trend_stack` (-0.141R, -0.226 to -0.056, 249).
+  - `unclear`, 10: `regime_filtered_mean_reversion:1d` (+0.029R, -0.278 to +0.337, 40 trades),
+    `connors_rsi2_reversion:1d` (-0.004R, 349), `momentum_breakout:1d` (-0.021R, 202),
+    `gap_continuation_fade:15m` (-0.032R, 48), `inside_bar_narrow_range_breakout:1d` (-0.036R,
+    259), `multi_timeframe_trend_pullback:1d`, `atr_donchian_trend_breakout:1d`,
+    `relative_strength_momentum:1d`, `ma_crossover:1d`, `volatility_contraction_breakout:1d`.
+  - `few`, 8 (9 to 21 trades; `post_earnings_drift:1d` has none).
+  - Against the estimated reading of 12-07: the exact errors are wider, as stated then (5m
+    keys about a quarter wider, `ma_crossover:1d` 0.094 against 0.053). `ma_crossover:1d` went
+    from `negative` to `unclear` on its error alone. Three daily keys went from `unclear` to
+    `negative` because their mean fell, not because the error changed: `ema_trend_stack`
+    -0.038R to -0.141R, `trend_following` -0.074R to -0.133R, `regime_aligned_trend_continuation`
+    -0.023R to -0.091R, in two days. Every daily key read lower than on 12-07 morning. A daily
+    key's mean moving 0.07R to 0.10R in two days on some 250 trades is two of its standard
+    errors: the fold grid moves the reading as much as the sample does, so three day readings
+    do not settle a daily key. The minute-bar keys moved 0.00 to 0.05R and stayed far below
+    zero.
+- **What places paper trades today, set against the review:**
+  - The minute-bar long keys place none: outside the lane's focus they are refused before
+    15:30 New York (`focus_only`) and after it (`intraday_entry_too_late`), since 11-23. The
+    review confirms that choice; nothing to change.
+  - The lane's focus is intraday shorts (`vwap_reclaim` short 5m, 10m, 15m,
+    `intraday_vwap_trend` short 15m) and `gap_continuation_fade:15m`. The shorts have no
+    backtest at all: short research runs on daily bars only (`run_short_pass`). Their whole
+    record is 4 closed paper trades, 3 won, +$177.16. The long mirrors lose about 0.10R after
+    costs over 700 to 1450 trades; whether the short side wins after its own costs is not
+    known, and that is the one part of the lane with no evidence behind it.
+  - Daily keys enter by the main gate's OOS bar on the days their pooled mean is above zero
+    (a coin toss around zero, as 12-03 found) and by the lane after 15:30.
+  - The lane's own record (`exploration.rows`, all closed trades): 19 trades over 15 keys, 5
+    won, -$1,411.45; the 14 longs -$1,368.70, the 5 shorts -$42.75.
+- **The 12-08 session:** every scan on time; the end-of-day scan started 20:52:04. 3 proposals,
+  all exploration shorts from the next-tick pass: IWM (`vwap_reclaim` 10m) proposed 16:28:50,
+  filled 16:29:27, 37 at 269.49, stop 269.88, target 268.54, stopped 18:02:02, -$14.84; DIS
+  (`intraday_vwap_trend` 15m, 18:46:32) and META (`vwap_reclaim` 5m, 19:45:35) both refused at
+  execution by the market-direction rule (`market_direction_up`: SPY +0.35% and +0.43%, QQQ
+  +0.77% and +0.81%). No order on eToro; the SPY reserve checked at 14:46 and bought nothing.
+  No `exploration_deferred_aged_out` and no `paper_only_entry_drifted` line yet.
+- **Put to the operator today:** the list above in plain words; the five daily `negative` keys
+  wait for the 12-18 reading (more day readings first); a research-only backtest of the
+  intraday shorts as stage 3's first item.
+
 ## 2026-12-07 (Mon) — stage 2 begins: an error range for every key, display only
 
 - **Safety check (04:41 UTC):** quiet. The 12-06 deploy (`f07c21b`) ran the night with no
