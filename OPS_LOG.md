@@ -36,7 +36,9 @@ without explicit operator sign-off recorded here.
     from `negative` to `unclear` on its error alone. Three daily keys went from `unclear` to
     `negative` because their mean fell, not because the error changed: `ema_trend_stack`
     -0.038R to -0.141R, `trend_following` -0.074R to -0.133R, `regime_aligned_trend_continuation`
-    -0.023R to -0.091R, in two days. Every daily key read lower than on 12-07 morning. A daily
+    -0.023R to -0.091R, in two days. Of the 14 daily keys with 40 or more trades 12 read lower
+    than on 12-07 morning and 2 higher (`inside_bar_narrow_range_breakout` -0.118R to -0.036R,
+    `regime_filtered_mean_reversion` -0.037R to +0.029R). A daily
     key's mean moving 0.07R to 0.10R in two days on some 250 trades is two of its standard
     errors: the fold grid moves the reading as much as the sample does, so three day readings
     do not settle a daily key. The minute-bar keys moved 0.00 to 0.05R and stayed far below
