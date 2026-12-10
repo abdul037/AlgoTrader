@@ -247,7 +247,7 @@ class AppSettings(BaseSettings):
     backtest_short_research_enabled: bool = True
     backtest_short_research_deadline_seconds: float = 45.0
     # Research and display only (2026-12-10): app/backtesting/intraday_short_research.py.
-    backtest_intraday_short_research_enabled: bool = False
+    backtest_intraday_short_research_enabled: bool = True
     workflow_scan_default_universe_limit: int = 10
     schedule_timezone: str = "America/New_York"
     premarket_scan_enabled: bool = True

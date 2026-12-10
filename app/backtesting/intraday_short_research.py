@@ -29,7 +29,8 @@ Kept away from everything that decides anything:
   result is never added to the batch's results, rankings or tripwires;
 * the only reader is the strategy review (app/performance/strategy_review.py), display only.
 
-Off unless ``backtest_intraday_short_research_enabled`` is set: with it off the pass runs
+Switch: ``backtest_intraday_short_research_enabled`` (on by default like the daily short
+research; ``false`` turns it off, and the test defaults keep it off). With it off the pass runs
 exactly as before. With it on every long row a pass writes is still the same row (tests pin
 both), but the research takes its time out of the pass's own deadline, so a pass reaches
 slightly fewer long units and the minute-bar rotation, which the minute-bar verdicts pool over

@@ -88,11 +88,15 @@ def _research(rows: list[dict]) -> list[dict]:
 # --------------------------------------------------------------------------- which keys
 
 
-def test_it_is_off_by_default_and_names_the_lanes_four_short_keys(tmp_path) -> None:
-    assert AppSettings.model_fields[FLAG].default is False
+def test_the_switch_and_the_lanes_four_short_keys(tmp_path) -> None:
+    # On in code (like the daily short research), off in the test defaults and for a settings
+    # object that does not have the switch at all.
+    assert AppSettings.model_fields[FLAG].default is True
     off, on = make_settings(tmp_path), make_settings(tmp_path, **{FLAG: True})
+    assert getattr(off, FLAG) is False
     for timeframe in ("5m", "10m", "15m", "1h", "1d"):
         assert research_strategies(off, timeframe) == frozenset()
+        assert research_strategies(SimpleNamespace(), timeframe) == frozenset()
     assert research_strategies(on, "5m") == {"vwap_reclaim"}
     assert research_strategies(on, "10m") == {"vwap_reclaim"}
     assert research_strategies(on, "15M") == RESEARCHED_15M
