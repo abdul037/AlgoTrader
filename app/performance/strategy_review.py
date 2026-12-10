@@ -220,14 +220,11 @@ def _r(expectancy_usd: Any, trades: Any, risk_usd: float) -> float | None:
 
 
 def refresh_review(
-    rows: list[tuple[str, dict[str, Any]]],
-    settings: Any,
-    runtime_state: Any,
-    now: datetime,
-    db: Any = None,
+    rows: list[tuple[str, dict[str, Any]]], settings: Any, runtime_state: Any, now: datetime
 ) -> bool:
-    """Store the review for the rows the verdicts were just computed from, and with ``db`` the
-    short research section. Display only; never raises (False: nothing was stored)."""
+    """Store the review for the rows the verdicts were just computed from and, while its flag is
+    on, the short research section (read through ``runtime_state.db``, so the verdict refresh
+    that calls this is not changed for it). Display only; never raises (False: nothing stored)."""
 
     try:
         from app.backtesting.intraday_short_research import enabled
@@ -243,6 +240,7 @@ def refresh_review(
         }
         review = build_review(rows, previous, now, **bars)
         section = previous.get(SHORT_RESEARCH_FIELD) if isinstance(previous, dict) else None
+        db = getattr(runtime_state, "db", None)
         if db is not None and enabled(settings):
             # A failure leaves the long review standing and the last section as it was.
             with contextlib.suppress(Exception):

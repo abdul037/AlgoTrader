@@ -377,8 +377,25 @@ def test_a_stored_section_is_kept_when_the_flag_goes_off_or_its_query_fails(tmp_
     off = make_settings(tmp_path, **{FLAG: False})
     refresh_verdicts(db, off, state)
     assert json.loads(state.get(review.REVIEW_KEY))[review.SHORT_RESEARCH_FIELD] == first
-    # Without a database handle (the pre-12-10 call) it is the long review alone, as before.
-    fresh = RuntimeStateRepository(Database(make_settings(tmp_path / "fresh")))
-    fresh.db.initialize()
-    assert review.refresh_review([], settings, fresh, MONDAY) is True
-    assert review.SHORT_RESEARCH_FIELD not in json.loads(fresh.get(review.REVIEW_KEY))
+    # A runtime state without a database handle: the long review alone, as before.
+    bare = SimpleNamespace(values={})
+    bare.get, bare.set = bare.values.get, bare.values.__setitem__
+    assert review.refresh_review([], settings, bare, MONDAY) is True
+    assert review.SHORT_RESEARCH_FIELD not in json.loads(bare.values[review.REVIEW_KEY])
+
+
+def test_the_verdict_refresh_itself_is_not_changed_for_the_research() -> None:
+    """The functions the live gate runs stay as they were: the section is read by the review,
+    through the runtime state's own database handle."""
+
+    import inspect
+
+    from app.performance import strategy_evidence
+
+    for func in (strategy_evidence.refresh_verdicts, strategy_evidence.compute_verdicts,
+                 strategy_evidence.evidence_blocker):
+        source = inspect.getsource(func)
+        assert "research" not in source.lower() and "short" not in source.lower(), func.__name__
+    assert "refresh_review(rows, settings, runtime_state, now)" in inspect.getsource(
+        strategy_evidence.refresh_verdicts
+    )
