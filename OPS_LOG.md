@@ -15,6 +15,9 @@ without explicit operator sign-off recorded here.
 ## 2026-12-10 (Thu) — stage 3, first item: a backtest for the lane's intraday shorts (research only)
 
 - The 04:41 UTC safety check is in the 12-09 entry (quiet).
+- **The session so far (14:52 UTC check):** PAPER: no entry or close; the open scan's 3
+  candidates were refused `exploration_lane_focus_only` (expected). REAL MONEY: no trade; the
+  SPY reserve was checked at 14:45:35 and bought nothing (last buy 11-18). No safety event.
 - **Why.** The practice lane's focus trades four intraday short keys (`vwap_reclaim` short on
   5m, 10m and 15m, `intraday_vwap_trend` short on 15m) and they had no backtest at all (12-09
   entry): the short research is daily only, and the minute-bar pass runs those two strategies
@@ -70,12 +73,18 @@ without explicit operator sign-off recorded here.
   `app/performance/strategy_evidence.py` has no change at all (a new test pins that).
 - **Tests.** `tests/test_intraday_short_research.py`, 17 new. Full suite on `5dfeed8`: 2268
   passed, 6 skipped, 0 failed (2250 passed at the 12-07 deploy). The long-parity pin
-  (`tests/test_backtest_long_parity.py`) passes unchanged with the flag off.
-- **Deploy plan (outside the US session).** Set `BACKTEST_INTRADAY_SHORT_RESEARCH_ENABLED=true`
-  in Railway without a redeploy, then push the branch, so the bot restarts once. Paper-only
-  settings are untouched (`ENABLE_REAL_TRADING=false`, `EXECUTION_MODE=paper`). To turn the
-  research off again: remove the variable (one restart); the rows already written stay
-  invisible to everything but the review.
+  (`tests/test_backtest_long_parity.py`) passes unchanged with the flag off. After the switch's
+  default was turned on (below): full suite on `f8b1b0f` 2268 passed, 6 skipped, 0 failed.
+- **Not deployed yet (as of 15:00 UTC).** The first plan was to keep the switch off in code and
+  set `BACKTEST_INTRADAY_SHORT_RESEARCH_ENABLED=true` in Railway without a redeploy at 05:42
+  UTC, then push. The Railway call waited on an approval nobody was there to give and the
+  session restarted: nothing was set, nothing was pushed, the bot stayed on `85274dd`. By the
+  time the session came back the US session had opened, so the push waits until after 21:00
+  UTC. The switch is now on by default in code instead (as `backtest_short_research_enabled`
+  is) and off in the test defaults, so no Railway change is needed and the bot restarts once.
+  Paper-only settings are untouched (`ENABLE_REAL_TRADING=false`, `EXECUTION_MODE=paper`). To
+  turn the research off: `BACKTEST_INTRADAY_SHORT_RESEARCH_ENABLED=false` in Railway (one
+  restart); the rows already written stay invisible to everything but the review.
 - **What it will answer, and when.** A key's reading needs its symbols: the minute-bar rotation
   covers about one symbol a pass, so the four keys fill in over the coming days. The pass mark
   given to the operator on 12-06 applies as it stands: the whole 95% range above zero over at
