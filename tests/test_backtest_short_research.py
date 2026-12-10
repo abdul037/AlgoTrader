@@ -375,6 +375,10 @@ def test_only_the_research_path_names_any_short_research_artefact() -> None:
         # Step 3 (operator 2026-11-16): a paper short's easy-to-borrow rate is the cost model's
         # own ETB borrow fee (Alpaca publishes none); read only, never written.
         "app/risk/short_side.py",
+        # Roadmap stage 3 (2026-12-10): the intraday short research, off by default, and its one
+        # reader, the display-only strategy review (tests/test_intraday_short_research.py).
+        "app/backtesting/intraday_short_research.py",
+        "app/performance/strategy_review.py",
     }
     hits = {}
     for file, text in _sources([APP]):
