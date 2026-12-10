@@ -82,6 +82,17 @@ their deploy. One decision left with the operator from it: whether the max-hold 
 count sessions on the exchange calendar (it would close a hold over a holiday one session
 later, on eToro too).
 
+**Stage 2 (2026-12-07 to 12-09):** the review instrument is live (`GET /scorecard/review`).
+Reading of 12-09: no key positive, 30 clearly losing (25 of the minute-bar long keys and five
+daily keys), 10 unclear, 8 with too few trades (OPS_LOG 2026-12-09). The decision on the five
+daily losing keys goes to the operator with the 12-18 reading.
+
+**Stage 3, first item (2026-12-10):** a test for what the practice lane already trades without
+one, its four intraday short keys. Research and display only, behind
+`backtest_intraday_short_research_enabled`; results in the review's `short_research` section
+(OPS_LOG 2026-12-10). Next candidates proposed, not started: trend-following across a basket
+of large funds; a repaired post-earnings strategy.
+
 ---
 
 ## Current status (as of 2026-09-13)

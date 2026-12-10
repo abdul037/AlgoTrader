@@ -12,6 +12,77 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-10 (Thu) — stage 3, first item: a backtest for the lane's intraday shorts (research only)
+
+- The 04:41 UTC safety check is in the 12-09 entry (quiet).
+- **Why.** The practice lane's focus trades four intraday short keys (`vwap_reclaim` short on
+  5m, 10m and 15m, `intraday_vwap_trend` short on 15m) and they had no backtest at all (12-09
+  entry): the short research is daily only, and the minute-bar pass runs those two strategies
+  as longs, where a bracketed `entry_short` SELL only closes a long. Their record is 4 closed
+  paper trades. Stage 3 of the plan starts by testing what the lane already trades.
+- **What was built (`app/backtesting/intraday_short_research.py`, hook in
+  `BatchBacktestService.run`).** Behind `backtest_intraday_short_research_enabled` (off in
+  code), when the minute-bar pass has run one of those keys' long unit it runs the same
+  walk-forward once more with `EngineConfig(short_entries=True)`: the same fetched bars, folds,
+  sealed holdout, session-end flatten, bar-late fill, $10,000 account, risk per trade, eToro
+  fees and Alpaca / stress cost profiles. The long unit's recorded signals are replayed, so the
+  strategy is not evaluated a second time. One row per symbol and key, named
+  `<strategy>:short_research`, path ending `:walk_forward_research_short`.
+- **What reads the rows: the strategy review only.** `GET /scorecard/review` gains a
+  `short_research` section (the lane's key names, `vwap_reclaim:short:5m` and so on): pooled
+  mean in R, trade count, standard error and 95% range as for the long keys, plus symbols, the
+  sealed-holdout mean and the mean under the Alpaca and the stress costs, and the day-by-day
+  readings. No gate, verdict, streak, decay baseline, backtest lookup, paper rule or eToro rule
+  matches such a row: the evidence gate and the baseline read `%:walk_forward_oos`, the daily
+  short verdicts (the paper short lane's) `%:walk_forward_oos_short`, and the screener, ranker
+  and signal validation look up an exact strategy name (`<strategy>` or, for a mirrored short,
+  `<strategy>:short`).
+- **What the test is not.** It scores every bracketed short signal the strategy emits. The
+  lane takes a short only when its own rules allow it too (the market-direction check refused
+  DIS and META on 12-08), so the test covers trades the lane would refuse. It is priced like
+  the long mirror (eToro's $1 a side as the main figure, Alpaca's lower costs beside it); an
+  eToro short CFD's own costs are not modelled (shorts step 4 is not built).
+- **What it costs.** Time, inside the minute-bar pass's own 180 s deadline: one symbol's whole
+  minute sweep (29 long units on 5m, 10m and 15m) took 165.9 s without and 173.4 s with the four
+  short units here, 5.9 s of it the research (3.6%), before the four extra row inserts (each
+  database call is about 0.6 s from Railway). Every long row a pass writes is the same row; a
+  pass reaches slightly fewer of them, so the minute-bar rotation gets that much slower. A short
+  unit never starts after the deadline: it is counted as skipped and waits for the next
+  rotation. Each pass logs `intraday_short_research units=… seconds=…` (logger and
+  `batch_backtest_run` run log). The review's extra query sits on the maintenance tick, so it
+  runs at most every 120 minutes.
+- **Independent review** (a second agent, told to break the claim that nothing a decision reads
+  can change): no path found from a research row or the research unit to a verdict, a lookup or
+  a long row; replay of the long unit's signals exact; no exception path escapes. It found four
+  gaps in the tests, closed: the deadline wiring is now tested through `run()` with a fake
+  clock, each research row is compared with an independently built short run (both tests fail
+  against a deliberately broken hook), and daily and crypto runs are covered. Remarks kept on
+  record, not changed: `get_latest_summary(symbol, None)` would return whatever row is newest,
+  a research row included (no caller passes an empty name; the daily `:short` rows have had the
+  same exposure since October); with the flag on any walk-forward minute-bar run writes
+  research rows, an operator's API run too; the engine's stop floor is long-only (off by
+  default).
+- **Two fences moved on purpose.** `test_only_the_research_path_names_any_short_research_artefact`
+  lists every file that may name a short research artefact: the new module and the strategy
+  review were added. `test_the_live_gate_functions_never_name_shorts` failed on a comment in
+  `refresh_verdicts`; rather than word around it the design changed: the review reads the
+  research rows through the runtime state's own database handle, and
+  `app/performance/strategy_evidence.py` has no change at all (a new test pins that).
+- **Tests.** `tests/test_intraday_short_research.py`, 17 new. Full suite on `5dfeed8`: 2268
+  passed, 6 skipped, 0 failed (2250 passed at the 12-07 deploy). The long-parity pin
+  (`tests/test_backtest_long_parity.py`) passes unchanged with the flag off.
+- **Deploy plan (outside the US session).** Set `BACKTEST_INTRADAY_SHORT_RESEARCH_ENABLED=true`
+  in Railway without a redeploy, then push the branch, so the bot restarts once. Paper-only
+  settings are untouched (`ENABLE_REAL_TRADING=false`, `EXECUTION_MODE=paper`). To turn the
+  research off again: remove the variable (one restart); the rows already written stay
+  invisible to everything but the review.
+- **What it will answer, and when.** A key's reading needs its symbols: the minute-bar rotation
+  covers about one symbol a pass, so the four keys fill in over the coming days. The pass mark
+  given to the operator on 12-06 applies as it stands: the whole 95% range above zero over at
+  least 200 test trades, positive in the held-back period, and better than holding SPY after
+  costs. Nothing changes for the lane on a reading alone: which keys keep placing practice
+  trades is the operator's decision.
+
 ## 2026-12-09 (Wed) — the review with exact figures: 30 keys clearly losing, none with an edge
 
 - **Safety check (04:41 UTC):** quiet. No restart since the 12-07 deploy (`85274dd`), no error
