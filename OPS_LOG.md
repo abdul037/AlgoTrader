@@ -23,6 +23,9 @@ without explicit operator sign-off recorded here.
   `paper_only_reason` `oos_only`, the key reading +0.016R over 42 trades that day; placed by
   the next-tick pass, origin `exploration_deferred`). The eToro mirror refused it as designed
   (`etoro_live_mirror_blocked`, `etoro_live_paper_only`).
+  20:43:38 UTC, PAPER: COST closed (exploration long, `atr_donchian_trend_breakout` 1d, 5 at
+  1111.55 since 11-16), -$236.20, about 1064.31 a share by the loss; the hosted data does not
+  give the exit reason. The lane's closed longs: 4 trades, -$152.84.
 - **Why.** The practice lane's focus trades four intraday short keys (`vwap_reclaim` short on
   5m, 10m and 15m, `intraday_vwap_trend` short on 15m) and they had no backtest at all (12-09
   entry): the short research is daily only, and the minute-bar pass runs those two strategies
