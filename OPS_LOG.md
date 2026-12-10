@@ -105,6 +105,21 @@ without explicit operator sign-off recorded here.
     carried the review's new query for the first time, and it was also the first after a
     restart. Which of the two the extra 25 s is, the 22:11 refresh (no research query: it runs
     every 120 minutes) against the 23:41 one will show.
+  - **Measured, 23:55 UTC.** The review's research query costs nothing that shows on the tick:
+    the phase-gate refresh rode in `strategy_demote` for 29.3 s (22:12), 34.2 s (22:43) and
+    34.1 s (23:13) without the query and 32.5 s (23:44) with it (the section's `computed_at`
+    23:43:31). The 61.6 s at 21:41 was the restart. Research in the pass, five passes to 23:24:
+    15 units, none failed, none skipped, 33.4 s of 928.0 s of pass time, 3.6% (units and
+    seconds a pass: 4 / 9.23, 3 / 5.75, 1 / 3.43, 4 / 9.35, 3 / 5.68; passes 180.2 to 188.9 s).
+    No error line and no further timeout since 21:25.
+  - Readings at 23:43:31 (3 or 4 of the 25 symbols a key, still too few to conclude):
+    `intraday_vwap_trend:short:15m` +0.010R over 182 trades (-0.066 to +0.085; holdout -0.030R
+    over 24; Alpaca-priced +0.083R); `vwap_reclaim:short:10m` -0.007R over 183 (-0.078 to
+    +0.065; holdout +0.090R over 20; Alpaca +0.070R); `vwap_reclaim:short:15m` -0.025R over 147
+    (-0.109 to +0.059; holdout -0.059R over 20; Alpaca +0.052R); `vwap_reclaim:short:5m`
+    -0.064R over 201 (-0.125 to -0.003, labelled `negative`; holdout -0.002R over 23; Alpaca
+    +0.014R). The gap between the eToro-priced and the Alpaca-priced mean is 0.07 to 0.08R a
+    trade on every key: costs decide these.
   - First readings, `GET /scorecard/review`, computed 21:41:03, ONE symbol a key, so nothing to
     conclude: `intraday_vwap_trend:short:15m` +0.058R over 41 trades (-0.064 to +0.180;
     Alpaca-priced +0.133R); `vwap_reclaim:short:5m` -0.073R over 60 (-0.174 to +0.029; Alpaca
