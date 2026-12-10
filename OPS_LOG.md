@@ -18,6 +18,11 @@ without explicit operator sign-off recorded here.
 - **The session so far (14:52 UTC check):** PAPER: no entry or close; the open scan's 3
   candidates were refused `exploration_lane_focus_only` (expected). REAL MONEY: no trade; the
   SPY reserve was checked at 14:45:35 and bought nothing (last buy 11-18). No safety event.
+  15:58:57 UTC, PAPER: ADBE buy, 43 at 202.77, stop 192.01, target 281.24
+  (`regime_filtered_mean_reversion` 1d; paper-only on the main gate's OOS bar,
+  `paper_only_reason` `oos_only`, the key reading +0.016R over 42 trades that day; placed by
+  the next-tick pass, origin `exploration_deferred`). The eToro mirror refused it as designed
+  (`etoro_live_mirror_blocked`, `etoro_live_paper_only`).
 - **Why.** The practice lane's focus trades four intraday short keys (`vwap_reclaim` short on
   5m, 10m and 15m, `intraday_vwap_trend` short on 15m) and they had no backtest at all (12-09
   entry): the short research is daily only, and the minute-bar pass runs those two strategies
