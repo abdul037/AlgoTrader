@@ -67,6 +67,15 @@ without explicit operator sign-off recorded here.
 - **Put to the operator today:** the list above in plain words; the five daily `negative` keys
   wait for the 12-18 reading (more day readings first); a research-only backtest of the
   intraday shorts as stage 3's first item.
+- **The 12-09 session:** one proposal, an exploration long on a focus key, from the next-tick
+  pass: NVDA (`gap_continuation_fade` 15m) proposed 14:40:32, filled 14:41:13, 67 at 133.009,
+  stop 129.73, target 140.74; stopped 20:20:06, -$224.38. 25 passes, 69 candidates by 20:52;
+  refusals as expected (`focus_only` 46, `intraday_entry_too_late` 12 after 15:30 New York,
+  `cadence_budget_spent` 4, one each of `entry_drifted`, `headroom_correlation_bucket` and
+  `pass_time_spent`). `regime_filtered_mean_reversion:1d` was the one OOS-only key all day
+  (+0.026R over 43). No order on eToro; the SPY reserve checked at 14:45 and bought nothing.
+- **Safety check, 12-10 04:41 UTC:** quiet. No restart, no error line, reconciliation ok, the
+  six paper positions of 12-08, eToro unchanged.
 
 ## 2026-12-07 (Mon) — stage 2 begins: an error range for every key, display only
 
