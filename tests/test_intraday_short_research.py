@@ -10,6 +10,7 @@ them in a section of their own.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -17,6 +18,8 @@ import pytest
 
 from app.backtesting import batch as batch_module
 from app.backtesting.batch import BatchBacktestService
+from app.backtesting.cost_model import CostModel, with_etoro_trade_fees
+from app.backtesting.engine import BacktestEngine, EngineConfig
 from app.backtesting.intraday_short_research import (
     RESEARCH_NAME_SUFFIX,
     RESEARCH_OOS_PATTERN,
@@ -25,7 +28,9 @@ from app.backtesting.intraday_short_research import (
     lane_key,
     research_strategies,
 )
-from app.backtesting.venue_costs import COST_PROFILES_FIELD, VENUE_PROFILE_NAMES
+from app.backtesting.metrics import bars_per_year_for
+from app.backtesting.strategy_selection import strategy_kwargs_for, strategy_specs_for
+from app.backtesting.venue_costs import COST_PROFILES_FIELD, VENUE_PROFILE_NAMES, venue_cost_models
 from app.performance import strategy_review as review
 from app.performance.strategy_evidence import (
     SHORT_VERDICTS_KEY,
@@ -38,10 +43,18 @@ from app.performance.strategy_evidence import (
 from app.runtime_settings import AppSettings
 from app.storage.db import Database
 from app.storage.repositories import BacktestRepository, RuntimeStateRepository
+from app.strategies import get_strategy
 from app.strategies.vwap_reclaim import VWAPReclaimStrategy
 from app.utils.time import utc_now
 from tests.conftest import make_settings
-from tests.test_backtest_long_parity import SYMBOL, _Bars, _intraday_frame, _Logs, _Rows
+from tests.test_backtest_long_parity import (
+    SYMBOL,
+    _Bars,
+    _daily_frame,
+    _intraday_frame,
+    _Logs,
+    _Rows,
+)
 
 FLAG = "backtest_intraday_short_research_enabled"
 STRATEGIES = ["vwap_reclaim", "intraday_vwap_trend", "ema_trend_stack"]
@@ -156,6 +169,104 @@ def test_on_each_researched_key_gets_one_short_row_priced_like_its_long_mirror(r
     assert traded > 0  # the frames do produce short trades
 
 
+def test_each_short_row_is_the_row_an_independently_built_short_run_gives(tmp_path, runs) -> None:
+    """Priced and filled like the long mirror: a config written out here (the $10,000 account,
+    the risk setting, eToro's fees, the bar-late fill, the session flatten, both cost profiles)
+    and a fresh strategy that replays nothing must give the same row to the last digit."""
+
+    _, _, rows_on, _ = runs["on"]
+    settings = make_settings(tmp_path)
+    assert settings.intraday_flatten_minutes_before_close > 0  # the live flatten is on
+    assert settings.walk_forward_intraday_entry_delay_bars == 1
+    config = EngineConfig(
+        initial_cash=10_000.0,
+        risk_per_trade_pct=float(settings.max_risk_per_trade_pct),
+        bars_per_year=bars_per_year_for("15m"),
+        flatten_at_session_end=True,
+        min_stop_session_atr_multiple=float(settings.min_stop_session_atr_multiple),
+        entry_delay_bars=1,
+        short_entries=True,
+        cost_model=with_etoro_trade_fees(CostModel(), crypto=False),
+    )
+    profiles = {name: replace(config, cost_model=model) for name, model in venue_cost_models().items()}
+    specs = {spec.name: spec for spec in strategy_specs_for(settings, timeframe="15m")}
+    for row in _research(rows_on):
+        name = row["strategy_name"].removesuffix(RESEARCH_NAME_SUFFIX)
+        own = _Rows()
+        service = BatchBacktestService(
+            settings=settings, market_data_engine=None, backtest_repository=own, run_log_repository=_Logs()
+        )
+        service._run_strategy(
+            engine=BacktestEngine(config=config),
+            symbol=SYMBOL,
+            strategy=get_strategy(name, **strategy_kwargs_for(settings, specs[name])),
+            history=_intraday_frame(5),
+            timeframe="15m",
+            provider=None,
+            walk_forward=True,
+            cost_profiles=profiles,
+        )
+        (independent,) = own.rows
+        assert json.dumps(independent["metrics"]) == json.dumps(row["metrics"]), name
+        assert json.dumps(independent["trades"]) == json.dumps(row["trades"]), name
+        # And it is priced: each trade paid eToro's $1 a side.
+        assert row["trades"] and all(trade["commission_usd"] >= 2.0 for trade in row["trades"])
+
+
+class _Clock:
+    """The pass's clock: a long unit takes 10 s and a short research unit 4 s."""
+
+    def __init__(self, monkeypatch):
+        self.now = 0.0
+        original = BatchBacktestService._run_strategy
+
+        def timed(service, **kwargs):
+            result = original(service, **kwargs)
+            if str(kwargs.get("row_name") or "").endswith(RESEARCH_NAME_SUFFIX):
+                self.now += 4.0
+            elif kwargs.get("persist", True):
+                self.now += 10.0
+            return result
+
+        monkeypatch.setattr(BatchBacktestService, "_run_strategy", timed)
+        monkeypatch.setattr(batch_module, "time", SimpleNamespace(monotonic=lambda: self.now))
+
+
+def _deadline_run(tmp_path, monkeypatch, *, on: bool, deadline: float):
+    with monkeypatch.context() as patch:
+        _Clock(patch)
+        return _run(tmp_path, on=on, deadline_seconds=deadline)
+
+
+def test_a_unit_due_after_the_deadline_is_skipped_and_the_pass_ends_as_without_it(tmp_path, monkeypatch) -> None:
+    """Deadline 10 s: the first long unit ends on it, so its short unit must not start."""
+
+    _, summary_off, rows_off, _ = _deadline_run(tmp_path, monkeypatch, on=False, deadline=10.0)
+    _, summary_on, rows_on, events = _deadline_run(tmp_path, monkeypatch, on=True, deadline=10.0)
+    assert len(rows_off) == 1 and rows_off[0]["strategy_name"] in RESEARCHED_15M
+    assert [_persisted(row) for row in rows_on] == [_persisted(row) for row in rows_off]
+    assert summary_on.model_dump(exclude={"generated_at"}) == summary_off.model_dump(exclude={"generated_at"})
+    assert (summary_on.stopped_mid_symbol, summary_on.resume_unit) == (True, 1)
+    (run_log,) = [payload for event, payload in events if event == "batch_backtest_run"]
+    assert run_log["intraday_short_research"] == {"units": 0, "failed": 0, "skipped_deadline": 1, "seconds": 0.0}
+
+
+def test_under_a_deadline_a_pass_writes_an_identical_prefix_of_the_long_rows(tmp_path, monkeypatch) -> None:
+    """The cost, stated: the research's seconds come out of the pass's deadline, so a pass can
+    reach fewer long units. Deadline 12 s: without it two long units start (0 s, 10 s); with it
+    the first unit's short run ends at 14 s and the second long unit waits for the next pass."""
+
+    _, summary_off, rows_off, _ = _deadline_run(tmp_path, monkeypatch, on=False, deadline=12.0)
+    _, summary_on, rows_on, events = _deadline_run(tmp_path, monkeypatch, on=True, deadline=12.0)
+    long_on = [row for row in rows_on if row not in _research(rows_on)]
+    assert (len(rows_off), len(long_on), len(_research(rows_on))) == (2, 1, 1)
+    assert [_persisted(row) for row in long_on] == [_persisted(row) for row in rows_off[:1]]
+    assert (summary_off.resume_unit, summary_on.resume_unit) == (2, 1)  # the cursor resumes there
+    (run_log,) = [payload for event, payload in events if event == "batch_backtest_run"]
+    tally = run_log["intraday_short_research"]
+    assert (tally["units"], tally["skipped_deadline"], tally["seconds"]) == (1, 0, 4.0)
+
+
 def test_the_short_run_replays_the_long_units_signals(tmp_path, monkeypatch) -> None:
     calls = {"n": 0}
     original = VWAPReclaimStrategy.generate_signal
@@ -169,18 +280,6 @@ def test_the_short_run_replays_the_long_units_signals(tmp_path, monkeypatch) -> 
     off, calls["n"] = calls["n"], 0
     _run(tmp_path, on=True)
     assert off > 0 and calls["n"] == off  # the strategy is not evaluated a second time
-
-
-def test_a_unit_past_the_deadline_is_skipped_not_run_late(tmp_path) -> None:
-    service, _, rows, _ = _run(tmp_path, on=True)
-    before = len(rows)
-    tally = {"units": 0, "failed": 0, "skipped_deadline": 0, "seconds": 0.0}
-    service._run_intraday_short_research(
-        batch_module.EngineConfig(), {}, SYMBOL, SimpleNamespace(name="vwap_reclaim"), None, "15m", None,
-        tally=tally, late=True,
-    )
-    assert tally == {"units": 0, "failed": 0, "skipped_deadline": 1, "seconds": 0.0}
-    assert len(rows) == before
 
 
 def test_a_failing_short_run_never_touches_the_long_pass(tmp_path, monkeypatch) -> None:
@@ -203,17 +302,23 @@ def test_a_failing_short_run_never_touches_the_long_pass(tmp_path, monkeypatch) 
     assert all(payload["error"] == "RuntimeError: boom" for payload in failures)
 
 
-def test_daily_hourly_and_in_sample_runs_never_research(tmp_path) -> None:
+def test_daily_hourly_in_sample_and_crypto_runs_never_research(tmp_path) -> None:
     settings = make_settings(tmp_path, **{FLAG: True})
     rows, logs = _Rows(), _Logs()
-    service = BatchBacktestService(
-        settings=settings, market_data_engine=_Bars(_intraday_frame(5), 5),
-        backtest_repository=rows, run_log_repository=logs,
-    )
-    service.run(symbols=[SYMBOL], timeframes=["15m"], strategy_names=STRATEGIES, walk_forward=False)
-    service.run(symbols=[SYMBOL], timeframes=["1h"], strategy_names=STRATEGIES)
-    assert not _research(rows.rows)
-    assert not [p for event, p in logs.events if event == "batch_backtest_run" and "intraday_short_research" in p]
+
+    def service(frame):
+        return BatchBacktestService(
+            settings=settings, market_data_engine=_Bars(frame, 5), backtest_repository=rows, run_log_repository=logs
+        )
+
+    minute = service(_intraday_frame(5))
+    minute.run(symbols=[SYMBOL], timeframes=["15m"], strategy_names=STRATEGIES, walk_forward=False)
+    minute.run(symbols=[SYMBOL], timeframes=["1h"], strategy_names=STRATEGIES)
+    minute.run(symbols=["BTCUSD"], timeframes=["15m"], strategy_names=STRATEGIES)  # no equity cost profiles
+    service(_daily_frame(7)).run(symbols=[SYMBOL], timeframes=["1d"], strategy_names=["trend_following", "vwap_reclaim"])
+    assert len(rows.rows) >= 4 and not _research(rows.rows)
+    runs = [payload for event, payload in logs.events if event == "batch_backtest_run"]
+    assert len(runs) == 4 and not [payload for payload in runs if "intraday_short_research" in payload]
 
 
 # --------------------------------------------------------------------------- isolation
@@ -336,6 +441,7 @@ def test_the_review_shows_the_short_research_in_its_own_section(tmp_path, monkey
     assert entry["hi"] == pytest.approx(0.5 + 1.96 * 0.1302, abs=1e-3)
     assert (entry["symbols"], entry["holdout_n"], entry["holdout_r"]) == (2, 16, 0.2)
     assert (entry["alpaca_r"], entry["stress_r"]) == (0.6, 0.4)
+    assert (entry["alpaca_n"], entry["stress_n"]) == (60, 60)
     assert section["days"] == {"vwap_reclaim:short:5m": [["2026-12-14", 0.5, 60]]}
     assert section["day_stats"]["vwap_reclaim:short:5m"]["days"] == 1
     assert "vwap_reclaim:short:5m" not in shown["days"]
@@ -399,3 +505,33 @@ def test_the_verdict_refresh_itself_is_not_changed_for_the_research() -> None:
     assert "refresh_review(rows, settings, runtime_state, now)" in inspect.getsource(
         strategy_evidence.refresh_verdicts
     )
+
+
+def test_the_sections_query_runs_at_most_every_two_hours(tmp_path, monkeypatch) -> None:
+    settings, db = _db(tmp_path, **{FLAG: True})
+    repo, state = BacktestRepository(db), RuntimeStateRepository(db)
+    _research_rows(repo)
+    calls = []
+    original = review.short_research_section
+
+    def counted(*args, **kwargs):
+        calls.append(args[3])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(review, "short_research_section", counted)
+    start = utc_now()
+    minutes = (0, 30, 60, 90, 119, 120, 150, 240)
+    for minute in minutes:
+        assert review.refresh_review([], settings, state, start + timedelta(minutes=minute)) is True
+        stored = json.loads(state.get(review.REVIEW_KEY))
+        assert list(stored[review.SHORT_RESEARCH_FIELD]["keys"]) == ["vwap_reclaim:short:5m"]
+    assert calls == [start + timedelta(minutes=minute) for minute in (0, 120, 240)]
+    assert review.SHORT_RESEARCH_REFRESH_MINUTES == 120
+    # A stamp it cannot read, or one from the future, is refreshed rather than trusted.
+    for stamp in ("not a time", (start + timedelta(days=2)).isoformat(), None):
+        stored = json.loads(state.get(review.REVIEW_KEY))
+        stored[review.SHORT_RESEARCH_FIELD]["computed_at"] = stamp
+        state.set(review.REVIEW_KEY, json.dumps(stored))
+        before = len(calls)
+        review.refresh_review([], settings, state, start + timedelta(minutes=241))
+        assert len(calls) == before + 1

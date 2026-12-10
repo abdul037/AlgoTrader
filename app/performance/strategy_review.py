@@ -30,7 +30,12 @@ grid), so they are not thirty samples.
 (``"<strategy>:short:<timeframe>"``): its own query, its own ``keys`` and ``days``, plus each
 key's symbols, sealed-holdout mean and its mean under the Alpaca and stress cost profiles. It
 is there only while ``backtest_intraday_short_research_enabled`` is set (a section already
-stored is carried over unchanged when it is off or its query fails).
+stored is carried over unchanged when it is off or its query fails). Its query runs on the
+maintenance tick, so it is made at most every ``SHORT_RESEARCH_REFRESH_MINUTES``: the rows
+change by about a symbol a backtest pass. ``r``, the range and ``label`` are the eToro-priced
+run's, like every long key's; ``alpaca_r`` and ``stress_r`` are bare pooled means with their
+own trade counts (a row keeps no sum of squares for a cost profile), and the practice lane
+trades on Alpaca.
 
 DISPLAY ONLY. It is stored under its own key (``REVIEW_KEY``), never in the verdicts payload,
 and nothing reads it but the read-only route ``GET /scorecard/review``: no gate, verdict, streak,
@@ -53,6 +58,7 @@ from app.utils import market_calendar
 
 REVIEW_KEY = "strategy_evidence:review"
 SHORT_RESEARCH_FIELD = "short_research"
+SHORT_RESEARCH_REFRESH_MINUTES = 120
 SUMSQ_FIELD = "pnl_sumsq_usd"  # a row's sum of squared per-trade results, in $
 HISTORY_DAYS = 30
 Z95 = 1.96
@@ -210,13 +216,24 @@ def short_research_section(
         entry["holdout_r"] = _r(numbers.get("holdout_expectancy_usd"), entry["holdout_n"], risk_usd)
         profiles = numbers.get("cost_profiles")
         for name, profile in (profiles if isinstance(profiles, dict) else {}).items():
-            entry[f"{name}_r"] = _r(profile.get("oos_expectancy_usd"), profile.get("oos_trades"), risk_usd)
+            entry[f"{name}_n"] = int(_number(profile.get("oos_trades")))
+            entry[f"{name}_r"] = _r(profile.get("oos_expectancy_usd"), entry[f"{name}_n"], risk_usd)
     days = previous.get("days") if isinstance(previous, dict) else None
     return {"computed_at": now.isoformat(), "keys": stats, "days": with_today(days, stats, now)}
 
 
 def _r(expectancy_usd: Any, trades: Any, risk_usd: float) -> float | None:
     return round(_number(expectancy_usd) / risk_usd, 4) if int(_number(trades)) > 0 else None
+
+
+def _section_due(section: Any, now: datetime) -> bool:
+    """False while the stored section is younger than ``SHORT_RESEARCH_REFRESH_MINUTES``."""
+
+    try:
+        age = now - datetime.fromisoformat(str(section["computed_at"]))
+    except (KeyError, TypeError, ValueError):
+        return True
+    return not 0 <= age.total_seconds() < SHORT_RESEARCH_REFRESH_MINUTES * 60
 
 
 def refresh_review(
@@ -241,7 +258,7 @@ def refresh_review(
         review = build_review(rows, previous, now, **bars)
         section = previous.get(SHORT_RESEARCH_FIELD) if isinstance(previous, dict) else None
         db = getattr(runtime_state, "db", None)
-        if db is not None and enabled(settings):
+        if db is not None and enabled(settings) and _section_due(section, now):
             # A failure leaves the long review standing and the last section as it was.
             with contextlib.suppress(Exception):
                 section = short_research_section(db, settings, section, now, **bars)

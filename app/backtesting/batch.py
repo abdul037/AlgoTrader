@@ -580,8 +580,8 @@ class BatchBacktestService:
     ) -> None:
         """Research only (app/backtesting/intraday_short_research.py): the long unit's folds,
         holdout, flatten and costs once more with shorts opened instead of longs. One relabelled
-        row that no gate, verdict or lookup matches; never raises and never runs past the
-        pass's deadline (``late``)."""
+        row that no gate, verdict or lookup matches. Never raises, and never starts once the
+        pass's deadline has passed (``late``): its row then waits for the next rotation."""
 
         if late:
             tally["skipped_deadline"] += 1

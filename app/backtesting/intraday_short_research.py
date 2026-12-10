@@ -30,11 +30,19 @@ Kept away from everything that decides anything:
 * the only reader is the strategy review (app/performance/strategy_review.py), display only.
 
 Off unless ``backtest_intraday_short_research_enabled`` is set: with it off the pass runs
-exactly as before. With it on the long rows are still the same rows (a test pins both); the
-cost is time inside the pass's own deadline, so the minute-bar rotation gets that much slower.
-A unit is skipped, never run late, once the deadline has passed. Each pass logs what it ran
-and how long it took (``intraday_short_research`` in the ``batch_backtest_run`` run log and on
-the logger).
+exactly as before. With it on every long row a pass writes is still the same row (tests pin
+both), but the research takes its time out of the pass's own deadline, so a pass reaches
+slightly fewer long units and the minute-bar rotation, which the minute-bar verdicts pool over
+7 days, gets that much slower: 3.6% measured on 2026-12-10 (5.9 s on a 166 s symbol sweep
+of 29 long units, before the four row inserts). A unit never starts once the deadline has
+passed; it is counted as skipped and its row waits for the next rotation, since the cursor
+moves on with its long unit. Each pass logs what it ran and how long it took
+(``intraday_short_research`` in the ``batch_backtest_run`` run log and on the logger).
+
+Two limits of the comparison with the long row. The engine's stop floor
+(``min_stop_session_atr_multiple``, 0 = off, the default) is long-only, so with a floor set the
+long row would have it and the short row not. And like the long rows, any walk-forward
+minute-bar run writes these while the flag is on, an operator's API run included.
 """
 
 from __future__ import annotations
