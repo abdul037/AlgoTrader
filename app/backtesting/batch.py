@@ -16,6 +16,7 @@ that still want an in-sample pass can set ``walk_forward=False``.
 from __future__ import annotations
 
 import contextlib
+import logging
 import threading
 import time
 from dataclasses import replace
@@ -33,6 +34,11 @@ from app.backtesting.intraday_plan import (
     is_minute_bar,
     splitter_for,
 )
+from app.backtesting.intraday_short_research import (
+    RESEARCH_NAME_SUFFIX,
+    RESEARCH_OOS_SUFFIX,
+    research_strategies,
+)
 from app.backtesting.metrics import bars_per_year_for, leakage_tripwire_triggered
 from app.backtesting.strategy_selection import strategy_kwargs_for, strategy_specs_for
 from app.backtesting.venue_costs import (
@@ -48,6 +54,8 @@ from app.strategies import get_strategy
 from app.universe import resolve_universe
 from app.utils.ids import generate_id
 from app.utils.time import utc_now
+
+logger = logging.getLogger(__name__)
 
 # Timeframes whose folds give a strategy more warm-up than the train window when it needs it
 # (2026-11-07). A 180-day daily train window holds ~124 bars, below the 210 that
@@ -186,6 +194,8 @@ class BatchBacktestService:
         skip_units = max(int(start_unit or 0), 0)
         resume_unit = 0
         stopped_mid_symbol = False
+        # Research only (app/backtesting/intraday_short_research.py); None while it is off.
+        short_tally: dict[str, float] | None = None
 
         for symbol in universe:
             if (
@@ -261,6 +271,9 @@ class BatchBacktestService:
                     if minute_bars and walk_forward and not crypto
                     else None
                 )
+                short_research = research_strategies(self.settings, timeframe) if cost_profiles else frozenset()
+                if short_research and short_tally is None:
+                    short_tally = {"units": 0, "failed": 0, "skipped_deadline": 0, "seconds": 0.0}
 
                 for spec in specs:
                     unit += 1
@@ -315,6 +328,14 @@ class BatchBacktestService:
                         tripwires.append(
                             f"{symbol} {timeframe} {spec.name}: {reason}"
                         )
+                    if spec.name in short_research and short_tally is not None:
+                        self._run_intraday_short_research(
+                            engine_config, cost_profiles, symbol, strategy, history, timeframe, provider,
+                            tally=short_tally,
+                            late=deadline_seconds is not None
+                            and deadline_seconds > 0
+                            and (time.monotonic() - started_at) >= deadline_seconds,
+                        )
                 if truncated:
                     break
             skip_units = 0
@@ -335,6 +356,15 @@ class BatchBacktestService:
             resume_unit=resume_unit,
             stopped_mid_symbol=stopped_mid_symbol,
         )
+        run_log: dict[str, Any] = {}
+        if short_tally is not None:
+            short_tally["seconds"] = round(short_tally["seconds"], 2)
+            run_log["intraday_short_research"] = short_tally
+            logger.info(
+                "intraday_short_research units=%d failed=%d skipped_deadline=%d seconds=%.2f pass_seconds=%.1f",
+                short_tally["units"], short_tally["failed"], short_tally["skipped_deadline"],
+                short_tally["seconds"], time.monotonic() - started_at,
+            )
         self.logs.log(
             "batch_backtest_run",
             {
@@ -351,6 +381,7 @@ class BatchBacktestService:
                 "errors": len(errors),
                 "tripwires": len(tripwires),
                 "walk_forward": walk_forward,
+                **run_log,
             },
         )
         return summary
@@ -533,6 +564,54 @@ class BatchBacktestService:
             "fold_count": aggregated["metrics"].get("fold_count", 0),
             **metrics,
         }
+
+    def _run_intraday_short_research(
+        self,
+        base_config: EngineConfig,
+        cost_profiles: dict[str, EngineConfig],
+        symbol: str,
+        strategy: Any,
+        history: Any,
+        timeframe: str,
+        provider: str | None,
+        *,
+        tally: dict[str, float],
+        late: bool,
+    ) -> None:
+        """Research only (app/backtesting/intraday_short_research.py): the long unit's folds,
+        holdout, flatten and costs once more with shorts opened instead of longs. One relabelled
+        row that no gate, verdict or lookup matches; never raises and never runs past the
+        pass's deadline (``late``)."""
+
+        if late:
+            tally["skipped_deadline"] += 1
+            return
+        began = time.monotonic()
+        try:
+            self._run_strategy(
+                engine=BacktestEngine(config=replace(base_config, short_entries=True)),
+                symbol=symbol,
+                strategy=strategy,
+                history=history.copy(),
+                timeframe=timeframe,
+                provider=provider,
+                walk_forward=True,
+                oos_suffix=RESEARCH_OOS_SUFFIX,
+                row_name=f"{strategy.name}{RESEARCH_NAME_SUFFIX}",
+                cost_profiles={
+                    name: replace(config, short_entries=True) for name, config in cost_profiles.items()
+                },
+            )
+            tally["units"] += 1
+        except Exception as exc:  # noqa: BLE001 - research never breaks the gate refresh
+            tally["failed"] += 1
+            with contextlib.suppress(Exception):
+                self.logs.log(
+                    "backtest_intraday_short_research_failed",
+                    {"symbol": symbol.upper(), "strategy_name": strategy.name, "timeframe": timeframe,
+                     "error": f"{type(exc).__name__}: {exc}"[:300]},
+                )
+        tally["seconds"] += time.monotonic() - began
 
     def _run_variants(
         self,

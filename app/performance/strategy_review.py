@@ -25,6 +25,13 @@ the one shown: a range that straddles zero is unproven for certain, one that cle
 weaker evidence than it looks. The days overlap almost entirely (the same bars, a shifted
 grid), so they are not thirty samples.
 
+``short_research`` (2026-12-10) is the same reading for the intraday short research rows
+(app/backtesting/intraday_short_research.py), under the practice lane's names for the keys
+(``"<strategy>:short:<timeframe>"``): its own query, its own ``keys`` and ``days``, plus each
+key's symbols, sealed-holdout mean and its mean under the Alpaca and stress cost profiles. It
+is there only while ``backtest_intraday_short_research_enabled`` is set (a section already
+stored is carried over unchanged when it is off or its query fails).
+
 DISPLAY ONLY. It is stored under its own key (``REVIEW_KEY``), never in the verdicts payload,
 and nothing reads it but the read-only route ``GET /scorecard/review``: no gate, verdict, streak,
 eToro rule or paper rule. ``refresh_review`` never raises, and it runs after the verdicts are
@@ -36,6 +43,7 @@ placing paper trades is the operator's.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 from datetime import datetime
@@ -44,6 +52,7 @@ from typing import Any
 from app.utils import market_calendar
 
 REVIEW_KEY = "strategy_evidence:review"
+SHORT_RESEARCH_FIELD = "short_research"
 SUMSQ_FIELD = "pnl_sumsq_usd"  # a row's sum of squared per-trade results, in $
 HISTORY_DAYS = 30
 Z95 = 1.96
@@ -178,26 +187,68 @@ def build_review(
     }
 
 
+def short_research_section(
+    db: Any, settings: Any, previous: Any, now: datetime, *, min_trades: int, risk_usd: float
+) -> dict[str, Any]:
+    """The intraday short research rows pooled like the long ones, under the lane's key names
+    (their own query: no long row is in it, and no long reading has one of these)."""
+
+    from app.backtesting.intraday_short_research import RESEARCH_OOS_PATTERN, lane_key
+    from app.performance.strategy_evidence import compute_verdicts
+
+    rows: list[tuple[str, dict[str, Any]]] = []
+    pooled = compute_verdicts(db, settings, now=now, pattern=RESEARCH_OOS_PATTERN, rows_out=rows)
+    stats = pool_stats(
+        [(lane_key(key), metrics) for key, metrics in rows], min_trades=min_trades, risk_usd=risk_usd
+    )
+    for key, numbers in pooled.items():
+        entry = stats.get(lane_key(key))
+        if entry is None:
+            continue
+        entry["symbols"] = int(numbers.get("symbols") or 0)
+        entry["holdout_n"] = int(numbers.get("holdout_trades") or 0)
+        entry["holdout_r"] = _r(numbers.get("holdout_expectancy_usd"), entry["holdout_n"], risk_usd)
+        profiles = numbers.get("cost_profiles")
+        for name, profile in (profiles if isinstance(profiles, dict) else {}).items():
+            entry[f"{name}_r"] = _r(profile.get("oos_expectancy_usd"), profile.get("oos_trades"), risk_usd)
+    days = previous.get("days") if isinstance(previous, dict) else None
+    return {"computed_at": now.isoformat(), "keys": stats, "days": with_today(days, stats, now)}
+
+
+def _r(expectancy_usd: Any, trades: Any, risk_usd: float) -> float | None:
+    return round(_number(expectancy_usd) / risk_usd, 4) if int(_number(trades)) > 0 else None
+
+
 def refresh_review(
-    rows: list[tuple[str, dict[str, Any]]], settings: Any, runtime_state: Any, now: datetime
+    rows: list[tuple[str, dict[str, Any]]],
+    settings: Any,
+    runtime_state: Any,
+    now: datetime,
+    db: Any = None,
 ) -> bool:
-    """Store the review for the rows the verdicts were just computed from. Display only; never
-    raises (False: nothing was stored)."""
+    """Store the review for the rows the verdicts were just computed from, and with ``db`` the
+    short research section. Display only; never raises (False: nothing was stored)."""
 
     try:
+        from app.backtesting.intraday_short_research import enabled
         from app.performance.strategy_evidence import BACKTEST_RISK_USD
 
         try:
             previous = json.loads(runtime_state.get(REVIEW_KEY) or "{}")
         except (TypeError, ValueError):
             previous = {}
-        review = build_review(
-            rows,
-            previous,
-            now,
-            min_trades=int(getattr(settings, "strategy_evidence_min_trades", 40) or 40),
-            risk_usd=BACKTEST_RISK_USD,
-        )
+        bars = {
+            "min_trades": int(getattr(settings, "strategy_evidence_min_trades", 40) or 40),
+            "risk_usd": BACKTEST_RISK_USD,
+        }
+        review = build_review(rows, previous, now, **bars)
+        section = previous.get(SHORT_RESEARCH_FIELD) if isinstance(previous, dict) else None
+        if db is not None and enabled(settings):
+            # A failure leaves the long review standing and the last section as it was.
+            with contextlib.suppress(Exception):
+                section = short_research_section(db, settings, section, now, **bars)
+        if isinstance(section, dict):
+            review[SHORT_RESEARCH_FIELD] = section
         runtime_state.set(REVIEW_KEY, json.dumps(review, allow_nan=False))
         return True
     except Exception:  # noqa: BLE001 - display only: never fails the verdict refresh
@@ -214,11 +265,19 @@ def read_review(runtime_state: Any) -> dict[str, Any]:
         return {}
     if not isinstance(review, dict) or not isinstance(review.get("keys"), dict):
         return {}
+    review["day_stats"] = _day_stats(review.get("days"))
+    section = review.get(SHORT_RESEARCH_FIELD)
+    if isinstance(section, dict):
+        section["day_stats"] = _day_stats(section.get("days"))
+    return review
+
+
+def _day_stats(days: Any) -> dict[str, dict[str, Any]]:
     summary: dict[str, dict[str, Any]] = {}
-    for key, entries in (review.get("days") or {}).items():
+    for key, entries in (days if isinstance(days, dict) else {}).items():
         values = [
             float(item[1])
-            for item in entries
+            for item in (entries if isinstance(entries, list) else [])
             if isinstance(item, list) and len(item) >= 2 and isinstance(item[1], int | float)
         ]
         if values:
@@ -229,17 +288,18 @@ def read_review(runtime_state: Any) -> dict[str, Any]:
                 "mean": round(sum(values) / len(values), 4),
                 "above_zero": sum(1 for value in values if value > 0),
             }
-    review["day_stats"] = summary
-    return review
+    return summary
 
 
 __all__ = [
     "HISTORY_DAYS",
     "REVIEW_KEY",
+    "SHORT_RESEARCH_FIELD",
     "SUMSQ_FIELD",
     "build_review",
     "pool_stats",
     "read_review",
     "refresh_review",
+    "short_research_section",
     "with_today",
 ]

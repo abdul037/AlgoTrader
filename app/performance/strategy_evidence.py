@@ -253,9 +253,10 @@ def refresh_verdicts(
         )
     # Display only, after the verdicts are written (2026-12-07): each key's error range and its
     # day-by-day readings, under their own key. It never raises and nothing here reads it.
+    # ``db``: its intraday short research section, behind that research's own flag (2026-12-10).
     from app.performance.strategy_review import refresh_review
 
-    refresh_review(rows, settings, runtime_state, now)
+    refresh_review(rows, settings, runtime_state, now, db=db)
     return verdicts
 
 
