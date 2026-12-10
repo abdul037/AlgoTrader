@@ -84,10 +84,32 @@ without explicit operator sign-off recorded here.
   `d1646e4f`), the old container was stopped 21:17:23. Checked at 21:18: `/health/ready` 200,
   heartbeat fresh, worker running, no error line since the restart, automation paper with real
   trading off, reconciliation ok, the 6 paper positions and the eToro account unchanged, next
-  scans due 12-11 08:30, 09:35, 10:00 and 15:50 New York. The first full tick took 82.5 s
-  (maintenance 78.5 s, 44.6 s of it the Alpaca reconciliation, as after earlier restarts). No
-  Railway variable was changed. The first `intraday_short_research` line and the review's
-  `short_research` section come with the next minute-bar pass and phase-gate refresh.
+  scans due 12-11 08:30, 09:35, 10:00 and 15:50 New York. No Railway variable was changed.
+- **After the deploy (work branch only), to 21:45 UTC:**
+  - Correction to the line above as first written: the 82.5 s tick seen at 21:17:07 was the old
+    container's last one, not the new one's first.
+  - The new container's first job was the backtest pass (21:16:56 to 21:20:05):
+    `intraday_short_research units=4 failed=0 skipped_deadline=0 seconds=9.23
+    pass_seconds=188.9`. The research took 4.9% of that pass (estimate before the row inserts:
+    3.6%).
+  - **One `workflow_cadence` timeout, 21:24:16** (`job exceeded 240s wall-clock timeout`), on
+    the new container's first tick: `cadence_tick total=295.9s`, of it `ledger_cycle` 65.1 s and
+    `alpaca_reconciliation` 192.8 s. The first reconciliation after a restart is slow (183.8 s
+    after the 11-30 restart, when the tick ended at 226.9 s of the cap); this time the ledger
+    cycle fell in the same tick. The tick ran all its steps to the end, the market was closed,
+    no order was in flight. The research is not in either step: it runs in the backtest job,
+    which had ended before the tick began. Ticks since: 55 to 152 s, reconciliation 38 to 57 s.
+    The old deployment had no such timeout from 12-07 06:30 to 12-10 21:18.
+  - The first phase-gate refresh on the new container (21:41) took about 57 s inside the tick
+    (`strategy_demote` step 61.6 s; 31 to 36 s at 05:33, 06:04 and 21:12 on the old one). It
+    carried the review's new query for the first time, and it was also the first after a
+    restart. Which of the two the extra 25 s is, the 22:11 refresh (no research query: it runs
+    every 120 minutes) against the 23:41 one will show.
+  - First readings, `GET /scorecard/review`, computed 21:41:03, ONE symbol a key, so nothing to
+    conclude: `intraday_vwap_trend:short:15m` +0.058R over 41 trades (-0.064 to +0.180;
+    Alpaca-priced +0.133R); `vwap_reclaim:short:5m` -0.073R over 60 (-0.174 to +0.029; Alpaca
+    +0.007R); `vwap_reclaim:short:10m` -0.067R over 35 (Alpaca +0.002R);
+    `vwap_reclaim:short:15m` +0.002R over 30 (Alpaca +0.083R). Holdout 4 or 5 trades each.
 - **Tests.** `tests/test_intraday_short_research.py`, 17 new. Full suite on `5dfeed8`: 2268
   passed, 6 skipped, 0 failed (2250 passed at the 12-07 deploy). The long-parity pin
   (`tests/test_backtest_long_parity.py`) passes unchanged with the flag off. After the switch's
