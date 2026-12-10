@@ -79,6 +79,15 @@ without explicit operator sign-off recorded here.
   `refresh_verdicts`; rather than word around it the design changed: the review reads the
   research rows through the runtime state's own database handle, and
   `app/performance/strategy_evidence.py` has no change at all (a new test pins that).
+- **Deployed 21:10:50 UTC (push; `85274dd` to `9b28b8e`, a fast-forward, after the session).**
+  The new container started 21:16:36, `/version` served `9b28b8e` from 21:17:20 (deployment
+  `d1646e4f`), the old container was stopped 21:17:23. Checked at 21:18: `/health/ready` 200,
+  heartbeat fresh, worker running, no error line since the restart, automation paper with real
+  trading off, reconciliation ok, the 6 paper positions and the eToro account unchanged, next
+  scans due 12-11 08:30, 09:35, 10:00 and 15:50 New York. The first full tick took 82.5 s
+  (maintenance 78.5 s, 44.6 s of it the Alpaca reconciliation, as after earlier restarts). No
+  Railway variable was changed. The first `intraday_short_research` line and the review's
+  `short_research` section come with the next minute-bar pass and phase-gate refresh.
 - **Tests.** `tests/test_intraday_short_research.py`, 17 new. Full suite on `5dfeed8`: 2268
   passed, 6 skipped, 0 failed (2250 passed at the 12-07 deploy). The long-parity pin
   (`tests/test_backtest_long_parity.py`) passes unchanged with the flag off. After the switch's
