@@ -58,6 +58,25 @@ without explicit operator sign-off recorded here.
     yes. It is not a leverage candidate.
   - Data: Yahoo and Stooq were not reachable from the work session at 06:48 UTC (rate limit; no
     route), so the study runs where the bot's data is, as research and display only.
+  - **Readings of the lines above fixed while writing the code, still before any run (07:10
+    UTC; Yahoo still refused the work session at 06:52, so no price has been seen):**
+    - "An equal tenth": a fund that comes in is bought with a tenth of the account's value on
+      that day, or with the cash left if that is less; a fund that stays is not touched (no
+      monthly rebalancing trade: at $1 a trade on a $10,000 account ten of them a month would
+      cost over 1% a year); a fund that goes out is sold whole.
+    - Complete calendar months only. The first signal is the first month-end at which all ten
+      funds have ten month-ends; months are counted from the one after it. The account starts
+      with $10,000 in cash. The held-back 36 months are the last 36 complete months.
+    - Both comparisons are bought on the strategy's first trade day at the same costs and never
+      sold: SPY with all the money, the ten funds with a tenth each.
+    - Return per unit of risk: the mean of the monthly returns over their sample standard
+      deviation. Worst fall: the largest drop from an earlier month-end peak inside the period,
+      the value at the period's start included.
+    - Where it runs: on a request to a new read-only route behind the scorecard's key
+      (`GET /scorecard/fund-trend`), in the web server's own thread. No scheduler job, no
+      database read or write, no gate or setting: it fetches the ten funds' daily history from
+      Yahoo (the bot's existing loader), keeps the prices in memory for six hours and computes.
+      The held-back figures are returned only when asked for (`held_back=1`).
 
 ## 2026-12-10 (Thu) — stage 3, first item: a backtest for the lane's intraday shorts (research only)
 
