@@ -280,6 +280,8 @@ without explicit operator sign-off recorded here.
       of the two studies, the loader and the route are each caught by a test.
     - The verdict "not testable with this source" will be taken only from a probe with
       nothing pending and its failures read through.
+    - Full suite on `bfb31b4` (09:18 UTC): 2331 passed, 6 skipped, 0 failed. Not deployed:
+      both go out together on Saturday 12-12, markets closed.
 
 ## 2026-12-10 (Thu) — stage 3, first item: a backtest for the lane's intraday shorts (research only)
 
