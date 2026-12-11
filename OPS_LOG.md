@@ -12,6 +12,53 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-11 (Fri) — operator: keep the SPY holding, keep on stage 3; leverage; candidate 2 fixed before its test
+
+- The 04:41 UTC safety check is in the 12-10 entry (quiet).
+- **Operator, about 06:40 UTC, asked "why aren't we making money".** Answered with the figures
+  of that hour: eToro $9,502.57 against about $10,000 on 10-04 (-5.0%); SPY 769.65 (10-02 close)
+  to 703.47 (12-10 close), -8.6%, -2.9% on 12-10 alone; the SPY holding cost $5,975.24 for
+  7.891236 units (757.20 average), about $420 under water at that close; the mirror's own trades
+  9 closed, 5 won, +$40.82, none since October because no key qualifies; the exploration lane 21
+  closed, 5 won, -$1,872.03. The decision put to the operator: the SPY holding or cash.
+- **Operator's decisions, 12-11:** "keep the SPY, keep working on stage 3". No rule changed.
+- **Operator asked about leverage.** The 11-10 approval stands as it is (at most 5x, at most
+  $1,000 of AlgoBot, 0.5% risk a trade, a permanent stop after a $200 loss, only for a strategy
+  proven on paper first: provisionally 30 closed practice trades of that strategy with total
+  and mean positive after costs, confirmed with the operator before going live; not built).
+  Where the lane stands against it (`exploration`, computed 06:36 UTC): 21 closed trades over
+  17 keys, no key with more than 2, so none is near 30; the same trades simulated with the
+  leaderboard's financing and forced-close rules: 1x -$1,872.03, 2x -$3,821.08, 5x -$9,552.68,
+  10x -$19,105.36. Leverage multiplies the result that is there, and what is there is a loss.
+- **Stage 3, candidate 2, fixed here before any test is run: trend-following across a basket
+  of funds.** Written down first so the test cannot shape its own pass mark.
+  - Basket, ten funds, fixed: SPY, QQQ, IWM, EFA, EEM, TLT, IEF, GLD, DBC, VNQ.
+  - Rule, fixed, taken from the published timing model (Faber 2007) with nothing fitted here:
+    on the last trading day of a month a fund is held for the next month if its close is above
+    the average of its last 10 month-end closes; each fund has an equal tenth of the money; a
+    tenth whose fund is not held sits in cash at 0%.
+  - Prices: daily closes with dividends included; a month-end signal is traded at the next
+    session's close. Costs: $1 a trade plus 5 basis points of the traded value, each side.
+  - Period: from the first month all ten funds have 10 month-ends of history (DBC began in
+    2006) to now. Held back: the last 36 months, read once, after the code and the test-period
+    figures are final.
+  - Set beside it: SPY bought and held; the same ten funds bought and held in equal tenths.
+  - Pass mark, in the test period AND in the held-back period, after costs: (1) the return is
+    positive; (2) the return per unit of risk (mean monthly return over its standard
+    deviation, cash at 0) is higher than SPY's; (3) the worst peak-to-trough fall on month-end
+    values is smaller than SPY's.
+  - Stated before the test: this rule is expected to return LESS than SPY over a long rising
+    market and to fall much less in a falling one; that is the published finding. The 12-06
+    mark for trade-counted strategies (a 95% range above zero over 200 trades) does not fit a
+    monthly allocation rule: some 200 months cannot prove a difference of this size, so the
+    range of the monthly difference against SPY is reported and expected to straddle zero.
+    What stands in for it is a rule fixed in advance from outside and a period held back.
+  - What a pass would mean: a candidate for stage 4 as an allocation rule for the AlgoBot money
+    that now sits in SPY and cash, which is a real-money rule and needs the operator's explicit
+    yes. It is not a leverage candidate.
+  - Data: Yahoo and Stooq were not reachable from the work session at 06:48 UTC (rate limit; no
+    route), so the study runs where the bot's data is, as research and display only.
+
 ## 2026-12-10 (Thu) — stage 3, first item: a backtest for the lane's intraday shorts (research only)
 
 - The 04:41 UTC safety check is in the 12-09 entry (quiet).
