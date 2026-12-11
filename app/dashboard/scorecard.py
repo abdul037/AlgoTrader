@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import logging
 import re
 import threading
 import time
@@ -31,6 +32,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 router = APIRouter(tags=["scorecard"])
+logger = logging.getLogger(__name__)
 
 PAGE_PATH = Path(__file__).with_name("scorecard_page.html")
 CACHE_SECONDS = 10.0
@@ -130,7 +132,7 @@ def scorecard_review(request: Request, key: str = "") -> JSONResponse:
 
 
 @router.get("/scorecard/fund-trend", include_in_schema=False)
-def scorecard_fund_trend(request: Request, key: str = "", held_back: int = 0, refresh: int = 0) -> JSONResponse:
+def scorecard_fund_trend(request: Request, key: str = "", held_back: str = "", refresh: str = "") -> JSONResponse:
     """Research only (roadmap stage 3, candidate 2): the fund trend-following study. Computed
     here on request, off the scheduler and the trading tick, from the ten funds' daily history
     (fetched from Yahoo and kept in memory for ``FUND_PRICES_SECONDS``; ``refresh=1`` fetches
@@ -148,10 +150,12 @@ def scorecard_fund_trend(request: Request, key: str = "", held_back: int = 0, re
 
         with _fund_lock:
             stale = time.monotonic() - _fund_prices["at"] >= FUND_PRICES_SECONDS
-            if refresh or stale or _fund_prices["daily"] is None:
+            if refresh == "1" or stale or _fund_prices["daily"] is None:
                 _fund_prices.update(daily=fetch_daily(_fund_loader()), at=time.monotonic())
             daily = _fund_prices["daily"]
-        body = {"d": study(daily, now=utc_now(), include_held_back=bool(held_back))}
+        if held_back == "1":  # the held-back period is meant to be read once: leave a trace
+            logger.info("fund_trend held-back period read")
+        body = {"d": study(daily, now=utc_now(), include_held_back=held_back == "1")}
         return JSONResponse(body, headers={"Cache-Control": "no-store"})
     except Exception as exc:  # noqa: BLE001 - research: a failure says so and changes nothing
         return JSONResponse({"error": f"{type(exc).__name__}: {exc}"[:300]}, status_code=502)

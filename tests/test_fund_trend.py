@@ -131,6 +131,17 @@ def test_a_fund_is_held_while_its_month_end_close_is_above_its_ten_month_average
         assert table.index[table.index.get_loc(day) - 1] in set(ends)
 
 
+def test_the_average_is_of_exactly_ten_month_ends_the_current_one_included() -> None:
+    # Month 11 closes at 97. With month 2 at 50 the ten month-ends 2..11 average 94.7: held.
+    # (The nine month-ends 3..11 average 99.67, so a 9-month rule would not hold it.)
+    _, run = _run([100.0, 50.0] + [100.0] * 8 + [97.0, 97.0], [100.0] * 12)
+    assert run["held"][run["ends"][1]] == ["SPY"]
+    # With month 1 at 50 instead, the ten month-ends 2..11 average 99.7: not held. (The ten
+    # BEFORE month 11 average 95, so a rule that left the current month-end out would hold it.)
+    _, run = _run([50.0] + [100.0] * 9 + [97.0, 97.0], [100.0] * 12)
+    assert run["held"][run["ends"][0]] == ["SPY"] and run["held"][run["ends"][1]] == []
+
+
 def test_the_signal_is_traded_at_the_next_sessions_close_not_at_the_month_end() -> None:
     # SPY closes month 11 at 110 (signal) and opens month 12 with a jump to 120 that then holds.
     spy = [100.0] * 10 + [110.0, 120.0, 120.0]
@@ -154,17 +165,32 @@ def test_a_fund_coming_in_gets_a_tenth_of_the_account_or_the_cash_left() -> None
     assert run["strategy"][-1] == pytest.approx(first / 110.0 * 330.0 + _buy(5000.0))
 
 
+def test_the_tenth_is_of_the_accounts_value_that_day_not_of_the_starting_money() -> None:
+    # SPY is bought with half at 110 and slips to 104.5 (still above its average); BBB then
+    # comes in with half of what the account is worth that day, which is less than $5,000.
+    spy = [100.0] * 10 + [110.0, 104.5, 104.5, 104.5]
+    other = [100.0] * 11 + [120.0, 120.0, 120.0]
+    _, run = _run(spy, other)
+    first = _buy(5000.0)
+    worth = 5000.0 + first / 110.0 * 104.5
+    assert worth < START_VALUE
+    assert run["trades"][1][1:3] == ("BBB", "buy")
+    assert run["trades"][1][3] == pytest.approx(_buy(worth / 2), abs=0.01)
+    assert run["trades"][1][3] < _buy(5000.0) - 100.0
+
+
 def test_both_comparisons_are_bought_on_the_first_trade_day_and_never_sold() -> None:
+    # The first trade day is the first session after the tenth month-end. SPY closed that
+    # month at 100 and the next session at 105: the comparison pays 105, not 100.
     spy = [100.0] * 10 + [110.0, 121.0, 90.0]
     other = [50.0] * 10 + [50.0, 55.0, 60.0]
-    _, run = _run(spy, other)
-    # First trade day: the first session after the tenth month-end, SPY at 100 and BBB at 50.
+    _, run = _run(spy, other, first_day={10: 105.0})
     assert run["benchmark"] == pytest.approx(
-        [START_VALUE] + [_buy(START_VALUE) / 100.0 * price for price in (110.0, 121.0, 90.0)]
+        [START_VALUE] + [_buy(START_VALUE) / 105.0 * price for price in (110.0, 121.0, 90.0)]
     )
     half = _buy(START_VALUE / 2)
     assert run["basket"] == pytest.approx(
-        [START_VALUE] + [half / 100.0 * a + half / 50.0 * b for a, b in ((110.0, 50.0), (121.0, 55.0), (90.0, 60.0))]
+        [START_VALUE] + [half / 105.0 * a + half / 50.0 * b for a, b in ((110.0, 50.0), (121.0, 55.0), (90.0, 60.0))]
     )
 
 
@@ -206,12 +232,47 @@ def test_the_mark_needs_all_three_parts() -> None:
     gap = passed["monthly_gap_to_benchmark_pct"]
     assert gap["low"] < gap["mean"] < gap["high"]
 
+    # The 95% range of the monthly gap: its mean -/+ 1.96 standard errors (sample sd / root n).
+    gaps = [a / b - 1 - (c / d - 1) for a, b, c, d in zip(steady[1:], steady, wild[1:], wild, strict=False)]
+    mean = sum(gaps) / 4
+    error = math.sqrt(sum((value - mean) ** 2 for value in gaps) / 3 / 4)
+    assert gap == {
+        "mean": round(100 * mean, 3), "low": round(100 * (mean - 1.96 * error), 3),
+        "high": round(100 * (mean + 1.96 * error), 3),
+    }
+
     failed = fund_trend._period(_made_up_run(wild, steady), 0, 4)["mark"]
     assert failed == {
         "return_positive": True, "per_risk_above_benchmark": False, "worst_fall_smaller": False, "passed": False,
     }
     losing = fund_trend._period(_made_up_run([100.0, 99.5, 99.0, 98.5, 98.0], wild), 0, 4)["mark"]
     assert losing["return_positive"] is False and losing["passed"] is False
+    # Each part alone fails the mark. A deeper fall, with a higher return per unit of risk:
+    deeper = fund_trend._period(_made_up_run([100.0, 130.0, 110.0, 140.0, 170.0], [100.0, 101.0, 95.0, 96.0, 97.0]), 0, 4)
+    assert deeper["mark"] == {
+        "return_positive": True, "per_risk_above_benchmark": True, "worst_fall_smaller": False, "passed": False,
+    }
+    # A smaller fall and a gain, with a lower return per unit of risk:
+    duller = fund_trend._period(_made_up_run([100.0, 100.1, 99.9, 100.2, 100.1], [100.0, 110.0, 100.0, 111.0, 122.0]), 0, 4)
+    assert duller["mark"] == {
+        "return_positive": True, "per_risk_above_benchmark": False, "worst_fall_smaller": True, "passed": False,
+    }
+
+
+def test_the_mark_is_decided_on_the_unrounded_figures() -> None:
+    # A gain of 40 cents on $10,000 rounds to 0.00% and is still a gain.
+    tiny = fund_trend._period(_made_up_run([10_000.0, 10_000.1, 10_000.2, 10_000.4], [100.0, 90.0, 80.0, 70.0]), 0, 3)
+    assert tiny["strategy"]["return_pct"] == 0.0 and tiny["mark"]["return_positive"] is True
+    assert "_exact" not in tiny["strategy"] and "_returns" not in tiny["strategy"]
+
+
+def test_the_funds_held_are_those_of_the_months_in_the_period() -> None:
+    run = _made_up_run([100.0, 101.0, 102.0, 103.0, 104.0], [100.0, 101.0, 102.0, 103.0, 104.0])
+    for end, held in zip(run["ends"], (["SPY", "BBB"], [], ["SPY"], [], ["SPY", "BBB", "CCC"]), strict=True):
+        run["held"][end] = held
+    # The signal of a month-end is what is held in the NEXT month: the last one is not in it.
+    assert fund_trend._period(run, 0, 4)["funds_held_mean"] == 0.75
+    assert fund_trend._period(run, 2, 4)["funds_held_mean"] == 0.5
 
 
 # --------------------------------------------------------------------------- the whole study
@@ -237,7 +298,24 @@ def test_the_held_back_period_is_hidden_unless_asked_for() -> None:
     assert shown["research_only"] is True and shown["funds"] == list(FUNDS)
     assert shown["held_back"] == {"hidden": True, "from": "2023-12", "to": "2026-11"}
     assert shown["test"]["to"] == "2023-11"
-    assert not {"passed", "costs_usd", "held_after_last_month"} & set(shown)
+    assert set(shown) == {
+        "computed_at", "research_only", "funds", "benchmark", "rule", "data", "first_signal", "test", "held_back",
+    }
+    # Whatever the prices did after the test period, the default answer is the same answer.
+    later = {}
+    for fund, frame in daily.items():
+        moved = frame.copy()
+        after = moved["timestamp"] > pd.Timestamp("2023-12-01", tz="UTC")
+        moved.loc[after, "close"] = moved.loc[after, "close"] * 1.7
+        later[fund] = moved
+    assert study(later, now=NOW) == shown
+    assert study(later, now=NOW, include_held_back=True)["held_back"] != study(daily, now=NOW, include_held_back=True)["held_back"]
+    # The split stays where it was fixed: a call months later shows no held-back month as a test one.
+    assert fund_trend.HELD_BACK_FROM == (2023, 12)
+    next_year = _ten_funds(years=10, end="2027-06-10")
+    assert study(next_year, now=datetime(2027, 6, 11, 7, 0, tzinfo=UTC))["held_back"] == {
+        "hidden": True, "from": "2023-12", "to": "2027-05",
+    }
     assert shown["data"]["SPY"]["last"] == "2026-12-10" and shown["data"]["SPY"]["rows"] == 252 * 9
 
     full = study(daily, now=NOW, include_held_back=True)
@@ -249,8 +327,9 @@ def test_the_held_back_period_is_hidden_unless_asked_for() -> None:
     assert full["passed"] is (full["test"]["mark"]["passed"] and held_back["mark"]["passed"])
     assert set(full["held_after_last_month"]) <= set(FUNDS) and full["costs_usd"] > 0
     # The two periods join: the held-back one starts from the value the test one ends on.
-    whole = study(daily, now=NOW, include_held_back=True)
-    assert whole["test"]["strategy"]["end_value"] > 0
+    for name in ("strategy", "benchmark", "basket"):
+        start, figures = full["test"][name]["end_value"], held_back[name]
+        assert figures["end_value"] == pytest.approx(start * (1 + figures["return_pct"] / 100), rel=2e-4), name
     assert full["test"]["strategy"]["months"] + HELD_BACK_MONTHS == len(
         simulate(closes_table(daily), fund_trend._month_ends(closes_table(daily), NOW), FUNDS)["ends"]
     ) - 1
@@ -268,10 +347,47 @@ def test_it_refuses_a_history_that_is_missing_stale_gapped_or_too_short() -> Non
         study(gapped, now=NOW)
     with pytest.raises(ValueError, match="too short"):
         study(_ten_funds(years=4), now=NOW)
-    # A session or two missing in one fund is filled with its last close, not refused.
+    # A session or two missing in one fund is filled with its last close (the one BEFORE the
+    # hole, never the one after), counted, and not refused.
     patched = dict(daily)
     patched["EEM"] = pd.concat([daily["EEM"].iloc[:1000], daily["EEM"].iloc[1002:]])
-    assert study(patched, now=NOW)["test"]["strategy"]["months"] > 36
+    table = closes_table(patched)
+    whole = closes_table(daily)
+    hole = whole.index[whole.index.get_loc(table.index[0]) :][[1000 - (len(whole) - len(table)), 1001 - (len(whole) - len(table))]]
+    before = float(daily["EEM"]["close"].iloc[999])
+    assert list(table.loc[hole, "EEM"]) == [before, before]
+    assert float(daily["EEM"]["close"].iloc[1002]) != before
+    answer = study(patched, now=NOW)
+    assert answer["test"]["strategy"]["months"] > 36
+    assert answer["data"]["EEM"]["filled_closes"] == 2 and answer["data"]["SPY"]["filled_closes"] == 0
+
+
+def test_it_refuses_a_history_that_stops_short_of_the_last_month_end() -> None:
+    # Prices to 25 November, asked on 3 December: inside the ten days, but November's last
+    # session (the 30th) is not there, so "November" would be valued on the 25th.
+    short = _ten_funds(end="2026-11-25")
+    with pytest.raises(ValueError, match="has no close on 2026-11-30, the last month-end"):
+        study(short, now=datetime(2026, 12, 3, 15, 0, tzinfo=UTC))
+    # One fund missing just that session is refused too, not filled over.
+    daily = _ten_funds()
+    one = dict(daily)
+    stamps = daily["GLD"]["timestamp"].dt.tz_convert("America/New_York").dt.strftime("%Y-%m-%d")
+    one["GLD"] = daily["GLD"].loc[stamps != "2026-11-30"]
+    with pytest.raises(ValueError, match="GLD has no close on 2026-11-30"):
+        study(one, now=NOW)
+
+
+def test_it_refuses_bars_whose_dates_are_not_session_dates() -> None:
+    # The same bars stamped at midnight UTC read as the evening before in New York: Mondays
+    # become Sundays. That must stop the study, not shift it by a day.
+    daily = _ten_funds()
+    shifted = {}
+    for fund, frame in daily.items():
+        moved = frame.copy()
+        moved["timestamp"] = moved["timestamp"].dt.tz_convert("America/New_York").dt.tz_localize(None).dt.tz_localize("UTC")
+        shifted[fund] = moved
+    with pytest.raises(ValueError, match="Saturday or Sunday"):
+        study(shifted, now=NOW)
 
 
 # --------------------------------------------------------------------------- the route
@@ -302,6 +418,9 @@ def test_the_route_needs_the_key_computes_in_memory_and_touches_no_database(tmp_
             return connection.execute("SELECT state_key, state_value FROM runtime_state ORDER BY state_key").fetchall()
 
     before = [tuple(row) for row in state_rows()]
+    opened = []
+    connect = app.state.db.connect
+    monkeypatch.setattr(app.state.db, "connect", lambda *args, **kwargs: opened.append(1) or connect(*args, **kwargs))
     first = client.get("/scorecard/fund-trend", params={"key": "k"})
     assert first.status_code == 200 and first.json()["d"]["held_back"]["hidden"] is True
     assert [symbol for symbol, _ in calls] == list(FUNDS)
@@ -311,7 +430,15 @@ def test_the_route_needs_the_key_computes_in_memory_and_touches_no_database(tmp_
     assert len(calls) == len(FUNDS)  # the prices are kept in memory: not fetched again
     client.get("/scorecard/fund-trend", params={"key": "k", "refresh": 1})
     assert len(calls) == 2 * len(FUNDS)
+    assert opened == []  # not one database connection in four requests
+    monkeypatch.undo()
+    monkeypatch.setattr(scorecard, "_fund_loader", lambda: loader)
     assert [tuple(row) for row in state_rows()] == before  # nothing stored
+    # A parameter that is not "1" is simply not set, with or without the key.
+    assert client.get("/scorecard/fund-trend", params={"held_back": "x"}).status_code == 403
+    assert off.get("/scorecard/fund-trend", params={"held_back": "x", "refresh": "y"}).status_code == 404
+    odd = client.get("/scorecard/fund-trend", params={"key": "k", "held_back": "yes"}).json()["d"]
+    assert odd["held_back"]["hidden"] is True
 
     def failing(symbol, **kwargs):
         raise RuntimeError("Too Many Requests")

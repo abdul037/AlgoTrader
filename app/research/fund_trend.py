@@ -13,8 +13,9 @@ seen, and this module implements exactly that, with nothing fitted here:
 * prices are daily closes with dividends included; a month-end signal is traded at the next
   session's close; each trade costs ``FEE_USD`` plus ``COST_BPS`` of its value;
 * complete calendar months only, counted from the month after the first month-end at which
-  every fund has ``AVERAGE_MONTHS`` month-ends; the last ``HELD_BACK_MONTHS`` of them are held
-  back and reported only when asked for;
+  every fund has ``AVERAGE_MONTHS`` month-ends; the last ``HELD_BACK_MONTHS`` of them as of
+  2026-12-11, that is every month from ``HELD_BACK_FROM`` on, are held back and reported only
+  when asked for;
 * beside it, both bought on the first trade day at the same costs and never sold: ``BENCHMARK``
   with all the money, and the ten funds with a tenth each;
 * pass mark, in the test period and again in the held-back period: the return is positive,
@@ -42,6 +43,9 @@ FUNDS = ("SPY", "QQQ", "IWM", "EFA", "EEM", "TLT", "IEF", "GLD", "DBC", "VNQ")
 BENCHMARK = "SPY"
 AVERAGE_MONTHS = 10
 HELD_BACK_MONTHS = 36
+# The first held-back month, fixed (the last 36 complete months when the test was written down,
+# 2026-12-11): a later call cannot slide the split and show a held-back month as a test one.
+HELD_BACK_FROM = (2023, 12)
 START_VALUE = 10_000.0
 FEE_USD = 1.0
 COST_BPS = 5.0
@@ -70,8 +74,13 @@ def closes_table(daily: dict[str, pd.DataFrame], funds: tuple[str, ...] = FUNDS)
         series = pd.Series(frame["close"].astype(float).to_numpy(), index=stamps.dt.tz_localize(None).dt.normalize())
         columns[fund] = series[~series.index.duplicated(keep="last")]
     table = pd.DataFrame(columns).sort_index()
+    if (table.index.dayofweek >= 5).any():
+        # Daily bars stamped at midnight UTC, say, would all read as the day before.
+        raise ValueError("history has a bar on a Saturday or Sunday: its dates are not session dates")
     first = max(series.index.min() for series in columns.values())
-    table = table.loc[table.index >= first].ffill(limit=FILL_DAYS)
+    table = table.loc[table.index >= first]
+    table.attrs["filled"] = {fund: int(table[fund].isna().sum()) for fund in funds}
+    table = table.ffill(limit=FILL_DAYS)  # forward only: a missing close takes the one before it
     if table.isna().any().any():
         gaps = sorted(fund for fund in funds if table[fund].isna().any())
         raise ValueError(f"history has gaps longer than {FILL_DAYS} sessions: {', '.join(gaps)}")
@@ -172,6 +181,7 @@ def _figures(values: list[float]) -> dict[str, Any]:
         "worst_fall_pct": round(100.0 * worst, 2),
         "end_value": round(values[-1], 2),
         "_returns": returns,
+        "_exact": (total, mean / spread if spread > 0 else None, worst),  # the mark reads these
     }
 
 
@@ -194,16 +204,16 @@ def _period(run: dict[str, Any], first: int, last: int) -> dict[str, Any]:
     start, end = ends[first], ends[last]
     in_period = [trade for trade in run["trades"] if start < trade[0] <= end]
     held = [len(run["held"][ends[place]]) for place in range(first, last)]
-    mark = {
-        "return_positive": bool(ours["return_pct"] > 0),
-        "per_risk_above_benchmark": bool(
-            ours["per_risk"] is not None and theirs["per_risk"] is not None and ours["per_risk"] > theirs["per_risk"]
-        ),
-        "worst_fall_smaller": bool(ours["worst_fall_pct"] > theirs["worst_fall_pct"]),
+    (total, ratio, worst), (_, their_ratio, their_worst) = ours["_exact"], theirs["_exact"]
+    mark = {  # on the unrounded figures: a rounded tie must not decide a part
+        "return_positive": bool(total > 0),
+        "per_risk_above_benchmark": bool(ratio is not None and their_ratio is not None and ratio > their_ratio),
+        "worst_fall_smaller": bool(worst > their_worst),
     }
     mark["passed"] = all(mark.values())
     for figures in parts.values():
         figures.pop("_returns")
+        figures.pop("_exact")
     return {
         "from": ends[first + 1].strftime("%Y-%m"),
         "to": end.strftime("%Y-%m"),
@@ -235,10 +245,18 @@ def study(
     age = (pd.Timestamp(today) - table.index[-1]).days
     if age > STALE_DAYS:
         raise ValueError(f"history ends {table.index[-1].date()}, {age} days ago")
+    # The last complete month must end on its real last session, with every fund's own close:
+    # a history that stops short of it would be valued on an earlier day and say nothing.
+    month_end = pd.Timestamp(market_calendar.previous_session_day(today.replace(day=1)))
+    for fund in funds:
+        stamps = pd.to_datetime(daily[fund]["timestamp"], utc=True).dt.tz_convert(market_calendar.NEW_YORK)
+        if not (stamps.dt.tz_localize(None).dt.normalize() == month_end).any():
+            raise ValueError(f"{fund} has no close on {month_end.date()}, the last month-end")
     run = simulate(table, _month_ends(table, now), funds)
     last = len(run["ends"]) - 1
-    split = last - HELD_BACK_MONTHS
-    if split < HELD_BACK_MONTHS:
+    before = [place for place, end in enumerate(run["ends"]) if (end.year, end.month) < HELD_BACK_FROM]
+    split = before[-1] if before else 0
+    if split < HELD_BACK_MONTHS or last <= split:
         raise ValueError("history too short for a test period longer than the held-back one")
     result: dict[str, Any] = {
         "computed_at": now.isoformat(),
@@ -254,6 +272,7 @@ def study(
                 "first": str(pd.to_datetime(daily[fund]["timestamp"], utc=True).min().date()),
                 "last": str(pd.to_datetime(daily[fund]["timestamp"], utc=True).max().date()),
                 "rows": int(len(daily[fund])),
+                "filled_closes": table.attrs["filled"][fund],
             }
             for fund in funds
         },
@@ -277,6 +296,7 @@ __all__ = [
     "COST_BPS",
     "FEE_USD",
     "FUNDS",
+    "HELD_BACK_FROM",
     "HELD_BACK_MONTHS",
     "START_VALUE",
     "closes_table",
