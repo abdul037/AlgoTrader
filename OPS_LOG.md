@@ -234,6 +234,32 @@ without explicit operator sign-off recorded here.
     - The source needs one package the bot does not have (`lxml`, which `pandas.read_html`
       uses for the table of past reports); it is added to the requirements. Nothing else in
       the bot reads HTML.
+  - **Independent review of both, before any run (09:00 UTC).** Candidate 4: its own rebuild
+    agreed to the cent on 11 made-up histories; one display figure counted three sessions too
+    many (fixed; the mark does not read it). Candidate 3: the arithmetic agreed with its rebuild
+    on 8 made-up universes, but the handling of the data did not hold up, so these further
+    readings are fixed now, still with no report and no price seen:
+    - Only sessions before the day of the call are used: Yahoo's daily history carries the
+      session in progress, which is not a close.
+    - A report dated before the stock's first price bar is not an event (it would have been
+      entered at the first bar).
+    - Of two report rows on one entry session the earlier stamp is kept; a table with a row
+      without a date is refused whole (the library then shifts the dates below it).
+    - GOOG is left out when GOOGL is in the universe: one company's report is one event.
+    - A stock whose price history cannot be read (a close at or below zero, a bar dated on a
+      weekend) is left out and listed, like one that cannot be fetched.
+    - The study never fetches. It answers only from what the probe has gathered, and only once
+      every stock has been tried, so the test-period call and the held-back call see the same
+      set; a failed stock is retried by the probe alone.
+    - Only a timeout or a rate-limit answer counts towards stopping the fetch; a stock Yahoo
+      has no table for is recorded and the fetch goes on. One second between stocks. The fetch
+      has its own lock.
+    - The probe also counts the report stamps by New York hour, so the assumption the entry
+      rule rests on (the stamps are New York clock time, midnight meaning none given) can be
+      looked at before any result is.
+    - Both are deployed together at the weekend: the probe asks Yahoo some fifty to a few
+      hundred times from the bot's own address, and a throttled address on a trading morning
+      would also cost the pre-market panel its Yahoo data.
 
 ## 2026-12-10 (Thu) — stage 3, first item: a backtest for the lane's intraday shorts (research only)
 

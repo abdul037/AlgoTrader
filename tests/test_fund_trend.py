@@ -335,6 +335,17 @@ def test_the_held_back_period_is_hidden_unless_asked_for() -> None:
     ) - 1
 
 
+@pytest.mark.parametrize(("test_passed", "held_back_passed"), [(True, True), (True, False), (False, True), (False, False)])
+def test_it_passes_only_when_both_periods_do(monkeypatch, test_passed, held_back_passed) -> None:
+    marks = iter([test_passed, held_back_passed])  # the test period is worked out first
+
+    def period(run, first, last):
+        return {"from": "a", "to": "b", "mark": {"passed": next(marks)}}
+
+    monkeypatch.setattr(fund_trend, "_period", period)
+    assert study(_ten_funds(), now=NOW, include_held_back=True)["passed"] is (test_passed and held_back_passed)
+
+
 def test_it_refuses_a_history_that_is_missing_stale_gapped_or_too_short() -> None:
     daily = _ten_funds()
     with pytest.raises(ValueError, match="no history for GLD"):

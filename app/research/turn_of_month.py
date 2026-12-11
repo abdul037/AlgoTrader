@@ -72,6 +72,9 @@ def simulate(table: pd.DataFrame, now: datetime) -> dict[str, Any]:
     ends = list(values)
     held = [START_VALUE] + [held_units * float(closes[end]) for end in ends[1:]]
     sessions_counted = sum(len(sessions) for sessions in months[1:])
+    # Earned: the last session of every month bought in, and the first three of every month
+    # entered holding (all but the first of them).
+    sessions_earned = (len(months) - 1) + SELL_SESSION * (len(months) - 2)
     return {
         "ends": ends,
         "strategy": [float(values[end]) for end in ends],
@@ -80,7 +83,7 @@ def simulate(table: pd.DataFrame, now: datetime) -> dict[str, Any]:
         "trades": trades,
         "costs": float(costs),
         "held": {end: [SYMBOL] for end in ends},
-        "share_of_sessions_held": (BUY_SESSIONS_BEFORE_END - 1 + SELL_SESSION) * (len(months) - 1) / sessions_counted,
+        "share_of_sessions_held": sessions_earned / sessions_counted,
     }
 
 

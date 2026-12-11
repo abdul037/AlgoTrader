@@ -81,7 +81,8 @@ def test_it_earns_the_last_session_of_a_month_and_the_first_three_of_the_next_an
     assert run["benchmark"] == pytest.approx(
         [START_VALUE] + [bought / closes[jan[-1]] * closes[end] for end in (feb[-1], mar[-1], apr[-1])]
     )
-    assert run["share_of_sessions_held"] == pytest.approx(4 * 3 / (len(feb) + len(mar) + len(apr)))
+    # Nine sessions earned: February's last; March's first three and last; April's the same.
+    assert run["share_of_sessions_held"] == pytest.approx(9 / (len(feb) + len(mar) + len(apr)))
 
 
 def test_a_month_in_progress_and_a_broken_month_are_not_used() -> None:
@@ -128,6 +129,17 @@ def test_the_held_back_period_is_hidden_unless_asked_for() -> None:
     # Two trades a month but the first: in near the end, out at the next month's third session.
     months = full["test"]["strategy"]["months"] + 36
     assert full["test"]["trades"] + full["held_back"]["trades"] == 2 * months - 1 and full["costs_usd"] > 0
+
+
+@pytest.mark.parametrize(("test_passed", "held_back_passed"), [(True, True), (True, False), (False, True), (False, False)])
+def test_it_passes_only_when_both_periods_do(monkeypatch, test_passed, held_back_passed) -> None:
+    marks = iter([test_passed, held_back_passed])  # the test period is worked out first
+
+    def period(run, first, last):
+        return {"from": "a", "to": "b", "mark": {"passed": next(marks)}}
+
+    monkeypatch.setattr(turn_of_month, "_period", period)
+    assert study(_spy(), now=NOW, include_held_back=True)["passed"] is (test_passed and held_back_passed)
 
 
 def test_it_refuses_a_history_that_is_stale_or_stops_short_of_the_last_month_end() -> None:
