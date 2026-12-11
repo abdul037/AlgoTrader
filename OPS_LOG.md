@@ -159,6 +159,66 @@ without explicit operator sign-off recorded here.
   - After the deploy: `/health/ready` at 07:47:55 ready, scheduler ok, no restart, no error and
     no cadence timeout this time (5 cadence runs by then); the held-back read left its one log
     line at 07:42:13.
+- **Stage 3, candidates 3 and 4, fixed here before any outcome is seen (08:00 UTC).** Both are
+  research and display only, on request behind the scorecard key, with no scheduler job, no
+  database and nothing a gate, verdict, paper rule or eToro rule reads. Built and deployed
+  together so the bot restarts once.
+  - **A caution that applies to both and grows with each candidate:** candidate 2 has already
+    been read on SPY's history to 2026-11. Every further rule tried on the same years makes it
+    likelier that one passes by luck. A pass here earns a practice-money trial (stage 4), no
+    more.
+  - **Candidate 4: the turn of the month on SPY** (Lakonishok and Smidt 1988; McConnell and Xu
+    2008: the last trading day of a month and the first three of the next carry most of the
+    market's return).
+    - Rule, fixed: SPY is bought at the close of the second-to-last session of each month and
+      sold at the close of the third session of the next month, so it earns exactly those four
+      sessions; cash at 0% otherwise. (The follow-up note that queued this work said "from the
+      close of the last session", which would earn three; the published window is four, and
+      the exchange calendar gives the second-to-last session in advance.)
+    - Prices: SPY daily closes with dividends, all of its history (from 1993-01-29). The
+      account starts with $10,000 at the first month-end in the data; months are counted from
+      the one after. Costs: $1 plus 5 basis points of the traded value, each side, all the
+      money in at each purchase. Set beside it: SPY bought at that first month-end at the same
+      costs and never sold.
+    - Test period: to 2023-11. Held back: from 2023-12, read once after the test-period
+      figures are logged. Complete calendar months only.
+    - Pass mark, the same three parts as candidate 2, in both periods, on month-end values:
+      the return is positive; the return per unit of risk (mean monthly return over its sample
+      standard deviation) is above SPY's; the worst fall is smaller than SPY's.
+    - Expected, said beforehand: it is in the market four sessions in about twenty-one, so its
+      return will be well below SPY's; the question the mark asks is the return per unit of
+      risk. Twelve round trips a year at $2 plus 10 basis points each cost about 1.4% a year on
+      $10,000, which is of the size of the published effect, and the effect is known to have
+      faded since it was published.
+  - **Candidate 3: the drift after an earnings surprise**, tested as an event study before
+    anything is wired into the strategy (`app/strategies/pead.py` has no earnings source and
+    has never traded in a backtest).
+    - Stocks: the bot's own universe as the bot resolves it, without funds. Earnings history:
+      Yahoo's past reports with a surprise figure (`yfinance` `get_earnings_dates`). Whether
+      that source answers from the bot at all is not known: the first call is a coverage probe
+      that returns counts and date ranges only, no return and no surprise figure.
+    - Event: a report whose surprise is +5% or more (the strategy's own threshold).
+    - Entry: the close of the first session on which the report is known. A report stamped
+      before 09:30 New York is known that session; one stamped 16:00 or later, or at midnight
+      (no time given), is known the next session; anything between counts as that session. So
+      the report day's own jump is never earned.
+    - Exit: the close 15 sessions after the entry session (the strategy's own window).
+    - Each event is $1,000 at $1 plus 5 basis points a side; events may overlap. Prices: daily
+      closes with dividends.
+    - Control for the stocks being today's survivors: each event's net return less the mean
+      net return of the SAME stock over every 15-session window of the same period (test or
+      held back). That difference is the event's excess.
+    - Error range: events bunch in earnings seasons, so the unit is the calendar quarter of
+      the entry: each quarter's mean excess is one observation; the figure is the mean of the
+      quarters and its range is that mean -/+ 1.96 standard errors across quarters.
+    - Test period: entries before 2023-12-01. Held back: entries from 2023-12-01, read once.
+    - Pass mark (the 12-06 mark, as it fits an event study): in the test period at least 200
+      events and the whole range of the excess above zero; in the held-back period the mean
+      excess positive; in both, the events' mean net return above SPY's net return over the
+      same windows (same entry and exit closes, same costs).
+    - If the probe shows the source cannot give 200 qualifying events before 2023-12, the
+      candidate is recorded as not testable with this source and is not rescued with another
+      threshold.
 
 ## 2026-12-10 (Thu) — stage 3, first item: a backtest for the lane's intraday shorts (research only)
 
