@@ -29,6 +29,12 @@ without explicit operator sign-off recorded here.
   (`etoro_live_mirror_blocked`, `etoro_live_paper_only`), as intended. Paper holds six: WMT,
   NFLX short, AMZN, CSCO, ADBE, META. REAL MONEY: no trade; value $9,582.26 at 19:51 UTC.
   The 15:52 to 18:52 UTC checks had nothing new.
+- **20:52 UTC check:** PAPER: IWM short opened 20:20:43 UTC (exploration lane,
+  `intraday_vwap_trend` 15m, a focus key, so admitted before 15:30 New York; 37 at 263.558,
+  about $9,752; buy-stop 265.67, target 259.22; origin `exploration_deferred`) and closed
+  20:54:16 UTC at the session-end flatten, +$6.73. The lane's table had not counted it at
+  20:58 UTC (22 closed, 5 won, -$2,111.65 there; 23, 6, -$2,104.92 with it). Paper holds six
+  again. REAL MONEY: no trade; value $9,565.43 at 20:56 UTC. No fault, no safety event.
 - **Operator, about 06:40 UTC, asked "why aren't we making money".** Answered with the figures
   of that hour: eToro $9,502.57 against about $10,000 on 10-04 (-5.0%); SPY 769.65 (10-02 close)
   to 703.47 (12-10 close), -8.6%, -2.9% on 12-10 alone; the SPY holding cost $5,975.24 for
