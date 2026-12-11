@@ -120,6 +120,16 @@ without explicit operator sign-off recorded here.
     -0.064R over 201 (-0.125 to -0.003, labelled `negative`; holdout -0.002R over 23; Alpaca
     +0.014R). The gap between the eToro-priced and the Alpaca-priced mean is 0.07 to 0.08R a
     trade on every key: costs decide these.
+  - **Safety check, 12-11 04:41 UTC:** quiet. No restart since the deploy, no error line since
+    21:25 (the one cadence timeout of 21:24 is the known first-tick-after-a-deploy case),
+    reconciliation ok, no halt, automation unchanged, SPY reserve no error, the 6 paper
+    positions as at the close, eToro unchanged (PYPL and SPY, cash $2,990.20, value $9,489.58).
+    Research: 11 passes since the deploy, 31 units, none failed or skipped. Readings at
+    03:55:16 (6 or 7 symbols a key, all four `unclear`): `intraday_vwap_trend:short:15m`
+    +0.018R over 286 (-0.051 to +0.087; Alpaca +0.087R); `vwap_reclaim:short:10m` +0.014R over
+    298 (-0.050 to +0.079; Alpaca +0.089R); `vwap_reclaim:short:15m` +0.041R over 218 (-0.055
+    to +0.136; Alpaca +0.115R); `vwap_reclaim:short:5m` -0.034R over 392 (-0.090 to +0.022;
+    Alpaca +0.042R).
   - First readings, `GET /scorecard/review`, computed 21:41:03, ONE symbol a key, so nothing to
     conclude: `intraday_vwap_trend:short:15m` +0.058R over 41 trades (-0.064 to +0.180;
     Alpaca-priced +0.133R); `vwap_reclaim:short:5m` -0.073R over 60 (-0.174 to +0.029; Alpaca
