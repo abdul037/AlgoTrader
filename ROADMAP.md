@@ -90,8 +90,16 @@ daily losing keys goes to the operator with the 12-18 reading.
 **Stage 3, first item (2026-12-10):** a test for what the practice lane already trades without
 one, its four intraday short keys. Research and display only, behind
 `backtest_intraday_short_research_enabled`; results in the review's `short_research` section
-(OPS_LOG 2026-12-10). Next candidates proposed, not started: trend-following across a basket
-of large funds; a repaired post-earnings strategy.
+(OPS_LOG 2026-12-10). Readings fill in a symbol a pass; none conclusive on 12-11.
+
+**Stage 3, candidate 2 (2026-12-11): failed.** Trend-following across ten funds on the
+published 10-month rule, with its test and pass mark written down before any price was seen
+(OPS_LOG 2026-12-11). Test period 2006-12 to 2023-11: passed (4.54% a year against SPY's 9.28%,
+worst fall -11.15% against -50.78%, return per unit of risk 0.1918 against 0.1854). The 36
+months held back, 2023-12 to 2026-11: return per unit of risk 0.3642 against SPY's 0.4341, so
+the mark, which needed both periods, is not met. Steadier than SPY and about half the return;
+no evidence it is better. Next candidate proposed, not started: a repaired post-earnings
+strategy.
 
 ---
 

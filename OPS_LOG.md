@@ -133,6 +133,29 @@ without explicit operator sign-off recorded here.
     2019 +6.7 / +31.2; 2020 +15.1 / +18.3; 2021 +14.6 / +28.7; 2022 -7.2 / -18.2; 2023 to
     November -1.1 / +20.7. SPY's own figures match its known record (2008, 2013, 2019, 2022),
     so the prices are the right ones.
+- **Candidate 2, the held-back period, read once (07:42:13 UTC, `held_back=1`): FAILED.**
+  - Held back 2023-12 to 2026-11, 36 months, 53 trades, 8.06 funds held on average:
+
+    | | return | a year | return per unit of risk | worst fall |
+    |---|---|---|---|---|
+    | the rule | +35.37% | 10.62% | 0.3642 | -5.97% |
+    | SPY held | +66.51% | 18.53% | 0.4341 | -7.58% |
+    | the ten funds held | +57.44% | 16.33% | 0.4011 | -8.37% |
+
+  - The mark's three parts: return positive yes; return per unit of risk above SPY's NO
+    (0.3642 against 0.4341); worst fall smaller yes. The mark needed all three in both
+    periods, so **candidate 2 does not pass.** Costs over the 20 years: $698.55. By year, the
+    rule and SPY, %: December 2023 +2.3 / +4.6; 2024 +9.6 / +24.9; 2025 +16.3 / +17.7; 2026 to
+    November +3.8 / +8.3. Monthly gap to SPY -0.61% (-1.382% to +0.163%).
+  - What it does show, for the record and not as a pass: in both periods the rule fell less
+    than SPY and earned about half as much; its edge in return per unit of risk in the test
+    period was 0.1918 against 0.1854, too small to tell from none, and in the three years held
+    back it was behind. There is no evidence here that it is better than holding SPY, only
+    that it is steadier and poorer.
+  - Nothing is changed on its account: the mark is not re-read, no variant is tried on the
+    same data (the held-back period is spent), no rule or setting moves. The route stays as a
+    read-only record. At the last month-end the rule held 2 of the 10 funds (SPY and VNQ),
+    for what that says about the market, not about what to do.
 
 ## 2026-12-10 (Thu) — stage 3, first item: a backtest for the lane's intraday shorts (research only)
 
