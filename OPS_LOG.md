@@ -21,6 +21,14 @@ without explicit operator sign-off recorded here.
   won, -$2,111.65. The scan funnel counts one failed proposal that hour (origin not shown by
   the hosted data; no proposal row, no error line in the Railway log). REAL MONEY: no trade;
   the SPY reserve was checked at 14:46:03 and bought nothing; value $9,537.05.
+- **19:52 UTC check:** PAPER: META long opened 19:12:44 UTC (`momentum_breakout` 1d, 14 at
+  682.09, about $9,549; stop 652.19, target 720.19). A paper-only entry of the main gate
+  (`paper_only_reason` `oos_only`), placed by the deferred pass (origin `exploration_deferred`)
+  as built on 11-30; it carries no exploration tag, so the lane's focus rule before 15:30 New
+  York does not apply to it and this is not a fault. eToro did not copy it
+  (`etoro_live_mirror_blocked`, `etoro_live_paper_only`), as intended. Paper holds six: WMT,
+  NFLX short, AMZN, CSCO, ADBE, META. REAL MONEY: no trade; value $9,582.26 at 19:51 UTC.
+  The 15:52 to 18:52 UTC checks had nothing new.
 - **Operator, about 06:40 UTC, asked "why aren't we making money".** Answered with the figures
   of that hour: eToro $9,502.57 against about $10,000 on 10-04 (-5.0%); SPY 769.65 (10-02 close)
   to 703.47 (12-10 close), -8.6%, -2.9% on 12-10 alone; the SPY holding cost $5,975.24 for
