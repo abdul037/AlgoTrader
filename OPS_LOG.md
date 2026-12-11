@@ -219,6 +219,21 @@ without explicit operator sign-off recorded here.
     - If the probe shows the source cannot give 200 qualifying events before 2023-12, the
       candidate is recorded as not testable with this source and is not rescued with another
       threshold.
+  - **Readings fixed while writing the code, still before any run (08:40 UTC; no price or
+    report has been seen: Yahoo refuses the work session).**
+    - Candidate 4: the first month in the data is never bought in (it may be a part of a
+      month); every later complete month is. A month-end falls while the position is open, so
+      month-end values are marked at that close.
+    - Candidate 3: a stock's baseline runs over the part of each period its earnings history
+      covers (from the entry session of its first report in the source), so years with prices
+      but no reports do not enter it. Two report rows that fall on one entry session count
+      once. A stock whose prices or reports cannot be fetched is left out and listed. An event
+      without an SPY close on both its days is dropped. The fetch is bounded (150 s, or three
+      failures in a row) and a later call goes on with what is missing, so the probe may need
+      to be called more than once before the study is.
+    - The source needs one package the bot does not have (`lxml`, which `pandas.read_html`
+      uses for the table of past reports); it is added to the requirements. Nothing else in
+      the bot reads HTML.
 
 ## 2026-12-10 (Thu) — stage 3, first item: a backtest for the lane's intraday shorts (research only)
 
