@@ -77,6 +77,34 @@ without explicit operator sign-off recorded here.
       database read or write, no gate or setting: it fetches the ten funds' daily history from
       Yahoo (the bot's existing loader), keeps the prices in memory for six hours and computes.
       The held-back figures are returned only when asked for (`held_back=1`).
+- **Candidate 2 built (`app/research/fund_trend.py`, route in `app/dashboard/scorecard.py`),
+  still with no real price run through it.**
+  - Independent review (a second agent, given the written lines above as the spec): it
+    rebuilt the rule in plain loops and agreed with the simulation at every month-end to the
+    cent, on 11 made-up ten-fund sets of 9 to 25 years (funds starting on different days, holes
+    of 1 to 3 sessions, real exchange holidays, `now` either side of New York midnight at a
+    month turn); no look-ahead (cutting the data at 9 dates never changed an earlier value or
+    trade), no off-by-one, the default answer identical after every close past the test period
+    was changed, no database connection in a request.
+  - Two defects it found, neither able to bite on a run made today, fixed: a history stopping
+    before the last month-end passed the 10-day check and would have valued the month on an
+    earlier day (now every fund must have its own close on the last month-end, and filled
+    closes are counted in the answer); the mark's three parts compared rounded figures (now the
+    unrounded ones).
+  - Its test gaps closed: nine mutants that passed all tests are now each caught (a 9-month
+    and an 11-month average, a tenth of the starting money, the comparison bought at the
+    month-end close, a mark missing either of two parts, the range without root n, a backward
+    fill, a sliding split).
+  - Made firmer than the written lines, in the same direction: the held-back period starts at
+    a fixed month, 2023-12 (the last 36 complete months as of today), so a call in a later
+    month cannot slide the split; bars dated on a weekend are refused; reading the held-back
+    period writes a log line.
+  - Readings the written lines leave open, as the code has them (the review measured the
+    alternatives at no more than $13.60 apart at any month-end over 21 made-up years): the
+    tenth is worked out again after each purchase of the day; when cash is short the funds
+    earlier in the list are served first and a part-filled one is not topped up later.
+  - Tests: `tests/test_fund_trend.py`, 17. Full suite on `cdc762f`: 2285 passed, 6 skipped, 0
+    failed.
 
 ## 2026-12-10 (Thu) — stage 3, first item: a backtest for the lane's intraday shorts (research only)
 
