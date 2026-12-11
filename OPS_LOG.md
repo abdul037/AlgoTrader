@@ -260,6 +260,26 @@ without explicit operator sign-off recorded here.
     - Both are deployed together at the weekend: the probe asks Yahoo some fifty to a few
       hundred times from the bot's own address, and a throttled address on a trading morning
       would also cost the pre-market panel its Yahoo data.
+  - **Second review, of the reworked earnings study only (10:00 UTC; still nothing run).** The
+    rules themselves held (its restatement agreed on 120 made-up universes, 892 events), and
+    it found the fetch still could not promise that the held-back figures come from the same
+    stocks as the test-period figures before them: a stock that failed could be fetched by a
+    later probe in between. Closed by making the order explicit, three steps on one route:
+    - `probe=1` gathers (the only call that fetches; it may be needed several times);
+    - `seal=1` closes the set once every stock has been tried and SPY is there; a stock that
+      failed is then left out for good, and nothing is fetched or changed afterwards;
+    - the study answers only from a sealed set, the test period first and the held-back
+      period with `held_back=1`; `reset=1` drops everything for a new gathering.
+    - Also from that review: any three failures in a row stop a gathering (Yahoo does not
+      always say it is refusing: a refused price request reads as "no data", a refused page as
+      "no earnings dates"); the stocks not tried yet come before the failed ones on the next
+      probe; the library's own cache of answers, which keeps error pages, is emptied before
+      each gathering; without SPY the probe says so instead of failing; a gathering cut short
+      leaves its untried stocks pending. One call's worst case is about 180 s, not 150.
+    - Tests: 32 for the earnings study, 7 for the turn of the month; 55 deliberate breakages
+      of the two studies, the loader and the route are each caught by a test.
+    - The verdict "not testable with this source" will be taken only from a probe with
+      nothing pending and its failures read through.
 
 ## 2026-12-10 (Thu) — stage 3, first item: a backtest for the lane's intraday shorts (research only)
 

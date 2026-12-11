@@ -59,6 +59,7 @@ EARNINGS_STUDY_SECONDS = 24 * 3600.0  # the study does not answer from a set old
 _earnings_lock = threading.Lock()
 _earnings_data: dict[str, Any] = {
     "began": 0.0, "at": 0.0, "as_of": None, "universe": [], "prices": {}, "reports": {}, "failed": {}, "pending": [],
+    "sealed": False,
 }
 
 
@@ -216,15 +217,23 @@ def scorecard_turn_of_month(request: Request, key: str = "", held_back: str = ""
 
 
 @router.get("/scorecard/earnings-drift", include_in_schema=False)
-def scorecard_earnings_drift(request: Request, key: str = "", probe: str = "", held_back: str = "") -> JSONResponse:
+def scorecard_earnings_drift(
+    request: Request, key: str = "", probe: str = "", seal: str = "", held_back: str = "", reset: str = ""
+) -> JSONResponse:
     """Research only (roadmap stage 3, candidate 3): the event study of the drift after an
     earnings surprise (app/research/earnings_drift.py), on the bot's own universe.
 
-    ``probe=1`` is the call to make first, and the only one that fetches: it gathers what is
-    still missing from Yahoo within a time budget, keeps it in memory, and answers with what
-    the source gives in counts and dates only. Without ``probe`` the study is computed from
-    what the probe gathered, and only once every stock has been tried, so the test-period call
-    and the ``held_back=1`` call see the same set. No database, no stored state."""
+    Three steps, so that every figure is read from one fixed set of stocks:
+
+    * ``probe=1`` gathers what is still missing from Yahoo within a time budget, keeps it in
+      memory and answers with what the source gives, in counts and dates only. It is the only
+      call that fetches, and it may be needed several times.
+    * ``seal=1`` closes the set once every stock has been tried (a stock that failed is then
+      left out for good). Nothing is fetched or changed after it.
+    * without either, the study is computed from the sealed set, and only from a sealed set:
+      the test period first, the held-back period with ``held_back=1``.
+
+    ``reset=1`` drops everything, for a new gathering. No database, no stored state."""
 
     refused = _refused(request, key)
     if refused is not None:
@@ -234,26 +243,41 @@ def scorecard_earnings_drift(request: Request, key: str = "", probe: str = "", h
 
         data = _earnings_data
         with _earnings_lock:
-            if probe == "1":
+            if reset == "1":
+                _earnings_reset()
+                logger.info("earnings_drift set reset")
+                return JSONResponse({"d": {"reset": True}}, headers={"Cache-Control": "no-store"})
+            if probe == "1" and not data["sealed"]:
                 _earnings_fetch(request.app.state.settings)
-            elif not data["prices"] or data["pending"]:
-                waiting = len(data["pending"]) if data["prices"] else "all"
-                return JSONResponse(
-                    {"error": f"call the probe first: stocks not tried yet: {waiting}"}, status_code=409
-                )
-            elif time.monotonic() - data["at"] >= EARNINGS_STUDY_SECONDS:
-                return JSONResponse({"error": "what the probe gathered is a day old: probe again"}, status_code=409)
+            if seal == "1" and not data["sealed"]:
+                if earnings_drift.BENCHMARK not in data["prices"] or data["pending"]:
+                    return _conflict(f"not sealed: {len(data['pending'])} stocks not tried yet, or no SPY prices")
+                data.update(sealed=True, at=time.monotonic())
+                logger.info("earnings_drift set sealed: %d stocks, %d failed", len(data["reports"]), len(data["failed"]))
+            wants_study = probe != "1" and seal != "1"
+            if wants_study and not data["sealed"]:
+                return _conflict("the set is not sealed: probe until nothing is pending, then seal")
+            if wants_study and time.monotonic() - data["at"] >= EARNINGS_STUDY_SECONDS:
+                return _conflict("the sealed set is a day old: reset and gather again")
             prices, reports, failed = dict(data["prices"]), dict(data["reports"]), dict(data["failed"])
-            as_of, extra = data["as_of"], {"universe": list(data["universe"]), "pending": list(data["pending"])}
-        if probe == "1":
-            body = earnings_drift.coverage(prices, reports, failed, as_of)
-        else:
-            if held_back == "1":
-                logger.info("earnings_drift held-back period read")
+            as_of = data["as_of"]
+            extra = {"universe": list(data["universe"]), "pending": list(data["pending"]), "sealed": data["sealed"]}
+        if wants_study:
             body = earnings_drift.study(prices, reports, failed, now=as_of, include_held_back=held_back == "1")
+            if held_back == "1":  # the held-back period is meant to be read once: leave a trace
+                logger.info("earnings_drift held-back period read")
+        elif earnings_drift.BENCHMARK not in prices:
+            body = {"research_only": True, "probe": True, "symbols": {}, "failed": dict(sorted(failed.items())),
+                    "note": "SPY's prices have not been fetched yet: nothing can be counted"}
+        else:
+            body = earnings_drift.coverage(prices, reports, failed, as_of)
         return JSONResponse({"d": {**body, **extra}}, headers={"Cache-Control": "no-store"})
     except Exception as exc:  # noqa: BLE001 - research: a failure says so and changes nothing
         return JSONResponse({"error": f"{type(exc).__name__}: {exc}"[:300]}, status_code=502)
+
+
+def _conflict(message: str) -> JSONResponse:
+    return JSONResponse({"error": message}, status_code=409)
 
 
 def _earnings_loader() -> Any:
@@ -262,21 +286,38 @@ def _earnings_loader() -> Any:
     return load_yfinance_earnings
 
 
-def _throttled(exc: Exception) -> bool:
-    text = str(exc).lower()
-    return isinstance(exc, TimeoutError) or "too many requests" in text or "rate limit" in text or "429" in text
+def _earnings_reset() -> None:
+    _earnings_data.update(
+        began=0.0, at=0.0, as_of=None, universe=[], prices={}, reports={}, failed={}, pending=[], sealed=False
+    )
+
+
+def _clear_library_cache() -> None:
+    """yfinance keeps every answer that is not a rate-limit one, an error page included, and
+    serves it again without asking Yahoo. Emptied before a gathering so that a stock tried
+    again is really asked for again. Best effort: the cache is the library's own."""
+
+    try:
+        from yfinance.data import YfData
+
+        YfData.cache_get.cache_clear()
+    except Exception:  # noqa: BLE001 - another version of the library: the retry may be served from its cache
+        logger.info("earnings_drift: the library's answer cache could not be emptied")
 
 
 def _earnings_fetch(settings: Any) -> None:
     """Gather what is not in memory yet: SPY's prices and each universe stock's prices and
-    earnings history (one share class a company, no funds). Called with ``_earnings_lock`` held.
+    earnings history (one share class a company, no funds). Called with ``_earnings_lock`` held,
+    never on a sealed set.
 
-    Bounded: a call stops at ``EARNINGS_FETCH_SECONDS``, or after ``EARNINGS_FAILURE_STREAK``
-    timeouts or rate-limit answers in a row (Yahoo throttles cloud addresses), with a pause
-    between stocks; the next probe goes on from there and tries the failed ones again. A stock
-    Yahoo simply has nothing for is recorded and does not stop the fetch. What is gathered is
-    one set as of the moment the gathering began (``as_of``): it is dropped and begun again
-    when a probe finds it older than ``FUND_PRICES_SECONDS``."""
+    Bounded: a call starts no stock after ``EARNINGS_FETCH_SECONDS`` (so it ends within that
+    plus one stock's two timeouts), and stops after ``EARNINGS_FAILURE_STREAK`` failures in a
+    row of any kind: Yahoo throttles cloud addresses, and it does not always say so (a refused
+    price request comes back as "no data", a refused page as "no earnings dates"). Stocks not
+    tried yet come before the ones that failed, so a run of failing stocks cannot starve the
+    rest. One second between stocks. What is gathered is one set as of the moment the
+    gathering began (``as_of``); an unsealed set older than ``FUND_PRICES_SECONDS`` is dropped
+    and begun again."""
 
     from app.research.earnings_drift import BENCHMARK, one_class_a_company
     from app.universe import resolve_universe
@@ -284,16 +325,20 @@ def _earnings_fetch(settings: Any) -> None:
     from app.workflow.earnings_calendar import reports_earnings
 
     data = _earnings_data
-    if not data["prices"] or time.monotonic() - data["began"] >= FUND_PRICES_SECONDS:
+    if not data["universe"] or time.monotonic() - data["began"] >= FUND_PRICES_SECONDS:
         stocks = one_class_a_company([s.upper() for s in resolve_universe(settings) if reports_earnings(s)])
-        data.update(began=time.monotonic(), as_of=utc_now(), universe=stocks, prices={}, reports={}, failed={})
+        _earnings_reset()
+        data.update(began=time.monotonic(), as_of=utc_now(), universe=stocks, pending=[BENCHMARK, *stocks])
+    _clear_library_cache()
     prices, earnings = _fund_loader(), _earnings_loader()
+    wanted = [symbol for symbol in [BENCHMARK, *data["universe"]]
+              if symbol not in data["prices"] or (symbol != BENCHMARK and symbol not in data["reports"])]
+    wanted.sort(key=lambda symbol: symbol in data["failed"])  # stable: the untried first
     started, streak, pending = time.monotonic(), 0, []
-    for symbol in [BENCHMARK, *data["universe"]]:
-        if symbol in data["prices"] and (symbol == BENCHMARK or symbol in data["reports"]):
-            continue
+    for symbol in wanted:
         if streak >= EARNINGS_FAILURE_STREAK or time.monotonic() - started >= EARNINGS_FETCH_SECONDS:
-            pending.append(symbol)
+            if symbol not in data["failed"]:
+                pending.append(symbol)
             continue
         try:
             if symbol not in data["prices"]:
@@ -305,7 +350,8 @@ def _earnings_fetch(settings: Any) -> None:
             streak = 0
         except Exception as exc:  # noqa: BLE001 - one stock's failure is recorded, not fatal
             data["failed"][symbol] = f"{type(exc).__name__}: {exc}"[:160]
-            streak = streak + 1 if _throttled(exc) else 0
+            streak += 1
+        data["pending"] = [name for name in data["pending"] if name != symbol]
         time.sleep(EARNINGS_PAUSE_SECONDS)
     data.update(pending=pending, at=time.monotonic())
 

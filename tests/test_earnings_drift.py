@@ -437,13 +437,19 @@ def test_the_loader_refuses_a_table_it_cannot_trust(monkeypatch) -> None:
 # --------------------------------------------------------------------------- the route
 
 
+EMPTY = {
+    "began": 0.0, "at": 0.0, "as_of": None, "universe": [], "prices": {}, "reports": {}, "failed": {}, "pending": [],
+    "sealed": False,
+}
+
+
 class _Yahoo:
     """Stands in for both loaders; ``broken`` maps a stock to the error its reports raise."""
 
     def __init__(self, days, symbols):
         self.prices = {symbol: self._frame(days, index) for index, symbol in enumerate([*symbols, "SPY", "BRK.B", "GOOGL"])}
         self.reports = _reports([("2022-03-09 16:00", 9.0), ("2023-03-08 16:00", 7.0), ("2024-03-06 16:00", 6.0)])
-        self.price_calls, self.report_calls, self.broken = [], [], {}
+        self.price_calls, self.report_calls, self.broken, self.no_prices = [], [], {}, set()
 
     @staticmethod
     def _frame(days, seed):
@@ -455,6 +461,8 @@ class _Yahoo:
     def load_prices(self, symbol, **kwargs):
         self.price_calls.append(symbol)
         assert kwargs == {"period": "max", "interval": "1d", "auto_adjust": True}
+        if symbol in self.no_prices:
+            raise ValueError(f"yfinance returned no data for symbol={symbol}")
         return self.prices[symbol.replace("-", ".")]
 
     def load_reports(self, symbol, **kwargs):
@@ -465,18 +473,15 @@ class _Yahoo:
         return self.reports
 
 
-@pytest.fixture
-def earnings_route(tmp_path, monkeypatch):
+def _route(tmp_path, monkeypatch, universe, symbols):
     today = pd.Timestamp.now(tz="America/New_York").normalize().tz_localize(None)
-    symbols = ["AAA", "BBB", "CCC", "DDD", "EEE"]
     yahoo = _Yahoo(pd.bdate_range("2021-01-04", today), symbols)
+    cleared = []
     monkeypatch.setattr(scorecard, "_fund_loader", lambda: yahoo.load_prices)
     monkeypatch.setattr(scorecard, "_earnings_loader", lambda: yahoo.load_reports)
+    monkeypatch.setattr(scorecard, "_clear_library_cache", lambda: cleared.append(1))
     monkeypatch.setattr(scorecard, "EARNINGS_PAUSE_SECONDS", 0.0)
-    monkeypatch.setattr(scorecard, "_earnings_data", {
-        "began": 0.0, "at": 0.0, "as_of": None, "universe": [], "prices": {}, "reports": {}, "failed": {}, "pending": [],
-    })
-    universe = [*symbols[:2], "QQQ", *symbols[2:], "GLD"]  # funds report no earnings: never fetched
+    monkeypatch.setattr(scorecard, "_earnings_data", {key: (value.copy() if hasattr(value, "copy") else value) for key, value in EMPTY.items()})
     app = create_app(
         settings=make_settings(tmp_path, scorecard_token="k", market_universe_symbols=universe, market_universe_limit=50),
         enable_background_jobs=False,
@@ -489,67 +494,111 @@ def earnings_route(tmp_path, monkeypatch):
     def get(**params):
         return client.get("/scorecard/earnings-drift", params={"key": "k", **params})
 
-    return SimpleNamespace(get=get, client=client, yahoo=yahoo, symbols=symbols, opened=opened, tmp_path=tmp_path)
+    return SimpleNamespace(get=get, client=client, yahoo=yahoo, symbols=symbols, opened=opened, cleared=cleared, tmp_path=tmp_path)
 
 
-def test_the_route_needs_the_key_and_the_probe_first(earnings_route) -> None:
+@pytest.fixture
+def earnings_route(tmp_path, monkeypatch):
+    symbols = ["AAA", "BBB", "CCC", "DDD", "EEE"]
+    universe = [*symbols[:2], "QQQ", *symbols[2:], "GLD"]  # funds report no earnings: never fetched
+    return _route(tmp_path, monkeypatch, universe, symbols)
+
+
+def test_the_route_needs_the_key_and_a_sealed_set(earnings_route) -> None:
     route = earnings_route
     off = TestClient(create_app(settings=make_settings(route.tmp_path / "off"), enable_background_jobs=False))
     assert off.get("/scorecard/earnings-drift", params={"probe": "1"}).status_code == 404
     assert route.client.get("/scorecard/earnings-drift", params={"key": "wrong", "probe": "1"}).status_code == 403
     assert route.client.post("/scorecard/earnings-drift", params={"key": "k"}).status_code == 405
-    # The study never fetches: before any probe it has nothing to answer from.
+    # The study never fetches, and answers only from a sealed set.
     first = route.get()
-    assert first.status_code == 409 and first.json() == {"error": "call the probe first: stocks not tried yet: all"}
+    assert first.status_code == 409 and "not sealed" in first.json()["error"]
     assert route.get(held_back="1").status_code == 409
+    assert route.get(seal="1").status_code == 409  # nothing gathered: nothing to seal
     assert route.yahoo.price_calls == [] and route.opened == []
+    route.get(probe="1")
+    assert route.get().status_code == 409 and route.get(held_back="1").status_code == 409  # gathered, not sealed
 
 
-def test_the_probe_gathers_within_bounds_and_the_study_waits_until_every_stock_was_tried(earnings_route) -> None:
+def test_gather_seal_then_read_and_the_set_cannot_change_in_between(earnings_route) -> None:
     route, yahoo = earnings_route, earnings_route.yahoo
-    throttled = RuntimeError("Too Many Requests. Rate limited. Try after a while.")
-    yahoo.broken = {"BBB": throttled, "CCC": TimeoutError("yfinance fetch timed out after 15s"), "DDD": throttled}
+    slow = TimeoutError("yfinance fetch timed out after 15s")
+    yahoo.broken = {"BBB": slow, "DDD": slow}  # two failures, not in a row: the fetch runs through
     probe = route.get(probe="1").json()["d"]
-    assert probe["universe"] == route.symbols and probe["probe"] is True
-    # SPY and AAA came; BBB, CCC and DDD were throttled in a row, so EEE was not tried this time.
-    assert yahoo.price_calls == ["SPY", "AAA", "BBB", "CCC", "DDD"] and yahoo.report_calls == ["AAA", "BBB", "CCC", "DDD"]
-    assert list(probe["symbols"]) == ["AAA"] and probe["pending"] == ["EEE"]
-    assert set(probe["failed"]) == {"BBB", "CCC", "DDD"} and probe["failed"]["CCC"].startswith("TimeoutError")
+    assert probe["universe"] == route.symbols and probe["probe"] is True and probe["sealed"] is False
+    assert list(probe["symbols"]) == ["AAA", "CCC", "EEE"] and probe["pending"] == [] and set(probe["failed"]) == {"BBB", "DDD"}
     assert set(probe) == {
         "computed_at", "research_only", "probe", "symbols", "failed", "left_out", "totals",
-        "stamps_by_new_york_hour", "enough_for_the_test", "universe", "pending",
+        "stamps_by_new_york_hour", "enough_for_the_test", "universe", "pending", "sealed",
     }
-    waiting = route.get()
-    assert waiting.status_code == 409 and waiting.json() == {"error": "call the probe first: stocks not tried yet: 1"}
+    assert route.cleared == [1]  # the library's own answer cache is emptied before a gathering
 
-    yahoo.broken = {"CCC": ValueError("yfinance returned no earnings dates for symbol=CCC.")}
-    again = route.get(probe="1").json()["d"]  # only what is missing is asked for again
-    assert yahoo.price_calls[5:] == ["EEE"] and yahoo.report_calls[4:] == ["BBB", "CCC", "DDD", "EEE"]
-    assert again["pending"] == [] and list(again["failed"]) == ["CCC"] and list(again["symbols"]) == ["AAA", "BBB", "DDD", "EEE"]
-
+    # Sealed with the two failed stocks left out: from here on nothing is fetched or changed,
+    # even though Yahoo would now answer for them.
+    yahoo.broken = {}
+    sealed = route.get(seal="1").json()["d"]
+    assert sealed["sealed"] is True and list(sealed["symbols"]) == ["AAA", "CCC", "EEE"]
     calls = (len(yahoo.price_calls), len(yahoo.report_calls))
     answer = route.get().json()["d"]
-    assert answer["symbols"] == ["AAA", "BBB", "DDD", "EEE"] and answer["held_back"] == {"hidden": True, "from": "2023-12-01"}
-    assert answer["failed"] == again["failed"] and answer["universe"] == route.symbols and answer["pending"] == []
+    assert answer["symbols"] == ["AAA", "CCC", "EEE"] and answer["held_back"] == {"hidden": True, "from": "2023-12-01"}
+    assert set(answer["failed"]) == {"BBB", "DDD"} and answer["sealed"] is True
+    again = route.get(probe="1").json()["d"]  # a probe of a sealed set only reads it
+    assert list(again["symbols"]) == ["AAA", "CCC", "EEE"] and set(again["failed"]) == {"BBB", "DDD"}
     full = route.get(held_back="1").json()["d"]
-    assert full["held_back"]["events"] == 4 and full["test"] == answer["test"]
-    assert (len(yahoo.price_calls), len(yahoo.report_calls)) == calls  # the study fetched nothing
+    assert full["test"] == answer["test"] and full["symbols"] == answer["symbols"]
+    assert full["held_back"]["events"] == 3 and full["computed_at"] == answer["computed_at"]
+    assert (len(yahoo.price_calls), len(yahoo.report_calls)) == calls and route.cleared == [1]
+    assert route.get(seal="1").json()["d"]["sealed"] is True  # sealing twice changes nothing
     assert route.opened == []  # no database connection in any of it
     # Only the close and its stamp are kept in memory.
     assert list(scorecard._earnings_data["prices"]["AAA"].columns) == ["timestamp", "close"]
 
+    # A reset drops everything, for a new gathering.
+    assert route.get(reset="1").json() == {"d": {"reset": True}}
+    assert route.get().status_code == 409 and scorecard._earnings_data["prices"] == {}
+    fresh = route.get(probe="1").json()["d"]
+    assert list(fresh["symbols"]) == route.symbols and fresh["sealed"] is False and route.cleared == [1, 1]
 
-def test_a_stock_yahoo_has_nothing_for_does_not_stop_the_fetch(earnings_route) -> None:
+
+def test_three_failures_in_a_row_of_any_kind_stop_the_fetch_and_the_untried_come_first_next_time(earnings_route) -> None:
     route, yahoo = earnings_route, earnings_route.yahoo
-    nothing = ValueError("yfinance returned no earnings dates")
-    yahoo.broken = {"AAA": nothing, "BBB": nothing, "CCC": nothing, "DDD": nothing}
+    # Yahoo does not always say it is refusing: a refused page reads as "no earnings dates",
+    # a refused price request as "no data".
+    yahoo.broken = {"AAA": ValueError("yfinance returned no earnings dates for symbol=AAA."), "CCC": RuntimeError("Too Many Requests")}
+    yahoo.no_prices = {"BBB"}
     probe = route.get(probe="1").json()["d"]
-    assert probe["pending"] == [] and list(probe["symbols"]) == ["EEE"] and len(probe["failed"]) == 4
-    # A throttle between two successes does not add up either: the streak starts again.
-    scorecard._earnings_data.update(prices={}, reports={}, failed={}, pending=[])
+    assert yahoo.price_calls == ["SPY", "AAA", "BBB", "CCC"] and yahoo.report_calls == ["AAA", "CCC"]
+    assert probe["pending"] == ["DDD", "EEE"] and set(probe["failed"]) == {"AAA", "BBB", "CCC"} and probe["symbols"] == {}
+    assert route.get(seal="1").status_code == 409  # not every stock has been tried
+    waiting = route.get(seal="1").json()["error"]
+    assert "2 stocks not tried yet" in waiting
+
+    # Next time the untried stocks are asked for before the failed ones, so three failing
+    # stocks cannot keep the rest out for good.
+    yahoo.broken.pop("CCC")
+    again = route.get(probe="1").json()["d"]
+    assert yahoo.price_calls[4:] == ["DDD", "EEE", "BBB"]  # AAA's and CCC's prices were already there
+    assert yahoo.report_calls[2:] == ["DDD", "EEE", "AAA", "CCC"]
+    assert again["pending"] == [] and set(again["failed"]) == {"AAA", "BBB"} and list(again["symbols"]) == ["CCC", "DDD", "EEE"]
+    # A success between failures starts the count again.
+    route.get(reset="1")
     slow = TimeoutError("timed out")
+    yahoo.no_prices = set()
     yahoo.broken = {"AAA": slow, "BBB": slow, "DDD": slow, "EEE": slow}
     assert route.get(probe="1").json()["d"]["pending"] == []  # CCC's success came between them
+
+
+def test_without_spy_the_probe_says_so_and_nothing_can_be_sealed(earnings_route) -> None:
+    route, yahoo = earnings_route, earnings_route.yahoo
+    yahoo.no_prices = {"SPY", "AAA", "BBB"}
+    probe = route.get(probe="1")
+    assert probe.status_code == 200
+    body = probe.json()["d"]
+    assert body["symbols"] == {} and "SPY" in body["failed"] and "SPY" in body["note"]
+    assert body["pending"] == ["CCC", "DDD", "EEE"] and route.get(seal="1").status_code == 409
+    yahoo.no_prices = {"SPY"}
+    route.get(probe="1")
+    assert scorecard._earnings_data["pending"] == [] and route.get(seal="1").status_code == 409  # still no SPY
 
 
 def test_the_fetch_stops_at_its_time_budget(earnings_route, monkeypatch) -> None:
@@ -567,38 +616,61 @@ def test_the_fetch_stops_at_its_time_budget(earnings_route, monkeypatch) -> None
     assert probe["failed"] == {}
 
 
-def test_the_gathered_set_is_one_set_as_of_when_the_gathering_began(earnings_route, monkeypatch) -> None:
+def test_a_gathering_cut_short_leaves_the_untried_stocks_pending(earnings_route, monkeypatch) -> None:
+    route, yahoo = earnings_route, earnings_route.yahoo
+    original = yahoo.load_reports
+
+    def dying(symbol, **kwargs):
+        if symbol == "CCC":
+            raise KeyboardInterrupt  # not an Exception: it leaves the loop
+        return original(symbol, **kwargs)
+
+    monkeypatch.setattr(scorecard, "_earnings_loader", lambda: dying)
+    with pytest.raises(KeyboardInterrupt):
+        scorecard._earnings_fetch(SimpleNamespace(market_universe_symbols=route.symbols, market_universe_limit=50,
+                                                  market_universe_tier="", crypto_trading_enabled=False))
+    assert scorecard._earnings_data["pending"] == ["CCC", "DDD", "EEE"]
+    assert route.get(seal="1").status_code == 409
+
+
+def test_the_gathered_set_is_one_set_as_of_when_the_gathering_began(earnings_route) -> None:
     route, yahoo = earnings_route, earnings_route.yahoo
     route.get(probe="1")
     data = scorecard._earnings_data
     as_of, calls = data["as_of"], len(yahoo.price_calls)
     assert route.get(probe="1").json()["d"]["computed_at"] == as_of.isoformat()  # nothing new: the same set
     assert data["as_of"] == as_of and len(yahoo.price_calls) == calls
-    assert route.get().json()["d"]["computed_at"] == as_of.isoformat()  # the study reads the set as of then
-    # A probe that finds the set six hours old drops it and begins again.
+    # A probe that finds an unsealed set six hours old drops it and begins again.
     data["began"] -= scorecard.FUND_PRICES_SECONDS + 1
     route.get(probe="1")
     assert len(yahoo.price_calls) == 2 * calls and data["as_of"] > as_of
-    # The study does not answer from a set a day old.
+    as_of = data["as_of"]
+    # Sealed, it is read as of then, and is not begun again by a probe however old.
+    route.get(seal="1")
+    data["began"] -= scorecard.FUND_PRICES_SECONDS + 1
+    assert route.get(probe="1").json()["d"]["computed_at"] == as_of.isoformat() and len(yahoo.price_calls) == 2 * calls
+    assert route.get().json()["d"]["computed_at"] == as_of.isoformat()
+    # The study does not answer from a sealed set a day old.
     data["at"] -= scorecard.EARNINGS_STUDY_SECONDS + 1
     stale = route.get()
-    assert stale.status_code == 409 and "probe again" in stale.json()["error"]
+    assert stale.status_code == 409 and "a day old" in stale.json()["error"]
 
 
 def test_share_classes_and_dotted_symbols(tmp_path, monkeypatch) -> None:
-    today = pd.Timestamp.now(tz="America/New_York").normalize().tz_localize(None)
-    yahoo = _Yahoo(pd.bdate_range("2021-01-04", today), ["AAA"])
-    monkeypatch.setattr(scorecard, "_fund_loader", lambda: yahoo.load_prices)
-    monkeypatch.setattr(scorecard, "_earnings_loader", lambda: yahoo.load_reports)
-    monkeypatch.setattr(scorecard, "EARNINGS_PAUSE_SECONDS", 0.0)
-    monkeypatch.setattr(scorecard, "_earnings_data", {
-        "began": 0.0, "at": 0.0, "as_of": None, "universe": [], "prices": {}, "reports": {}, "failed": {}, "pending": [],
-    })
-    settings = make_settings(
-        tmp_path, scorecard_token="k", market_universe_symbols=["GOOG", "BRK.B", "GOOGL"], market_universe_limit=50
-    )
-    client = TestClient(create_app(settings=settings, enable_background_jobs=False))
-    probe = client.get("/scorecard/earnings-drift", params={"key": "k", "probe": "1"}).json()["d"]
+    route = _route(tmp_path, monkeypatch, ["GOOG", "BRK.B", "GOOGL"], ["AAA"])
+    probe = route.get(probe="1").json()["d"]
     assert probe["universe"] == ["BRK.B", "GOOGL"]  # one class of Alphabet
-    assert yahoo.price_calls == ["SPY", "BRK-B", "GOOGL"]  # Yahoo's spelling for the prices too
-    assert yahoo.report_calls == ["BRK.B", "GOOGL"] and probe["failed"] == {} and list(probe["symbols"]) == ["BRK.B", "GOOGL"]
+    assert route.yahoo.price_calls == ["SPY", "BRK-B", "GOOGL"]  # Yahoo's spelling for the prices too
+    assert route.yahoo.report_calls == ["BRK.B", "GOOGL"] and probe["failed"] == {}
+    assert list(probe["symbols"]) == ["BRK.B", "GOOGL"]
+
+
+def test_the_librarys_answer_cache_is_emptied_best_effort(monkeypatch) -> None:
+    from yfinance.data import YfData
+
+    cleared = []
+    monkeypatch.setattr(YfData.cache_get, "cache_clear", lambda: cleared.append(1), raising=False)
+    scorecard._clear_library_cache()
+    assert cleared == [1]
+    monkeypatch.setattr(YfData, "cache_get", None)  # another version of the library: no such thing
+    scorecard._clear_library_cache()  # does not raise
