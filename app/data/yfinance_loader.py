@@ -141,8 +141,12 @@ def load_yfinance_earnings(
     stamps = pd.DatetimeIndex(pd.to_datetime(frame.index))
     if stamps.tz is None:  # Yahoo's page is in New York time
         stamps = stamps.tz_localize("America/New_York", ambiguous="NaT", nonexistent="NaT")
+    if stamps.isna().any():
+        # yfinance drops a row without a date and then re-numbers: every date below it moves
+        # one row, onto another report's figures. Such a table is not usable in part.
+        raise ValueError(f"earnings dates for {symbol.upper()} have a row without a date")
     out = pd.DataFrame(
         {"at": stamps.tz_convert("UTC"), "surprise_pct": pd.to_numeric(frame[column], errors="coerce").to_numpy()}
     )
-    return out.dropna(subset=["at"]).sort_values("at").reset_index(drop=True)
+    return out.sort_values("at", kind="stable").reset_index(drop=True)
 

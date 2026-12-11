@@ -3,13 +3,19 @@ RESEARCH ONLY.
 
 Fixed in OPS_LOG on 2026-12-11 before any outcome was seen, and implemented exactly:
 
-* stocks: the bot's own universe without funds; reports: Yahoo's earnings history;
+* stocks: the bot's own universe without funds, one share class a company (``SAME_COMPANY``);
+  reports: Yahoo's earnings history;
 * event: a report whose surprise is ``THRESHOLD_PCT`` or more;
 * entry: the close of the first session on which the report is known -- stamped before 09:30
   New York it is known that session, stamped 16:00 or later or at midnight (no time given) the
   next one, anything between that session -- so the report day's own jump is never earned;
 * exit: the close ``HOLD_SESSIONS`` sessions after the entry session;
-* each event is ``STAKE_USD`` at ``FEE_USD`` plus ``COST_BPS`` a side; events may overlap;
+* only sessions before the day of the call are used (Yahoo's daily history carries the session
+  in progress, which is not a close), and a report dated before the stock's first bar is no
+  event;
+* each event is ``STAKE_USD`` at ``FEE_USD`` plus ``COST_BPS`` a side; events may overlap; of
+  two report rows on one entry session the earlier stamp counts; an event without an SPY close
+  on both its days is dropped;
 * control for the stocks being today's survivors: an event's excess is its net return less the
   mean net return of the SAME stock over every ``HOLD_SESSIONS``-session window of the same
   period that its earnings history covers (from the entry session of its first report);
@@ -21,9 +27,11 @@ Fixed in OPS_LOG on 2026-12-11 before any outcome was seen, and implemented exac
   excess above zero; in the held-back period the mean excess positive; in both, the events'
   mean net return above SPY's net return over the same windows.
 
-``coverage`` is the probe that comes first: counts and date ranges only, no return and no
-surprise figure. Nothing here decides anything or touches a database; the only caller is the
-read-only route ``GET /scorecard/earnings-drift``.
+``coverage`` is the probe that comes first: counts and dates only, no return and no surprise
+figure, and the report stamps counted by New York hour (the entry rule rests on those stamps
+being New York clock time). A stock whose history cannot be read is left out and listed.
+Nothing here decides anything or touches a database; the only caller is the read-only route
+``GET /scorecard/earnings-drift``.
 """
 
 from __future__ import annotations
@@ -32,7 +40,6 @@ import math
 from datetime import datetime, time
 from typing import Any
 
-import numpy as np
 import pandas as pd
 
 from app.research import fund_trend
@@ -45,25 +52,40 @@ HOLD_SESSIONS = 15
 STAKE_USD = 1_000.0
 MIN_TEST_EVENTS = 200
 HELD_BACK_FROM_DAY = pd.Timestamp("2023-12-01")
-SESSION_OPEN, SESSION_CLOSE = time(9, 30), time(16, 0)
+SESSION_CLOSE = time(16, 0)
 RATE = COST_BPS / 10_000.0
+# Share classes of one company: the first is left out when the second is in the universe.
+SAME_COMPANY = {"GOOG": "GOOGL"}
 
 
-def closes_of(frame: pd.DataFrame, symbol: str) -> pd.Series:
-    """A stock's daily closes by New York session date (the fund study's own reading of a
-    daily frame: weekend-dated bars and closes at or below zero are refused)."""
+def one_class_a_company(stocks: list[str]) -> list[str]:
+    present = set(stocks)
+    return [stock for stock in stocks if SAME_COMPANY.get(stock) not in present]
 
-    return fund_trend.closes_table({symbol: frame}, (symbol,))[symbol]
+
+def closes_of(frame: pd.DataFrame, symbol: str, now: datetime) -> pd.Series:
+    """A stock's daily closes by New York session date, sessions before the day of ``now`` only
+    (the fund study's own reading of a daily frame: weekend-dated bars and closes at or below
+    zero are refused)."""
+
+    closes = fund_trend.closes_table({symbol: frame}, (symbol,))[symbol]
+    today = pd.Timestamp(now.astimezone(market_calendar.NEW_YORK).date())
+    closes = closes.loc[closes.index < today]
+    if len(closes) <= HOLD_SESSIONS:
+        raise ValueError(f"{symbol} has {len(closes)} closed sessions")
+    return closes
 
 
 def known_place(stamp: pd.Timestamp, sessions: pd.DatetimeIndex) -> int | None:
     """The place in ``sessions`` of the first session on which a report stamped ``stamp`` is
-    known (None: no such session in the data yet)."""
+    known (None: before the stock's first bar, or its session is not in the data yet)."""
 
     local = stamp.tz_convert(market_calendar.NEW_YORK)
     day = pd.Timestamp(local.date())
     if local.time() == time(0, 0) or local.time() >= SESSION_CLOSE:
         day += pd.Timedelta(days=1)
+    if day < sessions[0]:
+        return None
     place = int(sessions.searchsorted(day))
     return place if place < len(sessions) else None
 
@@ -78,13 +100,16 @@ def net_return(entry: Any, exit_: Any) -> Any:
 
 
 def _past_reports(reports: pd.DataFrame, now: datetime) -> pd.DataFrame:
+    """The reports made (a surprise figure, stamped no later than ``now``), oldest first; rows
+    with the same stamp stay in the order given."""
+
     frame = reports.loc[reports["surprise_pct"].notna() & (reports["at"] <= pd.Timestamp(now))]
-    return frame.sort_values("at")
+    return frame.sort_values("at", kind="stable")
 
 
 def _places(reports: pd.DataFrame, sessions: pd.DatetimeIndex, now: datetime) -> list[tuple[int, float]]:
-    """(entry place, surprise) of every past report with a surprise figure whose entry session
-    is in the data, one a session (a second report on the same session is a duplicate row)."""
+    """(entry place, surprise) of every past report whose entry session is in the data, one a
+    session: the earliest stamp counts."""
 
     seen: dict[int, float] = {}
     past = _past_reports(reports, now)
@@ -95,22 +120,58 @@ def _places(reports: pd.DataFrame, sessions: pd.DatetimeIndex, now: datetime) ->
     return sorted(seen.items())
 
 
+def _stock_events(
+    places: list[tuple[int, float]], sessions: pd.DatetimeIndex, spy_days: pd.DatetimeIndex
+) -> list[int]:
+    """The entry places of a stock's events: a surprise at the threshold or above, an exit
+    session in the data, and an SPY close on both days."""
+
+    last_entry = len(sessions) - HOLD_SESSIONS
+    return [
+        place
+        for place, surprise in places
+        if surprise >= THRESHOLD_PCT
+        and place < last_entry
+        and sessions[place] in spy_days
+        and sessions[place + HOLD_SESSIONS] in spy_days
+    ]
+
+
+def _readable(
+    prices: dict[str, pd.DataFrame], reports: dict[str, pd.DataFrame], now: datetime
+) -> tuple[dict[str, pd.Series], dict[str, str]]:
+    """Each stock's closes, and the stocks left out because their history cannot be read."""
+
+    closes: dict[str, pd.Series] = {}
+    left_out: dict[str, str] = {}
+    for symbol in sorted(reports):
+        if symbol == BENCHMARK or symbol not in prices:
+            continue
+        try:
+            closes[symbol] = closes_of(prices[symbol], symbol, now)
+        except ValueError as exc:
+            left_out[symbol] = str(exc)[:160]
+    return closes, left_out
+
+
 def coverage(
     prices: dict[str, pd.DataFrame], reports: dict[str, pd.DataFrame], failed: dict[str, str], now: datetime
 ) -> dict[str, Any]:
     """The probe: what the source gives, in counts and dates only."""
 
+    spy_days = closes_of(prices[BENCHMARK], BENCHMARK, now).index
+    closes, left_out = _readable(prices, reports, now)
     symbols: dict[str, Any] = {}
     totals = {"reports": 0, "events": 0, "events_test": 0, "events_held_back": 0}
-    for symbol in sorted(reports):
-        if symbol not in prices:
-            continue
-        sessions = closes_of(prices[symbol], symbol).index
+    hours: dict[str, int] = {}
+    for symbol, series in closes.items():
+        sessions = series.index
         past = _past_reports(reports[symbol], now)
-        places = _places(reports[symbol], sessions, now)
-        events = [place for place, surprise in places if surprise >= THRESHOLD_PCT and place + HOLD_SESSIONS < len(sessions)]
+        events = _stock_events(_places(reports[symbol], sessions, now), sessions, spy_days)
         test = sum(1 for place in events if sessions[place] < HELD_BACK_FROM_DAY)
         local = past["at"].dt.tz_convert(market_calendar.NEW_YORK)
+        for hour, count in local.dt.hour.value_counts().items():
+            hours[str(int(hour))] = hours.get(str(int(hour)), 0) + int(count)
         symbols[symbol] = {
             "reports": int(len(past)),
             "first_report": str(local.min().date()) if len(past) else None,
@@ -132,42 +193,39 @@ def coverage(
         "probe": True,
         "symbols": symbols,
         "failed": dict(sorted(failed.items())),
+        "left_out": left_out,
         "totals": {**totals, "symbols": len(symbols)},
+        "stamps_by_new_york_hour": dict(sorted(hours.items(), key=lambda item: int(item[0]))),
         "enough_for_the_test": totals["events_test"] >= MIN_TEST_EVENTS,
     }
 
 
 def collect(
     prices: dict[str, pd.DataFrame], reports: dict[str, pd.DataFrame], now: datetime
-) -> tuple[list[dict[str, Any]], dict[str, dict[str, float]]]:
+) -> tuple[list[dict[str, Any]], dict[str, dict[str, float]], dict[str, str]]:
     """Every event (symbol, entry day, period, net return, SPY's net return over the same
-    window) and each stock's baseline mean window return in each period."""
+    window, the stock's baseline), each stock's baseline mean window return in each period,
+    and the stocks left out."""
 
-    spy = closes_of(prices[BENCHMARK], BENCHMARK)
+    spy = closes_of(prices[BENCHMARK], BENCHMARK, now)
+    closes, left_out = _readable(prices, reports, now)
     events: list[dict[str, Any]] = []
     baselines: dict[str, dict[str, float]] = {}
-    for symbol in sorted(reports):
-        if symbol not in prices or symbol == BENCHMARK:
-            continue
-        closes = closes_of(prices[symbol], symbol)
-        sessions, values = closes.index, closes.to_numpy(dtype=float)
+    for symbol, series in closes.items():
+        sessions, values = series.index, series.to_numpy(dtype=float)
         places = _places(reports[symbol], sessions, now)
         if not places:
             continue
         last_entry = len(values) - HOLD_SESSIONS  # entries at places below this have an exit
         split = int(sessions.searchsorted(HELD_BACK_FROM_DAY))
         first = places[0][0]
-        windows = net_return(values[: last_entry], values[HOLD_SESSIONS:]) if last_entry > 0 else np.array([])
+        windows = net_return(values[:last_entry], values[HOLD_SESSIONS:])
         baselines[symbol] = {}
         for period, lo, hi in (("test", first, min(split, last_entry)), ("held_back", max(first, split), last_entry)):
             if hi > lo:
                 baselines[symbol][period] = float(windows[lo:hi].mean())
-        for place, surprise in places:
-            if surprise < THRESHOLD_PCT or place >= last_entry:
-                continue
+        for place in _stock_events(places, sessions, spy.index):
             entry_day, exit_day = sessions[place], sessions[place + HOLD_SESSIONS]
-            if entry_day not in spy.index or exit_day not in spy.index:
-                continue
             period = "test" if entry_day < HELD_BACK_FROM_DAY else "held_back"
             events.append(
                 {
@@ -179,7 +237,7 @@ def collect(
                     "baseline": baselines[symbol][period],
                 }
             )
-    return events, baselines
+    return events, baselines, left_out
 
 
 def _period(events: list[dict[str, Any]], *, test: bool) -> dict[str, Any]:
@@ -244,9 +302,9 @@ def study(
 
     if BENCHMARK not in prices:
         raise ValueError(f"no history for {BENCHMARK}")
-    spy = closes_of(prices[BENCHMARK], BENCHMARK)
-    fund_trend.check_current({BENCHMARK: prices[BENCHMARK]}, spy.to_frame(), now, (BENCHMARK,))
-    events, _ = collect(prices, reports, now)
+    whole = fund_trend.closes_table({BENCHMARK: prices[BENCHMARK]}, (BENCHMARK,))
+    fund_trend.check_current({BENCHMARK: prices[BENCHMARK]}, whole, now, (BENCHMARK,))
+    events, baselines, left_out = collect(prices, reports, now)
     test = _period([event for event in events if event["period"] == "test"], test=True)
     held_back = _period([event for event in events if event["period"] == "held_back"], test=False)
     result: dict[str, Any] = {
@@ -257,8 +315,9 @@ def study(
             "fee_usd": FEE_USD, "cost_bps": COST_BPS, "held_back_from": str(HELD_BACK_FROM_DAY.date()),
             "min_test_events": MIN_TEST_EVENTS,
         },
-        "symbols": sorted(symbol for symbol in reports if symbol in prices and symbol != BENCHMARK),
+        "symbols": sorted(baselines),
         "failed": dict(sorted(failed.items())),
+        "left_out": left_out,
         "test": test,
     }
     if include_held_back:
@@ -274,6 +333,7 @@ __all__ = [
     "HELD_BACK_FROM_DAY",
     "HOLD_SESSIONS",
     "MIN_TEST_EVENTS",
+    "SAME_COMPANY",
     "STAKE_USD",
     "THRESHOLD_PCT",
     "closes_of",
@@ -281,5 +341,6 @@ __all__ = [
     "coverage",
     "known_place",
     "net_return",
+    "one_class_a_company",
     "study",
 ]
