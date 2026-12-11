@@ -156,6 +156,9 @@ without explicit operator sign-off recorded here.
     same data (the held-back period is spent), no rule or setting moves. The route stays as a
     read-only record. At the last month-end the rule held 2 of the 10 funds (SPY and VNQ),
     for what that says about the market, not about what to do.
+  - After the deploy: `/health/ready` at 07:47:55 ready, scheduler ok, no restart, no error and
+    no cadence timeout this time (5 cadence runs by then); the held-back read left its one log
+    line at 07:42:13.
 
 ## 2026-12-10 (Thu) — stage 3, first item: a backtest for the lane's intraday shorts (research only)
 
