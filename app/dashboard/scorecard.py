@@ -14,6 +14,8 @@ Read-only: no route here changes anything.
 ``GET /scorecard/fund-trend`` (2026-12-11) is research behind the same key: the fund
 trend-following study of app/research/fund_trend.py, computed on request in this process from
 Yahoo daily history. It reads and writes no database and nothing reads its answer.
+``GET /scorecard/turn-of-month`` and ``GET /scorecard/earnings-drift`` are the same kind of
+thing for candidates 4 and 3 (app/research/turn_of_month.py, app/research/earnings_drift.py).
 """
 
 from __future__ import annotations
@@ -49,6 +51,10 @@ _cache: dict[str, Any] = {"at": 0.0, "body": None}
 FUND_PRICES_SECONDS = 6 * 3600.0
 _fund_lock = threading.Lock()
 _fund_prices: dict[str, Any] = {"at": 0.0, "daily": None}
+_spy_prices: dict[str, Any] = {"at": 0.0, "daily": None}
+EARNINGS_FETCH_SECONDS = 150.0
+EARNINGS_FAILURE_STREAK = 3
+_earnings_data: dict[str, Any] = {"at": 0.0, "prices": {}, "reports": {}, "failed": {}}
 
 
 @lru_cache(maxsize=1)
@@ -165,6 +171,118 @@ def _fund_loader() -> Any:
     from app.data.yfinance_loader import load_yfinance_history
 
     return load_yfinance_history
+
+
+def _refused(request: Request, key: str) -> JSONResponse | None:
+    allowed = _authorized(request, key)
+    if allowed is None:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    if not allowed:
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    return None
+
+
+@router.get("/scorecard/turn-of-month", include_in_schema=False)
+def scorecard_turn_of_month(request: Request, key: str = "", held_back: str = "", refresh: str = "") -> JSONResponse:
+    """Research only (roadmap stage 3, candidate 4): the turn-of-the-month study on SPY
+    (app/research/turn_of_month.py). As the fund study: computed on request in this thread from
+    Yahoo daily history kept in memory, no database, no stored state; the held-back period's
+    figures only with ``held_back=1``."""
+
+    refused = _refused(request, key)
+    if refused is not None:
+        return refused
+    try:
+        from app.research.turn_of_month import SYMBOL, study
+        from app.utils.time import utc_now
+
+        with _fund_lock:
+            stale = time.monotonic() - _spy_prices["at"] >= FUND_PRICES_SECONDS
+            if refresh == "1" or stale or _spy_prices["daily"] is None:
+                daily = _fund_loader()(SYMBOL, period="max", interval="1d", auto_adjust=True)
+                _spy_prices.update(daily=daily, at=time.monotonic())
+            daily = _spy_prices["daily"]
+        if held_back == "1":
+            logger.info("turn_of_month held-back period read")
+        body = {"d": study(daily, now=utc_now(), include_held_back=held_back == "1")}
+        return JSONResponse(body, headers={"Cache-Control": "no-store"})
+    except Exception as exc:  # noqa: BLE001 - research: a failure says so and changes nothing
+        return JSONResponse({"error": f"{type(exc).__name__}: {exc}"[:300]}, status_code=502)
+
+
+@router.get("/scorecard/earnings-drift", include_in_schema=False)
+def scorecard_earnings_drift(
+    request: Request, key: str = "", probe: str = "", held_back: str = "", refresh: str = ""
+) -> JSONResponse:
+    """Research only (roadmap stage 3, candidate 3): the event study of the drift after an
+    earnings surprise (app/research/earnings_drift.py), on the bot's own universe. ``probe=1``
+    answers with what the source gives, in counts and dates only, and is the call to make
+    first. Prices and earnings histories are fetched from Yahoo within a time budget and kept
+    in memory; a later call fetches what is still missing. No database, no stored state."""
+
+    refused = _refused(request, key)
+    if refused is not None:
+        return refused
+    try:
+        from app.research import earnings_drift
+        from app.utils.time import utc_now
+
+        with _fund_lock:
+            universe = _earnings_fetch(request.app.state.settings, refresh == "1")
+            prices, reports = dict(_earnings_data["prices"]), dict(_earnings_data["reports"])
+            failed = dict(_earnings_data["failed"])
+        now = utc_now()
+        if probe == "1":
+            body = earnings_drift.coverage(prices, reports, failed, now)
+        else:
+            if held_back == "1":
+                logger.info("earnings_drift held-back period read")
+            body = earnings_drift.study(prices, reports, failed, now=now, include_held_back=held_back == "1")
+        body["universe"] = universe
+        return JSONResponse({"d": body}, headers={"Cache-Control": "no-store"})
+    except Exception as exc:  # noqa: BLE001 - research: a failure says so and changes nothing
+        return JSONResponse({"error": f"{type(exc).__name__}: {exc}"[:300]}, status_code=502)
+
+
+def _earnings_loader() -> Any:
+    from app.data.yfinance_loader import load_yfinance_earnings
+
+    return load_yfinance_earnings
+
+
+def _earnings_fetch(settings: Any, refresh: bool) -> list[str]:
+    """Fetch what is not in memory yet: SPY's prices and each universe stock's prices and
+    earnings history. Bounded: it stops at ``EARNINGS_FETCH_SECONDS`` or after
+    ``EARNINGS_FAILURE_STREAK`` failures in a row (Yahoo throttles cloud addresses); the next
+    call goes on from there. Returns the universe's stocks. Called with ``_fund_lock`` held."""
+
+    from app.research.earnings_drift import BENCHMARK
+    from app.universe import resolve_universe
+    from app.workflow.earnings_calendar import reports_earnings
+
+    stocks = [symbol.upper() for symbol in resolve_universe(settings) if reports_earnings(symbol)]
+    data = _earnings_data
+    if refresh or time.monotonic() - data["at"] >= FUND_PRICES_SECONDS:
+        data.update(at=time.monotonic(), prices={}, reports={}, failed={})
+    prices, earnings = _fund_loader(), _earnings_loader()
+    started, streak = time.monotonic(), 0
+    for symbol in [BENCHMARK, *stocks]:
+        if symbol in data["prices"] and (symbol == BENCHMARK or symbol in data["reports"]):
+            continue
+        if streak >= EARNINGS_FAILURE_STREAK or time.monotonic() - started >= EARNINGS_FETCH_SECONDS:
+            data["failed"].setdefault(symbol, "not tried yet: the fetch stopped before it")
+            continue
+        try:
+            if symbol not in data["prices"]:
+                data["prices"][symbol] = prices(symbol, period="max", interval="1d", auto_adjust=True)
+            if symbol != BENCHMARK and symbol not in data["reports"]:
+                data["reports"][symbol] = earnings(symbol, limit=100)
+            data["failed"].pop(symbol, None)
+            streak = 0
+        except Exception as exc:  # noqa: BLE001 - one stock's failure is recorded, not fatal
+            data["failed"][symbol] = f"{type(exc).__name__}: {exc}"[:160]
+            streak += 1
+    return stocks
 
 
 def _run(db: Any) -> Any:

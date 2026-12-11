@@ -26,6 +26,7 @@ dependencies = [
   "python-dotenv>=1.0.1,<2.0",
   "uvicorn[standard]>=0.30.0,<0.40",
   "yfinance>=0.2.54,<0.3",
+  "lxml>=5.0,<7.0",
 ]
 
 [project.optional-dependencies]

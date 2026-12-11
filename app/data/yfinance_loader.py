@@ -117,3 +117,32 @@ def load_yfinance_history(
             f"yfinance returned no data for symbol={symbol.upper()} period={period} interval={interval}."
         )
     return _normalize_history(frame)
+
+
+def load_yfinance_earnings(
+    symbol: str,
+    *,
+    limit: int = 100,
+    timeout: float = DEFAULT_YFINANCE_TIMEOUT_SECONDS,
+) -> pd.DataFrame:
+    """A stock's earnings reports as Yahoo lists them (research only, 2026-12-11): ``at``, the
+    report's stamp in UTC (Yahoo gives it to the hour, New York time), and ``surprise_pct``,
+    NaN where Yahoo has none (a report still to come). Hard timeout, like the price history."""
+
+    def _fetch() -> pd.DataFrame | None:
+        return yf.Ticker(symbol.upper().replace(".", "-")).get_earnings_dates(limit=limit)
+
+    frame = _call_with_timeout(_fetch, timeout, what=f"symbol={symbol.upper()} earnings dates")
+    if frame is None or frame.empty:
+        raise ValueError(f"yfinance returned no earnings dates for symbol={symbol.upper()}.")
+    column = next((name for name in frame.columns if "surprise" in str(name).lower()), None)
+    if column is None:
+        raise ValueError(f"earnings dates for {symbol.upper()} have no surprise column: {list(frame.columns)}")
+    stamps = pd.DatetimeIndex(pd.to_datetime(frame.index))
+    if stamps.tz is None:  # Yahoo's page is in New York time
+        stamps = stamps.tz_localize("America/New_York", ambiguous="NaT", nonexistent="NaT")
+    out = pd.DataFrame(
+        {"at": stamps.tz_convert("UTC"), "surprise_pct": pd.to_numeric(frame[column], errors="coerce").to_numpy()}
+    )
+    return out.dropna(subset=["at"]).sort_values("at").reset_index(drop=True)
+

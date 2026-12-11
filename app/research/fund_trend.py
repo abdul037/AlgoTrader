@@ -230,6 +230,24 @@ def _period(run: dict[str, Any], first: int, last: int) -> dict[str, Any]:
     }
 
 
+def check_current(
+    daily: dict[str, pd.DataFrame], table: pd.DataFrame, now: datetime, funds: tuple[str, ...]
+) -> None:
+    """Refuse a history that is not the funds' history to date: one that ends more than
+    ``STALE_DAYS`` ago, or in which a fund has no close of its own on the last session of the
+    last complete month (that month would be valued on an earlier day and say nothing)."""
+
+    today = now.astimezone(market_calendar.NEW_YORK).date()
+    age = (pd.Timestamp(today) - table.index[-1]).days
+    if age > STALE_DAYS:
+        raise ValueError(f"history ends {table.index[-1].date()}, {age} days ago")
+    month_end = pd.Timestamp(market_calendar.previous_session_day(today.replace(day=1)))
+    for fund in funds:
+        stamps = pd.to_datetime(daily[fund]["timestamp"], utc=True).dt.tz_convert(market_calendar.NEW_YORK)
+        if not (stamps.dt.tz_localize(None).dt.normalize() == month_end).any():
+            raise ValueError(f"{fund} has no close on {month_end.date()}, the last month-end")
+
+
 def study(
     daily: dict[str, pd.DataFrame],
     *,
@@ -241,17 +259,7 @@ def study(
     computed either way but returned only with ``include_held_back``."""
 
     table = closes_table(daily, funds)
-    today = now.astimezone(market_calendar.NEW_YORK).date()
-    age = (pd.Timestamp(today) - table.index[-1]).days
-    if age > STALE_DAYS:
-        raise ValueError(f"history ends {table.index[-1].date()}, {age} days ago")
-    # The last complete month must end on its real last session, with every fund's own close:
-    # a history that stops short of it would be valued on an earlier day and say nothing.
-    month_end = pd.Timestamp(market_calendar.previous_session_day(today.replace(day=1)))
-    for fund in funds:
-        stamps = pd.to_datetime(daily[fund]["timestamp"], utc=True).dt.tz_convert(market_calendar.NEW_YORK)
-        if not (stamps.dt.tz_localize(None).dt.normalize() == month_end).any():
-            raise ValueError(f"{fund} has no close on {month_end.date()}, the last month-end")
+    check_current(daily, table, now, funds)
     run = simulate(table, _month_ends(table, now), funds)
     last = len(run["ends"]) - 1
     before = [place for place, end in enumerate(run["ends"]) if (end.year, end.month) < HELD_BACK_FROM]
@@ -299,6 +307,7 @@ __all__ = [
     "HELD_BACK_FROM",
     "HELD_BACK_MONTHS",
     "START_VALUE",
+    "check_current",
     "closes_table",
     "fetch_daily",
     "simulate",
