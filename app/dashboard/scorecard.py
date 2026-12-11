@@ -10,6 +10,10 @@ read-only transaction and returns ``{"d": ...}``; results are cached for ``CACHE
 Real-money figures, so both routes need ``?key=`` equal to the ``SCORECARD_TOKEN`` setting
 (constant-time compare). Without a token configured both routes answer 404: off by default.
 Read-only: no route here changes anything.
+
+``GET /scorecard/fund-trend`` (2026-12-11) is research behind the same key: the fund
+trend-following study of app/research/fund_trend.py, computed on request in this process from
+Yahoo daily history. It reads and writes no database and nothing reads its answer.
 """
 
 from __future__ import annotations
@@ -40,6 +44,9 @@ _SQL_EXPR = re.compile(r'const SQL = ((?:"(?:[^"\\]|\\.)*"\s*\+?\s*)+);')
 _JS_STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
 _cache_lock = threading.Lock()
 _cache: dict[str, Any] = {"at": 0.0, "body": None}
+FUND_PRICES_SECONDS = 6 * 3600.0
+_fund_lock = threading.Lock()
+_fund_prices: dict[str, Any] = {"at": 0.0, "daily": None}
 
 
 @lru_cache(maxsize=1)
@@ -120,6 +127,40 @@ def scorecard_review(request: Request, key: str = "") -> JSONResponse:
     except Exception as exc:  # noqa: BLE001 - a read that fails says so and changes nothing
         return JSONResponse({"error": str(exc)[:200]}, status_code=502)
     return JSONResponse(body, headers={"Cache-Control": "no-store"})
+
+
+@router.get("/scorecard/fund-trend", include_in_schema=False)
+def scorecard_fund_trend(request: Request, key: str = "", held_back: int = 0, refresh: int = 0) -> JSONResponse:
+    """Research only (roadmap stage 3, candidate 2): the fund trend-following study. Computed
+    here on request, off the scheduler and the trading tick, from the ten funds' daily history
+    (fetched from Yahoo and kept in memory for ``FUND_PRICES_SECONDS``; ``refresh=1`` fetches
+    again). No database, no stored state, no setting. The held-back period's figures come only
+    with ``held_back=1``."""
+
+    allowed = _authorized(request, key)
+    if allowed is None:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    if not allowed:
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    try:
+        from app.research.fund_trend import fetch_daily, study
+        from app.utils.time import utc_now
+
+        with _fund_lock:
+            stale = time.monotonic() - _fund_prices["at"] >= FUND_PRICES_SECONDS
+            if refresh or stale or _fund_prices["daily"] is None:
+                _fund_prices.update(daily=fetch_daily(_fund_loader()), at=time.monotonic())
+            daily = _fund_prices["daily"]
+        body = {"d": study(daily, now=utc_now(), include_held_back=bool(held_back))}
+        return JSONResponse(body, headers={"Cache-Control": "no-store"})
+    except Exception as exc:  # noqa: BLE001 - research: a failure says so and changes nothing
+        return JSONResponse({"error": f"{type(exc).__name__}: {exc}"[:300]}, status_code=502)
+
+
+def _fund_loader() -> Any:
+    from app.data.yfinance_loader import load_yfinance_history
+
+    return load_yfinance_history
 
 
 def _run(db: Any) -> Any:
