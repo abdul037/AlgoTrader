@@ -15,6 +15,12 @@ without explicit operator sign-off recorded here.
 ## 2026-12-11 (Fri) — operator: keep the SPY holding, keep on stage 3; leverage; candidate 2 fixed before its test
 
 - The 04:41 UTC safety check is in the 12-10 entry (quiet).
+- **The session (14:52 UTC check):** PAPER: BAC closed 14:32:36 UTC, two minutes after the open
+  (exploration long, `regime_filtered_mean_reversion` 1d, 177 at 46.5438 since 12-07, stop
+  45.18), -$239.62, about 45.19 a share by the loss: its stop. The lane's closed trades: 22, 5
+  won, -$2,111.65. The scan funnel counts one failed proposal that hour (origin not shown by
+  the hosted data; no proposal row, no error line in the Railway log). REAL MONEY: no trade;
+  the SPY reserve was checked at 14:46:03 and bought nothing; value $9,537.05.
 - **Operator, about 06:40 UTC, asked "why aren't we making money".** Answered with the figures
   of that hour: eToro $9,502.57 against about $10,000 on 10-04 (-5.0%); SPY 769.65 (10-02 close)
   to 703.47 (12-10 close), -8.6%, -2.9% on 12-10 alone; the SPY holding cost $5,975.24 for
