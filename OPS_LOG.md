@@ -105,6 +105,34 @@ without explicit operator sign-off recorded here.
     earlier in the list are served first and a part-filled one is not topped up later.
   - Tests: `tests/test_fund_trend.py`, 17. Full suite on `cdc762f`: 2285 passed, 6 skipped, 0
     failed.
+- **Deployed 07:36:23 UTC (push; `9b28b8e` to `50456bf`, a fast-forward, before the session).**
+  `/version` served `50456bf` from 07:41:11 (deployment `20534a61`); `/health/ready` 200,
+  heartbeat fresh, worker running, automation paper with real trading off, reconciliation ok,
+  the 6 paper positions and the eToro account unchanged. No setting changed.
+- **Candidate 2, the test period, first and only run of it (07:41:44 UTC; written here BEFORE
+  the held-back period is read).** Yahoo daily history with dividends, every fund to 12-10 with
+  no filled close (SPY from 1993, DBC, the youngest, from 2006-02-06); first signal 2006-11-30.
+  - Test period 2006-12 to 2023-11, 204 months, 331 trades, 6.52 of the 10 funds held on
+    average:
+
+    | | return | a year | return per unit of risk | worst fall | $10,000 became |
+    |---|---|---|---|---|---|
+    | the rule | +112.87% | 4.54% | 0.1918 | -11.15% | $21,286.68 |
+    | SPY held | +352.19% | 9.28% | 0.1854 | -50.78% | $45,218.73 |
+    | the ten funds held | +202.23% | 6.72% | 0.1725 | -33.10% | $30,223.21 |
+
+  - The mark's three parts in the test period: return positive yes; return per unit of risk
+    above SPY's yes (0.1918 against 0.1854, by little); worst fall smaller yes. Test period:
+    PASSED.
+  - As stated before the test: it returned far less than SPY (half the yearly rate) and fell
+    far less (-5.2% in 2008 against -36.8%, -7.2% in 2022 against -18.2%). The monthly gap to
+    SPY: -0.456% a month, range -0.956% to +0.044%.
+  - Year by year, the rule and SPY, %: 2007 +12.7 / +5.1; 2008 -5.2 / -36.8; 2009 +15.4 /
+    +26.4; 2010 +5.0 / +15.1; 2011 -0.2 / +1.9; 2012 +0.5 / +16.0; 2013 +10.8 / +32.3; 2014
+    +4.3 / +13.5; 2015 -5.2 / +1.2; 2016 +3.8 / +12.0; 2017 +13.3 / +21.7; 2018 -1.5 / -4.6;
+    2019 +6.7 / +31.2; 2020 +15.1 / +18.3; 2021 +14.6 / +28.7; 2022 -7.2 / -18.2; 2023 to
+    November -1.1 / +20.7. SPY's own figures match its known record (2008, 2013, 2019, 2022),
+    so the prices are the right ones.
 
 ## 2026-12-10 (Thu) — stage 3, first item: a backtest for the lane's intraday shorts (research only)
 
