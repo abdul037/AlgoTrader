@@ -212,6 +212,59 @@ without explicit operator sign-off recorded here.
     which is why the mark asks for 3.0 standard errors.
   - Before any run: tests for the arithmetic, an independent review and a mutation check, as
     for the earlier candidates.
+- **Candidate 5: the prices gathered, the two checks, and the readings fixed after them, still
+  before any price has been run through the study (10:00 UTC).**
+  - Gathered once, 07:47 to 07:54 UTC: 198 of the 199 histories (177 outside, 22 own). MMC
+    answered "not found" on each of its three spaced tries (its ticker has probably changed)
+    and is left out, as the rule says: 176 outside stocks. The answers are kept as they came;
+    SHA-256 of the manifest's file list `156d6bfb91eb847e71f7ce068965e6092fdf3d68f7c76fb2ec1508a6b654aeb6`.
+    No price has been read or printed.
+  - The first code (`a153464`): full suite 2370 passed, 6 skipped, 0 failed.
+  - Mutation check of that code: 278 deliberate breakages, 212 caught, 66 not (3 of those
+    cannot change any output). 33 tests were added for the other 63.
+  - Independent review: its own rebuild of the arithmetic agreed on 25,783 trades of 160
+    made-up histories to 1e-9, and altering every bar from 2023-12-01 left the test-period
+    trades unchanged. It found these faults, and each is fixed as a reading now:
+    1. **What a strategy is shown.** The straight-through run showed a strategy every bar
+       since 2005. Two keys (`rsi_vwap_ema_confluence`, `regime_filtered_mean_reversion`) read
+       a volume-weighted price that runs from the first bar shown, so they would have been a
+       different rule from the bot's. Fixed: on every bar each strategy is shown the last 400
+       bars, which is what the live scan shows a daily strategy. The positions still run
+       straight through.
+    2. **The survivor control.** Taking the drift out by subtraction is not neutral when
+       winners and losers are held for different lengths. On made-up prices with no skill it
+       read +0.009R for a tight stop and a far target and -0.027R for a wide stop (the
+       reviewer's figures and mine agree). Fixed: the trade's end value is discounted by the
+       stock's own average daily return over the sessions held, and the position's size taken
+       off. The same check then reads within 0.002R of zero for every bracket tried.
+    3. A stop or a target already reached at the exit bar's open adds no part of a session
+       (the first code added half a session to every stop and target).
+    4. A period is read from its own bars: a fault in a bar after 2023-12-01 cannot leave a
+       stock out of the test period.
+    5. Left out and listed, besides the three in the first entry: two bars on one date,
+       columns of different lengths, an answer that is not a chart, a stamp that is not a
+       time, no bars, and a price ten times or a tenth of the one beside it (the close before,
+       or the bar's own open and close). A price that is not a finite number is a missing
+       price. A missing or negative volume is 0 and counted.
+    6. A key that raises an error on a stock has no run on that stock and is listed; a stock
+       whose run fails for any other reason is listed as failed. Neither stops the others.
+    7. The mark also asks for trades in at least 20 quarters.
+    8. The strategies' settings are the code's own: no environment file and no environment
+       variable is read, and each result records a fingerprint of the settings it ran with.
+    9. The report gives a mark only for the outside stocks and only when every fetched stock
+       has a result made by the same code from the same raw file. The held-back period can
+       be run or read only with a finished test-period report saved and the test period
+       logged here.
+  - Stated, not changed: the overnight charge is as the engine has it (nine days' charge for
+    a full week held, not seven); a signal on a stock's last test bar is dropped and its
+    first held-back session has no entry; the gathering day is the manifest's, 2026-12-12;
+    the stock list file's last change is dated 10-18 by its author and 10-19 by its commit.
+  - Unchanged: the 177 stocks, the 17 keys, the two periods, the engine, the costs, the R
+    unit, the quarter as the unit of error, 3.0 standard errors, the +0.03R floor, the
+    held-back rule, what a pass and a clear loss mean.
+  - Next, in this order: the full suite and a second review of the changed code; then the
+    test-period run (about two hours on four cores), its figures here, and only then the
+    held-back period, once.
 
 ## 2026-12-11 (Fri) — operator: keep the SPY holding, keep on stage 3; leverage; candidate 2 fixed before its test
 

@@ -4,24 +4,31 @@ RESEARCH ONLY, and offline: nothing here is imported by the bot, scheduled, stor
 gate, a verdict, a paper rule or an eToro rule. ``scripts/research_wide_universe.py`` fetches
 the prices and runs it in a work session.
 
-Fixed in OPS_LOG on 2026-12-12 before any price or result was seen, and implemented exactly:
+Fixed in OPS_LOG on 2026-12-12 before any price or result was seen (the first entry, then the
+readings fixed after the independent review, still before any run), and implemented exactly:
 
 * stocks: the repository's own 200-stock list less the 22 the bot trades and less GOOG;
 * prices: Yahoo daily bars from ``FIRST_BAR``, sessions before the day of the gathering, the
-  open, high, low and close scaled by the adjusted close over the close;
+  open, high, low and close scaled by the adjusted close over the close; a period's run is
+  parsed from that period's bars alone;
 * engine and costs: the bot's daily evidence run unchanged (``BacktestEngine``, $10,000, 1% risk
   a trade, eToro's fee on the default cost model), each stock run straight through instead of
   being cut at the end of 14-day folds;
+* what a strategy is shown: the last ``LIVE_BARS`` bars on every bar, as the live scan shows
+  it (two keys read a volume-weighted price that runs from the first bar they are shown);
 * keys: the daily strategies that can trade from one stock's bars (``KEYS``);
 * periods: the test period is the bars before ``HELD_BACK_FROM`` (the first ``WARMUP_BARS`` are
   warm-up); the held-back period trades from ``HELD_BACK_FROM`` with the earlier bars as warm-up;
 * a trade's result in R: its dollars over 1% of the account before its entry;
-* the control for survivors: each trade's excess is its result less the position's size times
-  the stock's own average daily return over the traded bars, compounded over the sessions held;
+* the control for survivors: each trade's excess is its end value discounted by the stock's own
+  average daily return over the traded bars, compounded over the sessions held, less the
+  position's size (discounting, not subtracting: subtracting is not neutral when winners and
+  losers are held for different lengths);
 * error range: cluster-robust over the calendar quarter of the entry;
 * pass mark per key (``Z`` standard errors because ``len(KEYS)`` keys are tried): in the test
-  period at least ``MIN_TRADES`` trades, a mean of at least ``MIN_MEAN_R`` and the mean excess
-  less ``Z`` standard errors above zero; held back, the mean and the mean excess above zero.
+  period at least ``MIN_TRADES`` trades in at least ``MIN_QUARTERS`` quarters, a mean of at
+  least ``MIN_MEAN_R`` and the mean excess less ``Z`` standard errors above zero; held back, the
+  mean and the mean excess above zero.
 """
 
 from __future__ import annotations
@@ -38,6 +45,7 @@ from app.backtesting.cost_model import CostModel, with_etoro_trade_fees
 from app.backtesting.engine import BacktestEngine, EngineConfig
 from app.backtesting.metrics import bars_per_year_for
 from app.backtesting.strategy_selection import strategy_kwargs_for
+from app.indicators import precomputed_indicators
 from app.strategies import get_strategy, get_strategy_specs
 from app.universe.us_stocks import ADDITIONAL_LIQUID_US_100, DEFAULT_TOP_100_US
 
@@ -66,17 +74,23 @@ FIRST_BAR = date(2005, 1, 3)
 HELD_BACK_FROM = date(2023, 12, 1)
 WARMUP_BARS = 250
 MIN_TEST_BARS = 500
+LIVE_BARS = 400  # the daily bars the live scan shows a strategy (app/screener/service_backtests.py)
 MAX_MISSING_SHARE = 0.01
+MAX_SESSION_MOVE = 10.0  # a price ten times, or a tenth of, the one beside it is not a price
 START_CASH = 10_000.0
 RISK_PCT = 1.0
 MIN_TRADES = 200
+MIN_QUARTERS = 20
 MIN_MEAN_R = 0.03
 Z = 3.0  # standard errors: one chance in twenty over the whole family of keys
 Z95 = 1.96  # shown beside it, for one key read alone
 TEST, HELD_BACK = "test", "held_back"
-# Sessions added to the open-to-open count, by how the engine closed the trade.
+BAR_COLUMNS = ["timestamp", "open", "high", "low", "close", "volume"]
+# Sessions added to the open-to-open count, by how the engine closed the trade. A stop or a
+# target reached inside the exit bar adds half a session; one already reached at that bar's
+# open adds none (``_at_the_open``).
 _EXIT_SESSIONS = {
-    "stop_loss": 0.5,  # inside the exit bar
+    "stop_loss": 0.5,
     "take_profit": 0.5,
     "time_stop": 0.0,  # at the exit bar's open
     "strategy_exit": 0.0,
@@ -105,10 +119,26 @@ def yahoo_symbol(symbol: str) -> str:
     return symbol.upper().replace(".", "-")
 
 
-def bars_from_chart(payload: dict[str, Any], *, today: date) -> tuple[pd.DataFrame, dict[str, int]]:
+def _number(value: Any) -> float | None:
+    """``value`` as a finite number, or None (missing, not a number, infinite)."""
+
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def bars_from_chart(
+    payload: dict[str, Any], *, today: date, until: date | None = None
+) -> tuple[pd.DataFrame, dict[str, int]]:
     """Yahoo's chart answer as the engine's frame (``timestamp`` in UTC, ``open``, ``high``,
     ``low``, ``close``, ``volume``, and the New York ``date``), prices scaled by the adjusted
-    close over the close, sessions from ``FIRST_BAR`` to the day before ``today``.
+    close over the close, sessions from ``FIRST_BAR`` to the day before ``today`` (and before
+    ``until`` when given: a period is read from its own bars alone, so a fault in a later bar
+    cannot leave a stock out of an earlier period).
 
     Also returns the counts the log needs: ``missing`` bars dropped for a missing price,
     ``widened`` bars whose high or low did not contain the open and close after scaling,
@@ -126,30 +156,35 @@ def bars_from_chart(payload: dict[str, Any], *, today: date) -> tuple[pd.DataFra
     if any(len(values) != len(stamps) for values in [adjusted, *columns.values()]):
         raise Unreadable("columns of different lengths")
 
+    end = today if until is None else min(today, until)
     rows: list[dict[str, Any]] = []
     missing = volume_missing = total = 0
     for index, stamp in enumerate(stamps):
-        day = datetime.fromtimestamp(int(stamp), NEW_YORK).date()
-        if day < FIRST_BAR or day >= today:
+        try:
+            day = datetime.fromtimestamp(int(stamp), NEW_YORK).date()
+        except (TypeError, ValueError, OverflowError, OSError) as exc:
+            raise Unreadable(f"a stamp that is not a time: {type(exc).__name__}") from exc
+        if day < FIRST_BAR or day >= end:
             continue
         total += 1
-        prices = [columns[name][index] for name in ("open", "high", "low", "close")] + [adjusted[index]]
-        if any(value is None or (isinstance(value, float) and math.isnan(value)) for value in prices):
+        prices = [_number(columns[name][index]) for name in ("open", "high", "low", "close")]
+        prices.append(_number(adjusted[index]))
+        if any(value is None for value in prices):
             missing += 1
             continue
-        open_, high, low, close, adj = (float(value) for value in prices)
+        open_, high, low, close, adj = prices
         if min(open_, high, low, close, adj) <= 0:
             raise Unreadable(f"a price at or below zero on {day.isoformat()}")
         if day.weekday() >= 5:
             raise Unreadable(f"a bar dated on a weekend: {day.isoformat()}")
-        volume = columns["volume"][index]
-        if volume is None or (isinstance(volume, float) and math.isnan(volume)):
+        volume = _number(columns["volume"][index])
+        if volume is None or volume < 0:
             volume_missing += 1
             volume = 0.0
         factor = adj / close
         rows.append(
             {"date": day, "open": open_ * factor, "high": high * factor, "low": low * factor,
-             "close": adj, "volume": float(volume)}
+             "close": adj, "volume": volume}
         )
     if not rows:
         raise Unreadable("no bars")
@@ -165,6 +200,13 @@ def bars_from_chart(payload: dict[str, Any], *, today: date) -> tuple[pd.DataFra
     widened = int(((frame["high"] < top - tolerance) | (frame["low"] > bottom + tolerance)).sum())
     frame["high"] = frame[["high"]].join(top.rename("top")).max(axis=1)
     frame["low"] = frame[["low"]].join(bottom.rename("bottom")).min(axis=1)
+    step = frame["close"] / frame["close"].shift(1)
+    wild = (
+        (step > MAX_SESSION_MOVE) | (step < 1.0 / MAX_SESSION_MOVE)
+        | (frame["high"] > MAX_SESSION_MOVE * top) | (frame["low"] < bottom / MAX_SESSION_MOVE)
+    )
+    if wild.any():
+        raise Unreadable(f"a price ten times or a tenth of the one beside it on {frame['date'][wild].iloc[0].isoformat()}")
     frame["timestamp"] = [pd.Timestamp(day, tz=NEW_YORK).tz_convert("UTC") for day in frame["date"]]
     counts = {"bars": len(frame), "missing": missing, "widened": widened, "volume_missing": volume_missing}
     return frame[["timestamp", "date", "open", "high", "low", "close", "volume"]], counts
@@ -211,6 +253,128 @@ def period_frame(frame: pd.DataFrame, period: str) -> tuple[pd.DataFrame, int] |
     return data, first
 
 
+class _Replay:
+    """Hands the engine the signals worked out beforehand, by the bar each was made on."""
+
+    required_bars = 1
+
+    def __init__(self, name: str, signals: dict[int, Any]) -> None:
+        self.name = name
+        self.signals = signals
+
+    def generate_signal(self, data: pd.DataFrame, symbol: str) -> Any:
+        return self.signals.get(len(data) - 1)
+
+
+def signals_for(
+    data: pd.DataFrame, first: int, strategies: dict[str, Any], *, symbol: str
+) -> tuple[dict[str, dict[int, Any]], dict[str, str]]:
+    """Every strategy's signal on every traded bar, each made from the last ``LIVE_BARS`` bars
+    up to that bar, in bar order (what the engine would ask for bar by bar). The indicators of
+    one bar's view are worked out once and shared by the strategies, through the repository's
+    own cache. A strategy that raises is stopped and named in the second value."""
+
+    bars = data[BAR_COLUMNS]
+    signals: dict[str, dict[int, Any]] = {key: {} for key in strategies}
+    errors: dict[str, str] = {}
+    for index in range(first, len(bars)):
+        shown = bars.iloc[max(0, index + 1 - LIVE_BARS): index + 1].reset_index(drop=True)
+        with precomputed_indicators(shown):
+            for key, strategy in strategies.items():
+                if key in errors:
+                    continue
+                try:
+                    signal = strategy.generate_signal(shown.copy(), symbol)  # its own copy, as the engine's slice is
+                except Exception as exc:  # noqa: BLE001 - one key never stops the others
+                    errors[key] = f"{type(exc).__name__}: {exc}"[:200]
+                    continue
+                if signal is not None:
+                    signals[key][index] = signal
+    return signals, errors
+
+
+def _at_the_open(trade: dict[str, Any], bar_open: float, half_spread: float) -> bool:
+    """Whether a stop or a target was already reached at the exit bar's open (the engine then
+    fills a stop at the open and a target at its level, both at the open's time)."""
+
+    level = float(trade["exit_price"]) / (1.0 - half_spread)  # a long sells at the bid
+    if trade["reason"] == "stop_loss":
+        return level >= bar_open * (1.0 - 1e-9)  # filled at the open: the worse of the two
+    return bar_open >= level * (1.0 - 1e-9)  # the open is at or over the target
+
+
+def _rows(result: Any, data: pd.DataFrame, first: int, *, key: str, symbol: str, half_spread: float) -> list[dict[str, Any]]:
+    """The engine's trades with each one's result and excess in R."""
+
+    closes = data["close"].astype("float64")
+    daily = closes.pct_change().iloc[first:]
+    drift = float(daily.mean()) if len(daily) else 0.0
+    index_of = {pd.Timestamp(stamp).value: position for position, stamp in enumerate(data["timestamp"])}
+    cash = START_CASH
+    rows: list[dict[str, Any]] = []
+    for trade in result.trades:
+        entry, exit_ = (index_of[pd.Timestamp(trade[name]).value] for name in ("entry_time", "exit_time"))
+        reason = trade["reason"]
+        sessions = (exit_ - entry) + _EXIT_SESSIONS[reason]
+        if reason in ("stop_loss", "take_profit") and _at_the_open(trade, float(data["open"].iloc[exit_]), half_spread):
+            sessions = float(exit_ - entry)
+        risk = cash * RISK_PCT / 100.0
+        pnl = float(trade["pnl_usd"])
+        notional = float(trade["notional_usd"])
+        excess_usd = (notional + pnl) / (1.0 + drift) ** sessions - notional
+        day = data["date"].iloc[entry]
+        rows.append(
+            {
+                "symbol": symbol,
+                "key": key,
+                "entry": day.isoformat(),
+                "quarter": f"{day.year}Q{(day.month - 1) // 3 + 1}",
+                "reason": reason,
+                "sessions": sessions,
+                "r": pnl / risk,
+                "excess_r": excess_usd / risk,
+                "financing_r": float(trade.get("financing_usd", 0.0) or 0.0) / risk,
+            }
+        )
+        cash += pnl
+    return rows
+
+
+def run_keys(
+    frame: pd.DataFrame, period: str, *, symbol: str, strategies: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Every key in ``strategies`` on one stock over one period. None when the stock has no
+    run in that period; otherwise ``trades`` (by key), ``errors`` (a key that raised has no
+    run on this stock) and ``warnings`` (the engine's own, counted by key)."""
+
+    cut = period_frame(frame, period)
+    if cut is None:
+        return None
+    data, first = cut
+    signals, errors = signals_for(data, first, strategies, symbol=symbol)
+    config = engine_config()
+    half_spread = config.cost_model.half_spread_fraction()
+    out: dict[str, Any] = {"trades": {}, "errors": errors, "warnings": {}}
+    for key in strategies:
+        if key in errors:
+            continue
+        try:
+            result = BacktestEngine(config=config).run(
+                symbol=symbol,
+                strategy=_Replay(key, signals[key]),
+                data=data[BAR_COLUMNS].copy(),
+                file_path=f"research:wide_universe:{period}",
+                trade_window_start=data["timestamp"].iloc[first],
+            )
+            out["trades"][key] = _rows(result, data, first, key=key, symbol=symbol, half_spread=half_spread)
+        except Exception as exc:  # noqa: BLE001 - one key never stops the others
+            errors[key] = f"{type(exc).__name__}: {exc}"[:200]
+            continue
+        if result.warnings:
+            out["warnings"][key] = len(result.warnings)
+    return out
+
+
 def run_stock(
     frame: pd.DataFrame,
     key: str,
@@ -222,50 +386,17 @@ def run_stock(
 ) -> list[dict[str, Any]] | None:
     """One key on one stock over one period: its trades, each with its result and its excess
     in R. None when the stock has no run in that period. ``strategy_factory`` replaces the
-    key's strategy (tests)."""
+    key's strategy (tests). A strategy that raises, raises here."""
 
-    cut = period_frame(frame, period)
-    if cut is None:
-        return None
-    data, first = cut
     if strategy_factory is None and settings is None:
         raise ValueError("settings are needed to build the key's strategy")
+    if period_frame(frame, period) is None:
+        return None
     strategy = strategy_factory() if strategy_factory is not None else strategy_for(key, settings)
-    result = BacktestEngine(config=engine_config()).run(
-        symbol=symbol,
-        strategy=strategy,
-        data=data[["timestamp", "open", "high", "low", "close", "volume"]].copy(),
-        file_path=f"research:wide_universe:{period}",
-        trade_window_start=data["timestamp"].iloc[first],
-    )
-    closes = data["close"].astype("float64")
-    daily = closes.pct_change().iloc[first:]
-    drift = float(daily.mean()) if len(daily) else 0.0
-    index_of = {pd.Timestamp(stamp).value: position for position, stamp in enumerate(data["timestamp"])}
-    cash = START_CASH
-    trades: list[dict[str, Any]] = []
-    for trade in result.trades:
-        entry, exit_ = (index_of[pd.Timestamp(trade[name]).value] for name in ("entry_time", "exit_time"))
-        sessions = (exit_ - entry) + _EXIT_SESSIONS[trade["reason"]]
-        risk = cash * RISK_PCT / 100.0
-        pnl = float(trade["pnl_usd"])
-        drift_usd = float(trade["notional_usd"]) * ((1.0 + drift) ** sessions - 1.0)
-        day = data["date"].iloc[entry]
-        trades.append(
-            {
-                "symbol": symbol,
-                "key": key,
-                "entry": day.isoformat(),
-                "quarter": f"{day.year}Q{(day.month - 1) // 3 + 1}",
-                "reason": trade["reason"],
-                "sessions": sessions,
-                "r": pnl / risk,
-                "excess_r": (pnl - drift_usd) / risk,
-                "financing_r": float(trade.get("financing_usd", 0.0) or 0.0) / risk,
-            }
-        )
-        cash += pnl
-    return trades
+    out = run_keys(frame, period, symbol=symbol, strategies={key: strategy})
+    if key in out["errors"]:
+        raise RuntimeError(out["errors"][key])
+    return out["trades"][key]
 
 
 def _clustered(values: list[float], clusters: list[str]) -> tuple[float, float | None]:
@@ -283,22 +414,24 @@ def _clustered(values: list[float], clusters: list[str]) -> tuple[float, float |
     return mean, math.sqrt(variance)
 
 
-def key_figures(trades: list[dict[str, Any]], *, period: str) -> dict[str, Any]:
-    """One key's pooled figures over its trades in one period, and its mark for that period
-    (compared on the unrounded figures)."""
+def key_figures(trades: list[dict[str, Any]], *, period: str, judged: bool = True) -> dict[str, Any]:
+    """One key's pooled figures over its trades in one period and, when ``judged``, its mark
+    for that period (compared on the unrounded figures)."""
 
     count = len(trades)
     figures: dict[str, Any] = {"trades": count}
     if count == 0:
-        figures["mark"] = {"passed": False}
+        if judged:
+            figures["mark"] = {"passed": False}
         return figures
     quarters = [trade["quarter"] for trade in trades]
     mean, error = _clustered([trade["r"] for trade in trades], quarters)
     excess, excess_error = _clustered([trade["excess_r"] for trade in trades], quarters)
+    groups = len(set(quarters))
     figures.update(
         {
             "stocks": len({trade["symbol"] for trade in trades}),
-            "quarters": len(set(quarters)),
+            "quarters": groups,
             "mean_r": round(mean, 4),
             "se_r": None if error is None else round(error, 4),
             "excess_r": round(excess, 4),
@@ -313,9 +446,12 @@ def key_figures(trades: list[dict[str, Any]], *, period: str) -> dict[str, Any]:
             figures[f"{name}_{label}"] = (
                 None if spread is None else [round(centre - width * spread, 4), round(centre + width * spread, 4)]
             )
+    if not judged:
+        return figures
     if period == TEST:
         mark = {
             "enough_trades": count >= MIN_TRADES,
+            "enough_quarters": groups >= MIN_QUARTERS,
             "mean_at_least_floor": mean >= MIN_MEAN_R,
             "excess_clear_of_zero": excess_error is not None and excess - Z * excess_error > 0,
         }
@@ -330,27 +466,35 @@ def key_figures(trades: list[dict[str, Any]], *, period: str) -> dict[str, Any]:
 def study(
     test: dict[str, list[dict[str, Any]]],
     held_back: dict[str, list[dict[str, Any]]] | None = None,
+    *,
+    judged: bool = True,
 ) -> dict[str, Any]:
     """Every key's figures. Without ``held_back`` (the held-back trades by key) the held-back
     period stays unread. With it every key's held-back figures are shown, for the record, and a
-    key passes only when it met the test-period mark and meets the held-back one."""
+    key passes only when it met the test-period mark and meets the held-back one. With
+    ``judged`` off (the bot's own stocks, an unfinished run) there is no mark and no pass."""
 
     keys: dict[str, Any] = {}
     for key in KEYS:
-        entry: dict[str, Any] = {TEST: key_figures(test.get(key, []), period=TEST)}
+        entry: dict[str, Any] = {TEST: key_figures(test.get(key, []), period=TEST, judged=judged)}
         if held_back is not None:
-            entry[HELD_BACK] = key_figures(held_back.get(key, []), period=HELD_BACK)
-            entry["passed"] = bool(entry[TEST]["mark"]["passed"] and entry[HELD_BACK]["mark"]["passed"])
+            entry[HELD_BACK] = key_figures(held_back.get(key, []), period=HELD_BACK, judged=judged)
+            if judged:
+                entry["passed"] = bool(entry[TEST]["mark"]["passed"] and entry[HELD_BACK]["mark"]["passed"])
         keys[key] = entry
     out: dict[str, Any] = {
         "rule": {
-            "keys": len(KEYS), "z": Z, "min_trades": MIN_TRADES, "min_mean_r": MIN_MEAN_R,
-            "held_back_from": HELD_BACK_FROM.isoformat(), "warmup_bars": WARMUP_BARS,
+            "keys": len(KEYS), "z": Z, "min_trades": MIN_TRADES, "min_quarters": MIN_QUARTERS,
+            "min_mean_r": MIN_MEAN_R, "held_back_from": HELD_BACK_FROM.isoformat(),
+            "warmup_bars": WARMUP_BARS, "live_bars": LIVE_BARS,
         },
+        "judged": judged,
         "keys": keys,
-        "met_test_mark": [key for key in KEYS if keys[key][TEST]["mark"]["passed"]],
-        "clearly_losing": [key for key in KEYS if keys[key][TEST].get("clearly_losing")],
     }
+    if not judged:
+        return out
+    out["met_test_mark"] = [key for key in KEYS if keys[key][TEST]["mark"]["passed"]]
+    out["clearly_losing"] = [key for key in KEYS if keys[key][TEST].get("clearly_losing")]
     if held_back is not None:
         out["passed_keys"] = [key for key in KEYS if keys[key]["passed"]]
         out["passed"] = bool(out["passed_keys"])
@@ -358,8 +502,8 @@ def study(
 
 
 __all__ = [
-    "FIRST_BAR", "HELD_BACK", "HELD_BACK_FROM", "KEYS", "LEFT_OUT_KEYS", "MIN_MEAN_R", "MIN_TEST_BARS",
-    "MIN_TRADES", "OWN_STOCKS", "TEST", "WARMUP_BARS", "Z", "Unreadable", "bars_from_chart",
-    "engine_config", "key_figures", "outside_stocks", "period_frame", "run_stock", "strategy_for",
-    "study", "yahoo_symbol",
+    "BAR_COLUMNS", "FIRST_BAR", "HELD_BACK", "HELD_BACK_FROM", "KEYS", "LEFT_OUT_KEYS", "LIVE_BARS",
+    "MIN_MEAN_R", "MIN_QUARTERS", "MIN_TEST_BARS", "MIN_TRADES", "OWN_STOCKS", "TEST", "WARMUP_BARS",
+    "Z", "Unreadable", "bars_from_chart", "engine_config", "key_figures", "outside_stocks",
+    "period_frame", "run_keys", "run_stock", "signals_for", "strategy_for", "study", "yahoo_symbol",
 ]

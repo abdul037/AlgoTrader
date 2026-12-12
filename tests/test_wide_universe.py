@@ -87,17 +87,19 @@ def _frame(days: list[date], closes, *, opens=None, highs=None, lows=None) -> pd
 
 
 class Scripted:
-    """Buys or sells on the bar indexes its plan names: ``{index: ("buy", stop, target, metadata)}``
-    or ``{index: ("sell",)}``."""
+    """Buys or sells on the bars its plan names by their place in ``days``:
+    ``{index: ("buy", stop, target, metadata)}`` or ``{index: ("sell",)}``. It finds the bar by
+    its stamp, so it works whether it is shown every bar so far or the last 400."""
 
     name = "scripted"
     required_bars = 1
 
-    def __init__(self, plan: dict[int, tuple]) -> None:
+    def __init__(self, plan: dict[int, tuple], days: list[date]) -> None:
         self.plan = plan
+        self.index_of = {pd.Timestamp(day, tz=wide.NEW_YORK).tz_convert("UTC"): index for index, day in enumerate(days)}
 
     def generate_signal(self, data: pd.DataFrame, symbol: str) -> Signal | None:
-        step = self.plan.get(len(data) - 1)
+        step = self.plan.get(self.index_of[data["timestamp"].iloc[-1]])
         if step is None:
             return None
         price = float(data["close"].iloc[-1])
@@ -111,7 +113,9 @@ class Scripted:
 
 
 def _run(frame: pd.DataFrame, plan: dict[int, tuple], period: str = TEST) -> list[dict] | None:
-    return run_stock(frame, "scripted", period, symbol="MADE", strategy_factory=lambda: Scripted(plan))
+    return run_stock(
+        frame, "scripted", period, symbol="MADE", strategy_factory=lambda: Scripted(plan, list(frame["date"]))
+    )
 
 
 def _flat(count: int = 600, start: str = "2010-01-04", price: float = 100.0) -> tuple[list[date], list[float]]:
@@ -125,7 +129,8 @@ def test_the_rules_are_the_ones_fixed_before_the_test() -> None:
     assert [date(2005, 1, 3), date(2023, 12, 1)] == [wide.FIRST_BAR, wide.HELD_BACK_FROM]
     assert (wide.WARMUP_BARS, wide.MIN_TEST_BARS, wide.MAX_MISSING_SHARE) == (250, 500, 0.01)
     assert (wide.START_CASH, wide.RISK_PCT) == (10_000.0, 1.0)
-    assert (wide.MIN_TRADES, wide.MIN_MEAN_R, wide.Z) == (200, 0.03, 3.0)
+    assert (wide.MIN_TRADES, wide.MIN_QUARTERS, wide.MIN_MEAN_R, wide.Z) == (200, 20, 0.03, 3.0)
+    assert (wide.LIVE_BARS, wide.MAX_SESSION_MOVE) == (400, 10.0)
 
 
 def test_the_stocks_are_the_repository_list_less_the_bots_own_and_goog() -> None:
@@ -334,7 +339,7 @@ def test_a_result_in_r_is_its_dollars_over_one_percent_of_the_account_before_it(
     plan = {299: ("buy", 97.0, 103.0, None), 339: ("buy", 100.0, 110.0, None)}
     trades = _run(frame, plan)
     engine = BacktestEngine(config=wide.engine_config()).run(
-        symbol="MADE", strategy=Scripted(plan), file_path="x",
+        symbol="MADE", strategy=Scripted(plan, days), file_path="x",
         data=frame[["timestamp", "open", "high", "low", "close", "volume"]], trade_window_start=frame["timestamp"].iloc[250],
     )
     first, second = engine.trades
@@ -384,15 +389,18 @@ def test_the_excess_takes_out_the_stocks_own_drift_so_no_skill_leaves_minus_the_
     plan = {300: ("buy", closes[300] * 0.9, closes[300] * 1.5, {"max_hold_bars": 5})}
     (trade,) = _run(frame, plan)
     engine = BacktestEngine(config=wide.engine_config()).run(
-        symbol="MADE", strategy=Scripted(plan), file_path="x",
+        symbol="MADE", strategy=Scripted(plan, days), file_path="x",
         data=frame[["timestamp", "open", "high", "low", "close", "volume"]], trade_window_start=frame["timestamp"].iloc[250],
     )
     (record,) = engine.trades
     costs = sum(record[name] for name in ("spread_usd", "financing_usd", "commission_usd", "slippage_usd", "regulatory_usd", "fx_usd"))
     assert trade["sessions"] == 5.0 and record["pnl_usd"] > 0 and costs > 2.0
     assert trade["excess_r"] * 100.0 == pytest.approx(-costs, rel=0.01)
-    drift_usd = record["notional_usd"] * ((1.0 + growth) ** 5 - 1.0)
-    assert trade["excess_r"] == pytest.approx((record["pnl_usd"] - drift_usd) / 100.0)
+    # the end value discounted by the drift over the sessions held, less the position's size
+    discounted = (record["notional_usd"] + record["pnl_usd"]) / (1.0 + growth) ** 5 - record["notional_usd"]
+    assert trade["excess_r"] == pytest.approx(discounted / 100.0)
+    subtracted = record["pnl_usd"] - record["notional_usd"] * ((1.0 + growth) ** 5 - 1.0)
+    assert trade["excess_r"] != pytest.approx(subtracted / 100.0, rel=1e-6)
     assert trade["r"] == pytest.approx(record["pnl_usd"] / 100.0) and trade["r"] > trade["excess_r"]
 
 
@@ -472,9 +480,13 @@ def test_the_error_range_is_cluster_robust_over_the_quarter_of_the_entry() -> No
 def test_one_quarter_alone_gives_no_error_range_and_no_pass() -> None:
     figures = key_figures(_trades([1.0] * 300, ["2010Q1"] * 300), period=TEST)
     assert figures["se_r"] is None and figures["r_range_family"] is None
-    assert figures["mark"] == {"enough_trades": True, "mean_at_least_floor": True, "excess_clear_of_zero": False, "passed": False}
+    assert figures["mark"] == {
+        "enough_trades": True, "enough_quarters": False, "mean_at_least_floor": True, "excess_clear_of_zero": False,
+        "passed": False,
+    }
     assert figures["clearly_losing"] is False
     assert key_figures([], period=TEST) == {"trades": 0, "mark": {"passed": False}}
+    assert key_figures([], period=TEST, judged=False) == {"trades": 0}
 
 
 def _spread(mean: float, count: int = 400, width: float = 0.5) -> tuple[list[float], list[str]]:
@@ -489,7 +501,15 @@ def _spread(mean: float, count: int = 400, width: float = 0.5) -> tuple[list[flo
 def test_the_test_period_mark_has_three_parts_and_reads_the_unrounded_figures() -> None:
     values, quarters = _spread(0.2)
     passing = key_figures(_trades(values, quarters), period=TEST)
-    assert passing["mark"] == {"enough_trades": True, "mean_at_least_floor": True, "excess_clear_of_zero": True, "passed": True}
+    assert passing["mark"] == {
+        "enough_trades": True, "enough_quarters": True, "mean_at_least_floor": True, "excess_clear_of_zero": True,
+        "passed": True,
+    }
+    # the same trades in 19 quarters are too few quarters, in 20 enough
+    for groups, expected in ((19, False), (20, True)):
+        packed = [f"{2006 + (index % groups) // 4}Q{(index % groups) % 4 + 1}" for index in range(400)]
+        mark = key_figures(_trades(values, packed), period=TEST)["mark"]
+        assert mark["enough_quarters"] is expected and (expected or mark["passed"] is False)
     # 199 trades are not enough, 200 are
     assert key_figures(_trades(values[:199] , quarters[:199]), period=TEST)["mark"]["enough_trades"] is False
     assert key_figures(_trades(values[:200], quarters[:200]), period=TEST)["mark"]["enough_trades"] is True
@@ -500,7 +520,10 @@ def test_the_test_period_mark_has_three_parts_and_reads_the_unrounded_figures() 
     # the excess, not the result, must clear zero by the family's three standard errors
     values, quarters = _spread(0.2)
     no_excess = key_figures(_trades(values, quarters, excess=[value - 0.2 for value in values]), period=TEST)
-    assert no_excess["mark"] == {"enough_trades": True, "mean_at_least_floor": True, "excess_clear_of_zero": False, "passed": False}
+    assert no_excess["mark"] == {
+        "enough_trades": True, "enough_quarters": True, "mean_at_least_floor": True, "excess_clear_of_zero": False,
+        "passed": False,
+    }
 
 
 def test_the_family_asks_for_three_standard_errors_not_two() -> None:
@@ -561,8 +584,16 @@ def test_a_key_passes_only_when_it_met_the_test_mark_and_meets_the_held_back_one
     none = study(test, {KEYS[0]: _trades([-0.3, 0.1], held[0])})
     assert none["passed"] is False and none["passed_keys"] == []
     assert after["rule"] == {
-        "keys": 17, "z": 3.0, "min_trades": 200, "min_mean_r": 0.03, "held_back_from": "2023-12-01", "warmup_bars": 250,
+        "keys": 17, "z": 3.0, "min_trades": 200, "min_quarters": 20, "min_mean_r": 0.03,
+        "held_back_from": "2023-12-01", "warmup_bars": 250, "live_bars": 400,
     }
+    assert after["judged"] is True
+    # the bot's own stocks, or an unfinished run: the figures with no mark and no pass anywhere
+    bare = study(test, {KEYS[0]: _trades(held[1], held[0])}, judged=False)
+    assert bare["judged"] is False and not {"met_test_mark", "clearly_losing", "passed", "passed_keys"} & set(bare)
+    for entry in bare["keys"].values():
+        assert "passed" not in entry and all("mark" not in entry[period] and "clearly_losing" not in entry[period] for period in (TEST, HELD_BACK))
+    assert bare["keys"][KEYS[0]][TEST]["mean_r"] == after["keys"][KEYS[0]][TEST]["mean_r"]
 
 
 # --- kept away from the bot -----------------------------------------------------------------
@@ -584,8 +615,264 @@ def test_the_study_reads_only_the_engine_the_strategies_and_the_stock_list() -> 
     modules |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
     assert {module for module in modules if module.startswith("app")} == {
         "app.backtesting.cost_model", "app.backtesting.engine", "app.backtesting.metrics",
-        "app.backtesting.strategy_selection", "app.strategies", "app.universe.us_stocks",
+        "app.backtesting.strategy_selection", "app.indicators", "app.strategies", "app.universe.us_stocks",
     }
+
+
+# --- what a strategy is shown ---------------------------------------------------------------
+
+
+class Tail:
+    """A strategy shown only the last ``bars`` bars: what the study's shared pass must equal."""
+
+    required_bars = 1
+
+    def __init__(self, inner, bars: int) -> None:
+        self.inner, self.bars, self.name = inner, bars, inner.name
+
+    def generate_signal(self, data: pd.DataFrame, symbol: str):
+        return self.inner.generate_signal(data.iloc[-self.bars:].reset_index(drop=True), symbol)
+
+
+def _walk(count: int, start: str, seed: int = 3) -> tuple[list[date], pd.DataFrame]:
+    days = _sessions(start, count)
+    rng = np.random.default_rng(seed)
+    closes = list(60.0 * np.exp(np.cumsum(rng.normal(0.0005, 0.02, count))))
+    opens = [closes[0], *closes[:-1]]
+    frame = _frame(days, closes, highs=[max(o, c) * 1.01 for o, c in zip(opens, closes, strict=True)],
+                   lows=[min(o, c) * 0.99 for o, c in zip(opens, closes, strict=True)])
+    return days, frame
+
+
+def test_the_live_scan_shows_a_daily_strategy_400_bars() -> None:
+    from app.screener.service_backtests import bars_for_timeframe
+
+    assert bars_for_timeframe("1d") == wide.LIVE_BARS == 400
+
+
+def test_a_strategy_is_shown_the_last_400_bars_on_every_traded_bar() -> None:
+    days, frame = _walk(700, "2019-01-02")
+    seen: list[pd.DataFrame] = []
+
+    class Seeing:
+        name = "seeing"
+        required_bars = 1
+
+        def generate_signal(self, data: pd.DataFrame, symbol: str) -> None:
+            seen.append(data)
+
+    assert run_stock(frame, "seeing", TEST, symbol="MADE", strategy_factory=Seeing) == []
+    data, first = period_frame(frame, TEST)
+    assert len(seen) == len(data) - first and [len(view) for view in seen[:150]] == list(range(251, 401))
+    assert all(len(view) == 400 for view in seen[150:]) and all(list(view.index) == list(range(len(view))) for view in seen)
+    assert list(seen[0]["timestamp"]) == list(data["timestamp"].iloc[:251])
+    last = seen[-1]
+    for column in wide.BAR_COLUMNS:
+        assert list(last[column]) == list(data[column].iloc[-400:]), column
+    assert list(last.columns) == wide.BAR_COLUMNS and (last["high"] > last["close"]).all()
+    # a strategy that spoils the frame it is shown does not spoil the next one's
+    spoiled: list[float] = []
+
+    class Spoiling(Seeing):
+        def generate_signal(self, data: pd.DataFrame, symbol: str) -> None:
+            spoiled.append(float(data["close"].iloc[-1]))
+            data["close"] = 0.0
+
+    out = wide.run_keys(frame, TEST, symbol="MADE", strategies={"a": Spoiling(), "b": Spoiling()})
+    assert out["errors"] == {} and 0.0 not in spoiled and spoiled[0::2] == spoiled[1::2]
+
+
+def test_the_shared_pass_makes_the_signals_each_strategy_makes_alone_from_its_400_bars(tmp_path) -> None:
+    """All 17 keys, real strategy code: the signals of the shared pass (one set of indicators a
+    bar, through the repository's cache) equal each strategy's own answer to the same 400 bars."""
+
+    settings = make_settings(tmp_path)
+    _, frame = _walk(520, "2020-01-02", seed=5)
+    data, _ = period_frame(frame, TEST)
+    first = len(data) - 40
+    strategies = {key: wide.strategy_for(key, settings) for key in KEYS}
+    signals, errors = wide.signals_for(data, first, strategies, symbol="MADE")
+    assert errors == {} and set(signals) == set(KEYS)
+
+    def shape(signal) -> tuple:
+        return (signal.action.value, signal.price, signal.stop_loss, signal.take_profit, signal.metadata.get("max_hold_bars"))
+
+    made = 0
+    for key in KEYS:
+        alone = wide.strategy_for(key, settings)
+        for index in range(first, len(data)):
+            view = data[wide.BAR_COLUMNS].iloc[index + 1 - 400: index + 1].reset_index(drop=True)
+            signal = alone.generate_signal(view, "MADE")
+            assert (signal is None) == (index not in signals[key]), (key, index)
+            if signal is not None:
+                made += 1
+                assert shape(signal) == shape(signals[key][index]), (key, index)
+    assert made > 20
+
+
+def test_replaying_the_signals_gives_the_trades_of_the_engine_asking_bar_by_bar(tmp_path) -> None:
+    settings = make_settings(tmp_path)
+    days, frame = _walk(900, "2019-06-03", seed=9)
+    data, first = period_frame(frame, TEST)
+    for key in ("ma_crossover", "trend_following", "connors_rsi2_reversion"):
+        direct = BacktestEngine(config=wide.engine_config()).run(
+            symbol="MADE", strategy=Tail(wide.strategy_for(key, settings), 400), file_path="x",
+            data=data[wide.BAR_COLUMNS], trade_window_start=data["timestamp"].iloc[first],
+        ).trades
+        trades = run_stock(frame, key, TEST, symbol="MADE", settings=settings)
+        assert len(trades) == len(direct) > 5
+        cash = 10_000.0
+        for row, record in zip(trades, direct, strict=True):
+            assert row["r"] == pytest.approx(record["pnl_usd"] / (cash / 100.0)) and row["reason"] == record["reason"]
+            cash += record["pnl_usd"]
+    together = wide.run_keys(
+        frame, TEST, symbol="MADE",
+        strategies={key: wide.strategy_for(key, settings) for key in ("ma_crossover", "trend_following", "overnight_drift")},
+    )
+    for key in ("ma_crossover", "trend_following"):
+        assert together["trades"][key] == run_stock(frame, key, TEST, symbol="MADE", settings=settings)
+    assert together["errors"] == {} and set(together["trades"]) == {"ma_crossover", "trend_following", "overnight_drift"}
+    assert len(together["trades"]["overnight_drift"]) > 100
+
+
+def test_a_key_that_raises_has_no_run_on_that_stock_and_the_others_still_run() -> None:
+    days, closes = _flat(600)
+    frame = _frame(days, closes)
+
+    class Raising:
+        name = "raising"
+        required_bars = 1
+        calls = 0
+
+        def generate_signal(self, data: pd.DataFrame, symbol: str) -> None:
+            type(self).calls += 1
+            if len(data) > 300:
+                raise RuntimeError("boom")
+
+    good = Scripted({300: ("buy", 95.0, 110.0, {"max_hold_bars": 3})}, days)
+    out = wide.run_keys(frame, TEST, symbol="MADE", strategies={"bad": Raising(), "good": good})
+    assert out["errors"] == {"bad": "RuntimeError: boom"} and list(out["trades"]) == ["good"]
+    assert [trade["sessions"] for trade in out["trades"]["good"]] == [3.0]
+    assert Raising.calls == 51  # stopped at its first error, not asked again
+    with pytest.raises(RuntimeError, match="boom"):
+        run_stock(frame, "bad", TEST, symbol="MADE", strategy_factory=Raising)
+    assert wide.run_keys(_frame(_sessions("2023-01-03", 300), [5.0] * 300), TEST, symbol="MADE", strategies={"good": good}) is None
+
+
+def test_the_engines_own_warnings_are_counted() -> None:
+    days = _sessions("2010-01-04", 600)
+    closes = [100.0] * 302 + [190.0] * 298  # doubles while held; out on a time limit
+    out = wide.run_keys(
+        _frame(days, closes), TEST, symbol="MADE",
+        strategies={"scripted": Scripted({300: ("buy", 95.0, 400.0, {"max_hold_bars": 4})}, days)},
+    )
+    assert out["warnings"] == {"scripted": 1} and out["trades"]["scripted"][0]["r"] > 15
+    quiet = wide.run_keys(
+        _frame(days, [100.0] * 600), TEST, symbol="MADE",
+        strategies={"scripted": Scripted({300: ("buy", 95.0, 400.0, {"max_hold_bars": 4})}, days)},
+    )
+    assert quiet["warnings"] == {}
+
+
+def test_a_stop_or_target_already_reached_at_the_open_adds_no_part_of_a_session() -> None:
+    days, closes = _flat(600)
+    closes = list(closes)
+    # the stop (95) is jumped at bar 303's open: out at that open, three sessions open to open
+    opens = [100.0] * 600
+    opens[303] = 90.0
+    gap = _run(_frame(days, closes, opens=opens), {300: ("buy", 95.0, 110.0, None)})
+    assert [(t["reason"], t["sessions"]) for t in gap] == [("stop_loss", 2.0)]
+    # the open is exactly the stop: at the open too
+    opens[303] = 95.0
+    assert _run(_frame(days, closes, opens=opens), {300: ("buy", 95.0, 110.0, None)})[0]["sessions"] == 2.0
+    # opens above the stop and falls through it inside the bar: half a session more
+    opens[303] = 96.0
+    lows = [100.0] * 600
+    lows[303] = 90.0
+    assert _run(_frame(days, closes, opens=opens, lows=lows), {300: ("buy", 95.0, 110.0, None)})[0]["sessions"] == 2.5
+    # the target (110) is already passed at bar 302's open: filled at the target, at the open
+    opens = [100.0] * 600
+    opens[302] = 120.0
+    over = _run(_frame(days, closes, opens=opens), {300: ("buy", 95.0, 110.0, None)})
+    assert [(t["reason"], t["sessions"]) for t in over] == [("take_profit", 1.0)]
+    opens[302] = 110.0
+    assert _run(_frame(days, closes, opens=opens), {300: ("buy", 95.0, 110.0, None)})[0]["sessions"] == 1.0
+    opens[302] = 109.0
+    highs = [100.0] * 600
+    highs[302] = 120.0
+    assert _run(_frame(days, closes, opens=opens, highs=highs), {300: ("buy", 95.0, 110.0, None)})[0]["sessions"] == 1.5
+
+
+def test_the_held_back_drift_is_the_mean_over_the_held_back_bars_only() -> None:
+    days = _sessions("2021-06-01", 900)
+    first = next(index for index, day in enumerate(days) if day >= HELD_BACK_FROM)
+    rising_before = [50.0 * 1.002 ** min(index, first - 1) for index in range(900)]  # flat once held back
+    plan = {first + 40: ("buy", rising_before[-1] * 0.9, rising_before[-1] * 1.5, {"max_hold_bars": 5})}
+    (trade,) = _run(_frame(days, rising_before), plan, HELD_BACK)
+    assert trade["excess_r"] == pytest.approx(trade["r"]) and trade["r"] < 0
+    rising_after = [50.0 * 1.002 ** max(index - first + 1, 0) for index in range(900)]  # flat before
+    (trade,) = _run(
+        _frame(days, rising_after),
+        {first + 40: ("buy", rising_after[first + 40] * 0.9, rising_after[first + 40] * 1.5, {"max_hold_bars": 5})},
+        HELD_BACK,
+    )
+    assert trade["r"] > 0 > trade["excess_r"]
+
+
+def test_the_excess_part_of_the_mark_uses_the_excess_own_standard_error() -> None:
+    count = 400
+    quarters = [f"{2006 + (index // 10) // 4}Q{(index // 10) % 4 + 1}" for index in range(count)]
+    steady = [0.2 + (0.5 if index % 2 else -0.5) for index in range(count)]  # no error at all
+    swing = [0.2 + (3.0 if (index // 10) % 2 else -3.0) for index in range(count)]  # a wide one
+    # a steady result with a swinging excess does not clear zero; the other way round it does
+    assert key_figures(_trades(steady, quarters, excess=swing), period=TEST)["mark"]["excess_clear_of_zero"] is False
+    figures = key_figures(_trades(swing, quarters, excess=steady), period=TEST)
+    assert figures["mark"]["excess_clear_of_zero"] is True and figures["se_r"] > 0.2 > figures["se_excess_r"] == 0.0
+
+
+# --- a period is read from its own bars -----------------------------------------------------
+
+
+def test_a_fault_in_a_later_bar_does_not_leave_a_stock_out_of_the_test_period() -> None:
+    days = [*_sessions("2023-11-20", 12), date(2023, 12, 9)]  # the last one is a Saturday
+    payload = _payload(days, [10.0] * 13, [10.0] * 13, [10.0] * 13, [10.0] * 13)
+    with pytest.raises(Unreadable, match="weekend"):
+        bars_from_chart(payload, today=TODAY)
+    frame, counts = bars_from_chart(payload, today=TODAY, until=HELD_BACK_FROM)
+    assert counts["bars"] == len(frame) == sum(day < HELD_BACK_FROM for day in days) and frame["date"].max() < HELD_BACK_FROM
+    later = _payload(_sessions("2023-11-20", 12), [10.0] * 12, [10.0] * 12, [10.0] * 12, [10.0] * 11 + [0.0])
+    assert len(bars_from_chart(later, today=TODAY, until=HELD_BACK_FROM)[0]) == 9
+    # the gathering day still cuts when it is the earlier of the two
+    assert len(bars_from_chart(later, today=date(2023, 11, 22), until=HELD_BACK_FROM)[0]) == 2
+
+
+def test_a_price_that_is_not_a_finite_number_is_a_missing_price() -> None:
+    days = _sessions("2010-01-04", 300)
+    highs: list = [10.0] * 300
+    highs[4] = float("inf")
+    opens: list = [10.0] * 300
+    opens[5] = "n/a"
+    frame, counts = bars_from_chart(_payload(days, opens, highs, [10.0] * 300, [10.0] * 300, volumes=[5, -3, *[7] * 298]), today=TODAY)
+    assert counts["missing"] == 2 and len(frame) == 298 and counts["volume_missing"] == 1 and list(frame["volume"][:2]) == [5.0, 0.0]
+    payload = _payload(days, [10.0] * 300, [10.0] * 300, [10.0] * 300, [10.0] * 300)
+    payload["chart"]["result"][0]["timestamp"][3] = "yesterday"
+    with pytest.raises(Unreadable, match="not a time"):
+        bars_from_chart(payload, today=TODAY)
+
+
+def test_a_price_ten_times_or_a_tenth_of_the_one_beside_it_leaves_the_stock_out() -> None:
+    days = _sessions("2010-01-04", 6)
+    flat = [10.0] * 6
+    for closes in ([10.0, 10.0, 0.09, 10.0, 10.0, 10.0], [10.0, 10.0, 10.0, 101.0, 101.0, 101.0]):
+        with pytest.raises(Unreadable, match="ten times or a tenth"):
+            bars_from_chart(_payload(days, closes, closes, closes, closes), today=TODAY)
+    with pytest.raises(Unreadable, match="ten times or a tenth"):
+        bars_from_chart(_payload(days, flat, [10.0, 10.0, 101.0, 10.0, 10.0, 10.0], flat, flat), today=TODAY)
+    with pytest.raises(Unreadable, match="ten times or a tenth"):
+        bars_from_chart(_payload(days, flat, flat, [10.0, 10.0, 0.9, 10.0, 10.0, 10.0], flat), today=TODAY)
+    # a real crash or a real jump is kept: a fall of 61% and a rise to nine times
+    hard = [10.0, 3.9, 3.9, 35.0, 35.0, 35.0]
+    assert len(bars_from_chart(_payload(days, hard, hard, hard, hard), today=TODAY)[0]) == 6
 
 
 # --- the runner -----------------------------------------------------------------------------
@@ -598,24 +885,66 @@ def _runner():
     return module
 
 
-def test_the_runner_reads_the_held_back_period_only_when_told_the_test_period_is_logged(tmp_path, monkeypatch, capsys) -> None:
+def _gather(directory: Path, payloads: dict[str, dict], gathered_on: str = "2026-12-12") -> dict:
+    """Raw files and the manifest that lists them, as ``fetch`` leaves them."""
+
+    import hashlib
+
+    (directory / "raw").mkdir(parents=True, exist_ok=True)
+    files = {}
+    for symbol, payload in payloads.items():
+        body = json.dumps(payload).encode()
+        (directory / "raw" / f"{symbol}.json").write_bytes(body)
+        files[symbol] = {"sha256": hashlib.sha256(body).hexdigest(), "bytes": len(body)}
+    manifest = {"gathered_on": gathered_on, "files": files}
+    (directory / "manifest.json").write_text(json.dumps(manifest))
+    return manifest
+
+
+def _walk_payload(count: int, start: str, seed: int = 11) -> tuple[list[date], dict]:
+    days = _sessions(start, count)
+    closes = list(40.0 * np.exp(np.cumsum(np.random.default_rng(seed).normal(0.0004, 0.02, count))))
+    opens = [closes[0], *closes[:-1]]
+    return days, _payload(days, opens, [max(o, c) * 1.01 for o, c in zip(opens, closes, strict=True)],
+                          [min(o, c) * 0.99 for o, c in zip(opens, closes, strict=True)], closes)
+
+
+def test_the_held_back_period_needs_the_flag_and_a_finished_test_period_report_by_this_code(tmp_path, monkeypatch, capsys) -> None:
     runner = _runner()
     called: list = []
     monkeypatch.setattr(runner, "run", lambda *args: called.append(("run", args)) or 0)
     monkeypatch.setattr(runner, "report", lambda *args: called.append(("report", args)) or 0)
-    for extra in (["run", "--period", "held_back"], ["report", "--held-back"]):
+    held = (["run", "--period", "held_back"], ["report", "--held-back"])
+
+    def attempt(extra: list[str]) -> int:
         monkeypatch.setattr("sys.argv", ["x", *extra, "--dir", str(tmp_path)])
-        assert runner.main() == 2
-    assert called == [] and "only after the test-period figures" in capsys.readouterr().out
-    monkeypatch.setattr("sys.argv", ["x", "run", "--period", "held_back", "--dir", str(tmp_path), "--test-period-logged"])
-    assert runner.main() == 0 and called[0][0] == "run"
-    monkeypatch.setattr("sys.argv", ["x", "report", "--dir", str(tmp_path)])
-    assert runner.main() == 0 and called[1] == ("report", (tmp_path, "outside", False))
+        return runner.main()
+
+    # no flag
+    assert [attempt(extra) for extra in held] == [2, 2] and called == []
+    assert "only after the test-period figures" in capsys.readouterr().out
+    # the flag alone: no finished test-period report is saved
+    assert [attempt([*extra, "--test-period-logged"]) for extra in held] == [2, 2] and called == []
+    assert "no finished test-period report" in capsys.readouterr().out
+    # an unfinished report, and one by other code, are not enough
+    for saved in ({"complete": False, "code": runner.code_stamp()}, {"complete": True, "code": "other"}, ["complete"]):
+        (tmp_path / "report_outside.json").write_text(json.dumps(saved))
+        assert [attempt([*extra, "--test-period-logged"]) for extra in held] == [2, 2] and called == []
+    (tmp_path / "report_outside.json").write_text(json.dumps({"complete": True, "code": runner.code_stamp()}))
+    assert [attempt([*extra, "--test-period-logged"]) for extra in held] == [0, 0]
+    assert called == [("run", (tmp_path, "held_back", "outside", 4, 3600.0)), ("report", (tmp_path, "outside", True))]
+    # the finished report must be the group's own
+    assert attempt(["run", "--period", "held_back", "--group", "own", "--test-period-logged"]) == 2
+    # the test period needs neither
+    assert attempt(["report"]) == 0 and called[-1] == ("report", (tmp_path, "outside", False))
 
 
 def test_the_fetch_keeps_each_answer_once_stops_after_three_failures_and_gives_up_after_three_tries(tmp_path, monkeypatch) -> None:
+    import hashlib
+    import http.client
+
     runner = _runner()
-    monkeypatch.setattr(runner, "GROUPS", {"outside": lambda: ["AA", "BB", "CC", "DD", "EE"], "own": lambda: ["FF"]})
+    monkeypatch.setattr(runner, "GROUPS", {"outside": lambda: ["AA", "BB", "CC", "DD", "EE"], "own": lambda: ["FF", "GG"]})
     monkeypatch.setattr(runner.time, "sleep", lambda seconds: None)
     asked: list[str] = []
     good = json.dumps(_payload([date(2010, 1, 4)], [1], [1], [1], [1])).encode()
@@ -631,15 +960,16 @@ def test_the_fetch_keeps_each_answer_once_stops_after_three_failures_and_gives_u
             return False
 
         def read(self):
+            if self.body is None:
+                raise http.client.IncompleteRead(b"half")
             return self.body
 
     def urlopen(request, timeout):
         symbol = request.full_url.split("/chart/")[1].split("?")[0]
         asked.append(symbol)
-        if symbol == "AA":
-            return Answer(good)
-        if symbol == "FF":
-            return Answer(b'{"chart": {"result": null}}')
+        answers = {"AA": good, "FF": b'{"chart": {"result": null}}', "GG": b"[1, 2]", "EE": None}
+        if symbol in answers:
+            return Answer(answers[symbol])
         raise TimeoutError("refused")
 
     monkeypatch.setattr(runner.urllib.request, "urlopen", urlopen)
@@ -647,51 +977,193 @@ def test_the_fetch_keeps_each_answer_once_stops_after_three_failures_and_gives_u
     assert asked == ["AA", "BB", "CC", "DD"]  # three failures in a row stop the gathering
     manifest = json.loads((tmp_path / "manifest.json").read_text())
     assert list(manifest["files"]) == ["AA"] and (tmp_path / "raw/AA.json").read_bytes() == good
-    import hashlib
-
     assert manifest["files"]["AA"] == {"sha256": hashlib.sha256(good).hexdigest(), "bytes": len(good)}
-    for _ in range(3):
+    for _ in range(2):
         runner.fetch(tmp_path)
     # the stocks not tried yet are reached once the failed ones have had their three tries
-    assert json.loads((tmp_path / "tries.json").read_text()) == {"AA": 1, "BB": 3, "CC": 3, "DD": 3, "EE": 1, "FF": 1}
+    runner.fetch(tmp_path)
+    assert json.loads((tmp_path / "tries.json").read_text()) == {"AA": 1, "BB": 3, "CC": 3, "DD": 3, "EE": 1, "FF": 1, "GG": 1}
     for _ in range(4):
         runner.fetch(tmp_path)
-    # AA is never asked again; no stock is tried more than three times; an answer without a result is a failure
+    # AA is never asked again; no stock is tried more than three times; a body cut short, an answer
+    # without a result and an answer that is not a chart at all are each a failed try
     assert asked.count("AA") == 1 and all(asked.count(symbol) <= 3 for symbol in set(asked))
-    assert json.loads((tmp_path / "tries.json").read_text()) == {"AA": 1, "BB": 3, "CC": 3, "DD": 3, "EE": 3, "FF": 3}
-    assert "FF" in asked and list(json.loads((tmp_path / "manifest.json").read_text())["files"]) == ["AA"]
-    assert "period1=1104710400" in runner.CHART_URL.format(symbol="X", start=1104710400, end=1)
+    assert json.loads((tmp_path / "tries.json").read_text()) == {"AA": 1, "BB": 3, "CC": 3, "DD": 3, "EE": 3, "FF": 3, "GG": 3}
+    assert list(json.loads((tmp_path / "manifest.json").read_text())["files"]) == ["AA"]
 
 
-def test_the_runner_writes_one_file_a_stock_and_pools_them(tmp_path, monkeypatch, capsys) -> None:
+def test_one_stock_writes_what_it_ran_and_what_it_ran_on(tmp_path, monkeypatch) -> None:
     runner = _runner()
-    days = _sessions("2019-01-02", 1300)
-    rng = np.random.default_rng(11)
-    closes = list(40.0 * np.exp(np.cumsum(rng.normal(0.0004, 0.02, 1300))))
-    opens = [closes[0], *closes[:-1]]
-    payload = _payload(days, opens, [max(o, c) * 1.01 for o, c in zip(opens, closes, strict=True)],
-                       [min(o, c) * 0.99 for o, c in zip(opens, closes, strict=True)], closes)
-    (tmp_path / "raw").mkdir()
-    (tmp_path / "raw/AA.json").write_text(json.dumps(payload))
-    (tmp_path / "raw/BB.json").write_text(json.dumps(_payload([date(2010, 1, 9)], [1], [1], [1], [1])))  # a weekend bar
-    (tmp_path / "raw/CC.json").write_text(json.dumps(_payload(_sessions("2023-01-03", 300), [5] * 300, [5] * 300, [5] * 300, [5] * 300)))
-    (tmp_path / "manifest.json").write_text(json.dumps({"gathered_on": "2026-12-12", "files": {"AA": {}, "BB": {}, "CC": {}}}))
-    monkeypatch.setattr(runner, "GROUPS", {"outside": lambda: ["AA", "BB", "CC", "DD"], "own": lambda: []})
-    monkeypatch.setattr(runner.study_module, "KEYS", ("ma_crossover", "momentum_breakout"))
+    days, payload = _walk_payload(1300, "2019-01-02")
+    manifest = _gather(tmp_path, {
+        "AA": payload,
+        "BB": _payload([date(2010, 1, 9)], [1], [1], [1], [1]),  # a weekend bar
+        "CC": _payload(_sessions("2023-01-03", 300), [5] * 300, [5] * 300, [5] * 300, [5] * 300),  # too short
+        "DD": payload,
+    })
+    monkeypatch.setattr(runner.study_module, "KEYS", ("ma_crossover", "trend_following"))
     for symbol in ("AA", "BB", "CC"):
-        runner._one_stock(str(tmp_path), symbol, TEST, "2026-12-12")
+        assert runner._one_stock(str(tmp_path), symbol, TEST) == symbol
     one = json.loads((tmp_path / "test/AA.json").read_text())
-    assert set(one["trades"]) == {"ma_crossover", "momentum_breakout"} and one["no_run"] == [] and one["counts"]["bars"] == 1300
+    assert set(one["trades"]) == {"ma_crossover", "trend_following"} and one["errors"] == {} and "no_run" not in one
+    assert one["stamp"] == {"code": runner.code_stamp(), "raw": manifest["files"]["AA"]["sha256"], "gathered_on": "2026-12-12"}
+    assert one["parameters"] == runner.parameters_stamp(runner.default_settings()) and len(one["parameters"]) == 64
+    # the test period is read from its own bars: the count is the bars before the held-back date
+    assert one["counts"]["bars"] == sum(day < HELD_BACK_FROM for day in days) < 1300
     assert max(trade["entry"] for trade in one["trades"]["ma_crossover"]) < "2023-12-01"
     assert "weekend" in json.loads((tmp_path / "test/BB.json").read_text())["left_out"]
-    assert json.loads((tmp_path / "test/CC.json").read_text())["no_run"] == ["ma_crossover", "momentum_breakout"]
+    short = json.loads((tmp_path / "test/CC.json").read_text())
+    assert short["no_run"] is True and short["trades"] == {}
+    # a raw file that is no longer the one the manifest lists is left out, not run
+    (tmp_path / "raw/DD.json").write_text(json.dumps(_walk_payload(1300, "2019-01-02", seed=12)[1]))
+    runner._one_stock(str(tmp_path), "DD", TEST)
+    assert "not the one the manifest lists" in json.loads((tmp_path / "test/DD.json").read_text())["left_out"]
+    # anything else that goes wrong is written down and does not raise
+    monkeypatch.setattr(runner.study_module, "run_keys", lambda *args, **kwargs: 1 / 0)
+    assert runner._one_stock(str(tmp_path), "AA", TEST) == "AA"
+    failed = json.loads((tmp_path / "test/AA.json").read_text())
+    assert failed["failed"].startswith("ZeroDivisionError") and failed["trades"] == {}
+
+
+def test_a_result_is_run_again_unless_this_code_made_it_from_this_raw_file(tmp_path, monkeypatch, capsys) -> None:
+    from concurrent.futures import Future
+
+    runner = _runner()
+    manifest = _gather(tmp_path, {symbol: _payload([date(2010, 1, 4)], [1], [1], [1], [1], volumes=[index]) for index, symbol in enumerate("ABCDE")})
+    monkeypatch.setattr(runner, "GROUPS", {"outside": lambda: ["A", "B", "C", "D", "E", "F"], "own": lambda: []})
+    (tmp_path / "test").mkdir()
+    stamp = runner._stamp(manifest, "A")
+    (tmp_path / "test/A.json").write_text(json.dumps({"stamp": stamp}))  # made by this code from this file
+    (tmp_path / "test/B.json").write_text(json.dumps({"stamp": {**runner._stamp(manifest, "B"), "code": "older"}}))
+    (tmp_path / "test/C.json").write_text(json.dumps({"stamp": {**runner._stamp(manifest, "C"), "raw": "other"}}))
+    (tmp_path / "test/D.json").write_text('{"stamp": {"co')  # cut short
+    calls: list = []
+
+    class Inline:
+        def __init__(self, max_workers: int) -> None:
+            self.max_workers = max_workers
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def submit(self, function, *args):
+            future: Future = Future()
+            future.set_result(function(*args))
+            return future
+
+    monkeypatch.setattr(runner, "ProcessPoolExecutor", Inline)
+    monkeypatch.setattr(runner, "_one_stock", lambda *args: calls.append(args) or args[1])
+    # no time left: nothing is started, and the rest is reported as left
+    assert runner.run(tmp_path, TEST, "outside", 2, 0.0) == 0 and calls == []
+    assert "ran 0 stocks" in capsys.readouterr().out
+    assert runner.run(tmp_path, TEST, "outside", 2, 60.0) == 0
+    assert calls == [(str(tmp_path), symbol, "test") for symbol in ("B", "C", "D", "E")]  # not A; F was never fetched
+    assert runner._todo(tmp_path, TEST, "outside", manifest) == ["B", "C", "D", "E"]
+    assert runner.run(tmp_path / "empty", TEST, "outside", 1, 60.0) == 1  # nothing fetched
+
+
+def _result(runner, manifest: dict, symbol: str, period: str, trades: dict, **extra) -> dict:
+    return {
+        "symbol": symbol, "period": period, "stamp": runner._stamp(manifest, symbol), "trades": trades,
+        "errors": {}, "warnings": {}, "parameters": "p1",
+        "counts": {"bars": 1000, "missing": 1, "widened": 3, "volume_missing": 2}, "seconds": 0.0, **extra,
+    }
+
+
+def test_the_report_gives_marks_only_for_the_outside_stocks_and_only_when_every_stock_is_run(tmp_path, monkeypatch, capsys) -> None:
+    runner = _runner()
+    blank = _payload([date(2010, 1, 4)], [1], [1], [1], [1])
+    manifest = _gather(tmp_path, {symbol: {**blank, "n": index} for index, symbol in enumerate(["AA", "BB", "CC", "DD", "EE", "OO"])})
+    monkeypatch.setattr(runner, "GROUPS", {"outside": lambda: ["AA", "BB", "CC", "DD", "EE", "ZZ"], "own": lambda: ["OO"]})
+    good, quarters = _spread(0.2)
+    key, other = KEYS[0], KEYS[1]
+    files = {
+        "AA": _result(runner, manifest, "AA", "test", {key: _trades(good[:200], quarters[:200], symbol="AA")}, warnings={key: 2}),
+        "BB": _result(runner, manifest, "BB", "test", {key: _trades(good[200:], quarters[200:], symbol="BB")},
+                      errors={other: "ValueError: bad"}, warnings={key: 1}),
+        "CC": {"symbol": "CC", "period": "test", "stamp": runner._stamp(manifest, "CC"), "trades": {}, "left_out": "a bar dated on a weekend"},
+        "DD": {"symbol": "DD", "period": "test", "stamp": runner._stamp(manifest, "DD"), "trades": {}, "no_run": True,
+               "counts": {"bars": 300, "missing": 0, "widened": 0, "volume_missing": 0}, "parameters": "p1"},
+        "OO": _result(runner, manifest, "OO", "test", {key: _trades(good, quarters, symbol="OO")}),
+    }
+    (tmp_path / "test").mkdir()
+    for symbol, value in files.items():
+        (tmp_path / f"test/{symbol}.json").write_text(json.dumps(value))
+    # EE is fetched and not run yet: the figures are shown with no mark
+    runner.report(tmp_path, "outside", False)
+    saved = json.loads((tmp_path / "report_outside.json").read_text())
+    out = capsys.readouterr().out
+    assert saved["complete"] is False and saved["study"]["judged"] is False and "NOT COMPLETE" in out and "mark {" not in out
+    assert "met_test_mark" not in saved["study"] and "mark" not in saved["study"]["keys"][key]["test"]
+    assert saved["notes"]["test"]["not_run_yet"] == ["EE"]
+    # EE failed: every fetched stock now has a result, so the outside stocks are judged
+    (tmp_path / "test/EE.json").write_text(json.dumps(
+        {"symbol": "EE", "period": "test", "stamp": runner._stamp(manifest, "EE"), "trades": {}, "failed": "ZeroDivisionError: x"}
+    ))
     runner.report(tmp_path, "outside", False)
     saved = json.loads((tmp_path / "report_outside.json").read_text())
     note = saved["notes"]["test"]
-    assert saved["notes"]["not_fetched"] == ["DD"] and note["stocks_run"] == 1 and note["no_run"] == ["CC"]
-    assert list(note["left_out"]) == ["BB"] and note["not_run_yet"] == [] and note["bars"] == 1300
-    assert saved["study"]["keys"]["ma_crossover"]["test"]["trades"] == len(one["trades"]["ma_crossover"])
+    assert saved["complete"] is True and saved["code"] == runner.code_stamp() and saved["study"]["judged"] is True
+    assert saved["notes"]["not_fetched"] == ["ZZ"] and note["not_run_yet"] == []
+    assert (note["stocks_run"], note["bars"], note["missing"], note["widened"], note["volume_missing"]) == (2, 2000, 2, 6, 4)
+    assert note["left_out"] == {"CC": "a bar dated on a weekend"} and note["failed"] == {"EE": "ZeroDivisionError: x"}
+    assert note["no_run"] == ["DD"] and note["key_errors"] == {other: {"BB": "ValueError: bad"}}
+    assert note["warnings"] == {key: 3} and note["parameters"] == ["p1"]
+    figures = saved["study"]["keys"][key]["test"]
+    assert (figures["trades"], figures["stocks"]) == (400, 2) and saved["study"]["met_test_mark"] == [key]
     assert "passed" not in saved["study"] and "HELD_BACK" not in capsys.readouterr().out
-    # a second run does nothing for stocks that have a file
-    monkeypatch.setattr(runner, "_one_stock", lambda *args: pytest.fail("ran a stock twice"))
-    assert runner.run(tmp_path, TEST, "outside", 1, 60.0) == 0
+    # the bot's own stocks: the same figures, no mark, no pass, whatever they are
+    runner.report(tmp_path, "own", False)
+    own = json.loads((tmp_path / "report_own.json").read_text())
+    out = capsys.readouterr().out
+    assert own["complete"] is True and own["study"]["judged"] is False and "no mark and no pass" in out and "mark {" not in out
+    assert own["study"]["keys"][key]["test"]["trades"] == 400 and "met_test_mark" not in own["study"]
+    # stocks built with different strategy settings are not one study
+    files["BB"]["parameters"] = "p2"
+    (tmp_path / "test/BB.json").write_text(json.dumps(files["BB"]))
+    runner.report(tmp_path, "outside", False)
+    assert json.loads((tmp_path / "report_outside.json").read_text())["complete"] is False
+    # a result by other code is not pooled: it is a stock still to run
+    files["BB"]["parameters"] = "p1"
+    files["BB"]["stamp"] = {**files["BB"]["stamp"], "code": "older"}
+    (tmp_path / "test/BB.json").write_text(json.dumps(files["BB"]))
+    runner.report(tmp_path, "outside", False)
+    stale = json.loads((tmp_path / "report_outside.json").read_text())
+    assert stale["notes"]["test"]["not_run_yet"] == ["BB"] and stale["study"]["keys"][key]["test"]["trades"] == 200
+
+
+def test_the_settings_are_the_codes_whatever_the_work_sessions_environment(tmp_path, monkeypatch) -> None:
+    runner = _runner()
+    plain = runner.parameters_stamp(runner.default_settings())
+    monkeypatch.setenv("CONFLUENCE_MINIMUM_SCORE", "0.5")
+    monkeypatch.setenv("confluence_minimum_relative_volume", "3.0")
+    monkeypatch.setenv("MAX_RISK_PER_TRADE_PCT", "5")
+    (tmp_path / ".env").write_text("CONFLUENCE_MINIMUM_ADX=99\nCONFLUENCE_MINIMUM_SCORE=0.1\n")
+    monkeypatch.chdir(tmp_path)
+    settings = runner.default_settings()
+    assert runner.parameters_stamp(settings) == plain
+    assert (settings.confluence_minimum_score, settings.confluence_minimum_relative_volume, settings.max_risk_per_trade_pct) == (0.84, 1.25, 1.0)
+    # and the stamp does notice a setting that moved
+    moved = make_settings(tmp_path, confluence_minimum_score=0.5)
+    assert runner.parameters_stamp(moved) != plain
+
+
+def test_a_result_file_is_whole_or_absent_and_the_code_stamp_follows_the_code(tmp_path, monkeypatch) -> None:
+    runner = _runner()
+    target = tmp_path / "out" / "X.json"
+    runner._write(target, {"a": 1})
+    assert json.loads(target.read_text()) == {"a": 1} and [path.name for path in target.parent.iterdir()] == ["X.json"]
+    with pytest.raises(TypeError):
+        runner._write(target, {"a": object()})  # cannot be written: the old file stands
+    assert json.loads(target.read_text()) == {"a": 1}
+    (tmp_path / "one.py").write_text("x = 1\n")
+    (tmp_path / "two.py").write_text("y = 2\n")
+    monkeypatch.setattr(runner, "ROOT", tmp_path)
+    monkeypatch.setattr(runner, "CODE_FILES", ("one.py", "two.py"))
+    before = runner.code_stamp()
+    (tmp_path / "two.py").write_text("y = 3\n")
+    assert runner.code_stamp() != before and len(before) == 64
+    assert _runner().CODE_FILES == ("app/research/wide_universe.py", "scripts/research_wide_universe.py")
