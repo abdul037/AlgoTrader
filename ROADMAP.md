@@ -90,7 +90,8 @@ daily losing keys goes to the operator with the 12-18 reading.
 **Stage 3, first item (2026-12-10):** a test for what the practice lane already trades without
 one, its four intraday short keys. Research and display only, behind
 `backtest_intraday_short_research_enabled`; results in the review's `short_research` section
-(OPS_LOG 2026-12-10). Readings fill in a symbol a pass; none conclusive on 12-11.
+(OPS_LOG 2026-12-10). Readings fill in a symbol a pass; none conclusive on 12-11; the 12-12
+reading is under "Stage 3 after four items" below.
 
 **Stage 3, candidate 2 (2026-12-11): failed.** Trend-following across ten funds on the
 published 10-month rule, with its test and pass mark written down before any price was seen
@@ -98,8 +99,26 @@ published 10-month rule, with its test and pass mark written down before any pri
 worst fall -11.15% against -50.78%, return per unit of risk 0.1918 against 0.1854). The 36
 months held back, 2023-12 to 2026-11: return per unit of risk 0.3642 against SPY's 0.4341, so
 the mark, which needed both periods, is not met. Steadier than SPY and about half the return;
-no evidence it is better. Next candidate proposed, not started: a repaired post-earnings
-strategy.
+no evidence it is better.
+
+**Stage 3, candidate 3 (2026-12-12): failed.** The drift after an earnings surprise, as an
+event study on the bot's 22 stocks with Yahoo's report history (rules and mark fixed 12-11
+before any figure; OPS_LOG 2026-12-12). Test period, entries 2002-04 to 2023-11: 960 events;
+bought at the first close after a surprise of +5% or more and held 15 sessions they made
++0.91% against SPY's +0.43%, but -0.32% against the same stock's own average 15 sessions
+(range -1.18% to +0.55%), so the mark's "whole range above zero" is not met. Held back, 126
+events: +0.38% excess, range -1.44% to +2.21%. `app/strategies/pead.py` stays inert.
+
+**Stage 3, candidate 4 (2026-12-12): failed.** The turn of the month on SPY (last session of
+a month and the first three of the next; OPS_LOG 2026-12-12). Test period 1993-02 to 2023-11:
++2.18% a year against SPY's 9.88%, return per unit of risk 0.0944 against 0.2044. Held back
+2023-12 to 2026-11: 1.71% a year against 18.53%, 0.0796 against 0.4341, and a larger worst
+fall than SPY's. Failed in both periods.
+
+**Stage 3 after four items (2026-12-12):** nothing has passed. The intraday short research now
+covers 19 to 24 symbols a key: one key clearly losing, three unclear, none above zero with its
+range. Each further idea is read on much the same years, so a pass from here is discounted.
+The end-of-February checkpoint stands.
 
 ---
 

@@ -88,6 +88,33 @@ without explicit operator sign-off recorded here.
     on this list. The caveat about the 59 early-morning stamps could only have flattered the
     figure, and it is negative as it stands.
   - The held-back period is read once after this entry is pushed, for the record only.
+- **Candidate 3, the held-back period, read once at 06:21:20 UTC (after `83f1981` was
+  pushed).** Entries 2024-01-26 to 2026-11-18: 126 events in 12 quarters, 21 stocks (ADBE had
+  no surprise of +5% in it). Mean net return +1.821%, 61.1% gained; SPY over the same windows
+  +1.113%. Excess over the stock's own mean window: +0.382% as the mean of the quarters, range
+  -1.444% to +2.209% (+0.636% over events). Its two held-back parts are met (excess positive,
+  above SPY), on 12 quarters with a range four times as wide as the figure. **Verdict:
+  candidate 3 fails: the mark needs the test period, and 87 quarters there say no drift.** It
+  is not rescued with another threshold, window or stock list; `app/strategies/pead.py` stays
+  without an earnings source and does not trade. The routes stay as read-only records.
+- **After the runs (06:21:32 UTC):** ready, worker running, no restart, no worker error, no
+  error line in the new deployment's log. The log carries the three lines the routes write
+  (`turn_of_month held-back period read` 06:18:40, `earnings_drift set sealed: 22 stocks, 0
+  failed` 06:20:57, `earnings_drift held-back period read` 06:21:20). The probe asked Yahoo
+  once for each stock's prices and report table and for SPY's prices; nothing was refused.
+- **The intraday short research, read 06:12 UTC for the 12-18 review** (computed 05:11 UTC;
+  19 to 24 of the 25 symbols now, against 6 to 7 on 12-11):
+  - `vwap_reclaim:short:5m`: -0.051R over 1,147 trades, range -0.087 to -0.014, 19 symbols:
+    **clearly losing**.
+  - `intraday_vwap_trend:short:15m`: -0.025R over 1,163, range -0.061 to +0.010, 23 symbols:
+    unclear, leaning below zero.
+  - `vwap_reclaim:short:10m`: -0.008R over 959, range -0.048 to +0.032, 24 symbols: unclear.
+  - `vwap_reclaim:short:15m`: +0.011R over 737, range -0.038 to +0.060, 23 symbols: unclear.
+  - None shows an edge; the small positive readings of 12-11 were the first six symbols.
+- **Where stage 3 stands:** candidate 2 (fund trend) failed on the held-back period;
+  candidates 3 and 4 failed on the test period; the lane's intraday shorts have no key above
+  zero with its range. Four ideas have now been read on much the same years, so a later pass
+  has to be discounted for that. No rule, gate or setting was changed by any of this.
 
 ## 2026-12-11 (Fri) — operator: keep the SPY holding, keep on stage 3; leverage; candidate 2 fixed before its test
 
