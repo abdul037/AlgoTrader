@@ -122,7 +122,7 @@ def _flat(count: int = 600, start: str = "2010-01-04", price: float = 100.0) -> 
 
 
 def test_the_rules_are_the_ones_fixed_before_the_test() -> None:
-    assert [wide.FIRST_BAR, wide.HELD_BACK_FROM] == [date(2005, 1, 3), date(2023, 12, 1)]
+    assert [date(2005, 1, 3), date(2023, 12, 1)] == [wide.FIRST_BAR, wide.HELD_BACK_FROM]
     assert (wide.WARMUP_BARS, wide.MIN_TEST_BARS, wide.MAX_MISSING_SHARE) == (250, 500, 0.01)
     assert (wide.START_CASH, wide.RISK_PCT) == (10_000.0, 1.0)
     assert (wide.MIN_TRADES, wide.MIN_MEAN_R, wide.Z) == (200, 0.03, 3.0)
