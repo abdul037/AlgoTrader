@@ -128,7 +128,7 @@ without explicit operator sign-off recorded here.
   about +0.04R over about 200 trades) are real or noise. Its list, primary key and pass mark
   go into this log before any figure is seen. A one-shot task (12-12 07:30 UTC) starts the
   write-up; it stops if the operator says otherwise.
-- **Stage 3, candidate 5, fixed here before any price or result is seen (08:30 UTC).** No
+- **Stage 3, candidate 5, fixed here before any price or result is seen (07:40 UTC).** No
   reply from the operator since the 06:30 report, so the work goes on as told.
   - **The question.** On the bot's own stocks the daily keys read between -0.08R and +0.02R
     with ranges of -/+0.06R to -/+0.18R (review of 07:16 UTC: 11 unclear, 1 clearly losing, 7
@@ -139,7 +139,7 @@ without explicit operator sign-off recorded here.
     on the bot as research rows beside the gate's. Reading the code changed that, for two
     reasons, with no figure seen: the bot's daily data is 500 bars (two years), so 177 more
     stocks would still leave ranges near -/+0.07R; and the work session can now reach Yahoo's
-    daily history itself (checked 07:40 UTC on one stock, structure only, no price read). So
+    daily history itself (checked 07:35 UTC on one stock, structure only, no price read). So
     the study runs offline in the work session with the repository's own engine and
     strategies. **Nothing is deployed and nothing on the bot changes.**
   - **Stocks, fixed.** The repository's own 200-stock list (`app/universe/us_stocks.py`,
