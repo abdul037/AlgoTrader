@@ -35,6 +35,10 @@ without explicit operator sign-off recorded here.
   20:54:16 UTC at the session-end flatten, +$6.73. The lane's table had not counted it at
   20:58 UTC (22 closed, 5 won, -$2,111.65 there; 23, 6, -$2,104.92 with it). Paper holds six
   again. REAL MONEY: no trade; value $9,565.43 at 20:56 UTC. No fault, no safety event.
+- **Safety check, 12-12 04:41 UTC:** quiet. Build `50456bf`, worker running, no restart, no
+  worker error, reconciliation ok, not halted, kill switch off. The only error lines in 24
+  hours: one eToro read timeout at 13:11:44 UTC on 12-11 (the backup-stop check), which halted
+  nothing. Six paper positions, all accounted for; eToro PYPL and SPY, value $9,560.88.
 - **Operator, about 06:40 UTC, asked "why aren't we making money".** Answered with the figures
   of that hour: eToro $9,502.57 against about $10,000 on 10-04 (-5.0%); SPY 769.65 (10-02 close)
   to 703.47 (12-10 close), -8.6%, -2.9% on 12-10 alone; the SPY holding cost $5,975.24 for
