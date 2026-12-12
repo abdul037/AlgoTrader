@@ -70,6 +70,24 @@ without explicit operator sign-off recorded here.
     per-report detail, so (b) is a caveat on any narrow pass, not something checked.
   - 960 test events is enough: the candidate is testable. Next: seal, the test period, its
     log entry, then the held-back period once.
+- **Candidate 3: the set sealed 06:20:56 UTC (the same 22 stocks, 1,995 reports, 1,086
+  events as the probe), and the test period read 06:20:57, logged here before the held-back
+  period is read.**
+  - Entries 2002-04-17 to 2023-11-22: 960 events in 87 quarters, 22 stocks.
+  - Mean net return of an event over its 15 sessions: +0.912%; 53.7% of events gained. SPY
+    over the same windows at the same costs: +0.425%.
+  - Excess over the same stock's own mean 15-session return: **-0.316%** as the mean of the
+    quarters, range -1.182% to +0.550% (-0.257% as a plain mean over events).
+  - The mark: at least 200 events, yes; above SPY over the same windows, yes; the whole range
+    of the excess above zero, **no**: its middle is below zero. **The test period is not
+    passed, so candidate 3 does not pass whatever the held-back period shows.**
+  - What it says: these stocks beat SPY over an average 15 sessions anyway (they are today's
+    survivors, which is what the control is for); the 15 sessions after a surprise of +5% or
+    more were no better for them than any other 15 sessions. Buying a day after the report,
+    which is the only entry that does not use the report day's own jump, earned nothing extra
+    on this list. The caveat about the 59 early-morning stamps could only have flattered the
+    figure, and it is negative as it stands.
+  - The held-back period is read once after this entry is pushed, for the record only.
 
 ## 2026-12-11 (Fri) — operator: keep the SPY holding, keep on stage 3; leverage; candidate 2 fixed before its test
 
