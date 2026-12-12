@@ -102,6 +102,13 @@ without explicit operator sign-off recorded here.
   (`turn_of_month held-back period read` 06:18:40, `earnings_drift set sealed: 22 stocks, 0
   failed` 06:20:57, `earnings_drift held-back period read` 06:21:20). The probe asked Yahoo
   once for each stock's prices and report table and for SPY's prices; nothing was refused.
+- **The one timeout after the restart.** The second cadence run (started 06:19:57, the first
+  with the slow reconciliation after a restart, and the ledger cycle in it, done 06:21:09) hit
+  the 240 s cap at 06:23:57: the known case (12-10, 11-30), one line at error level, no worker
+  restart. Reconciliation ok at 06:24:30; the next run (06:25:04) finished clean and the job's
+  error cleared by 06:26:11. The probe had ended four seconds before that run began and the
+  study calls took about a second each, so they are not its cause. Paper positions unchanged
+  (six), eToro unchanged (PYPL, SPY, cash $2,990.20, value $9,560.88).
 - **The intraday short research, read 06:12 UTC for the 12-18 review** (computed 05:11 UTC;
   19 to 24 of the 25 symbols now, against 6 to 7 on 12-11):
   - `vwap_reclaim:short:5m`: -0.051R over 1,147 trades, range -0.087 to -0.014, 19 symbols:
