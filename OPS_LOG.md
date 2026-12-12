@@ -128,6 +128,90 @@ without explicit operator sign-off recorded here.
   about +0.04R over about 200 trades) are real or noise. Its list, primary key and pass mark
   go into this log before any figure is seen. A one-shot task (12-12 07:30 UTC) starts the
   write-up; it stops if the operator says otherwise.
+- **Stage 3, candidate 5, fixed here before any price or result is seen (08:30 UTC).** No
+  reply from the operator since the 06:30 report, so the work goes on as told.
+  - **The question.** On the bot's own stocks the daily keys read between -0.08R and +0.02R
+    with ranges of -/+0.06R to -/+0.18R (review of 07:16 UTC: 11 unclear, 1 clearly losing, 7
+    with too few trades). About 200 trades a key cannot tell +0.04R from nothing. This test
+    runs the same strategies on stocks and years they have never been read on, with enough
+    trades to tell.
+  - **Where it runs, and a change from the note that queued it.** That note said to build it
+    on the bot as research rows beside the gate's. Reading the code changed that, for two
+    reasons, with no figure seen: the bot's daily data is 500 bars (two years), so 177 more
+    stocks would still leave ranges near -/+0.07R; and the work session can now reach Yahoo's
+    daily history itself (checked 07:40 UTC on one stock, structure only, no price read). So
+    the study runs offline in the work session with the repository's own engine and
+    strategies. **Nothing is deployed and nothing on the bot changes.**
+  - **Stocks, fixed.** The repository's own 200-stock list (`app/universe/us_stocks.py`,
+    last changed 2026-10-18) less the 22 stocks the bot trades (the list the earnings probe
+    printed this morning) and less GOOG (one company with GOOGL): 177 stocks, none chosen by
+    me or by any result. BRK.B is asked for as BRK-B. They are today's large companies, so
+    they are survivors; see the control below.
+  - **Prices.** Yahoo daily bars from 2005-01-03, sessions before 2026-12-12 only, each bar's
+    open, high, low and close scaled by Yahoo's adjusted close over its close (splits and
+    dividends in). Fetched once and kept; each file's SHA-256 goes in this log. Left out and
+    listed: a stock that cannot be fetched in three spaced tries; one with more than 1% of
+    its bars missing a price; one with a price at or below zero or a bar dated on a weekend.
+    A bar whose high or low does not contain its open and close after scaling is widened to
+    contain them, and counted.
+  - **Engine and costs: the bot's daily evidence run, unchanged.** `BacktestEngine`, $10,000,
+    1% risk a trade, fill at the next bar's open, stops and targets inside the bar with the
+    worse of the level and the open, one position a stock and strategy, the strategies'
+    default settings as the code has them (a setting changed in Railway is not known to me
+    and is not used). Costs as that run charges them: 10 basis points of spread a round
+    trip, $1 a side, and its overnight charge of 0.015% of the position a calendar day,
+    tripled over a weekend. A real unleveraged eToro stock position pays no overnight
+    charge; it is kept because the gate keeps it, and its size is reported.
+  - **One difference from the gate's number, on purpose.** The gate's daily backtest cuts
+    every position at the end of a 14-day fold. Here each stock is run straight through, so
+    a position ends at its stop, its target, the strategy's own exit or its time limit, as a
+    paper position does. The figures are the strategies as they would trade, not a re-run of
+    the gate's reading. Like the gate's backtest it scores every signal a strategy emits; the
+    live bot takes a subset.
+  - **Keys.** The 17 daily strategies that can trade from one stock's bars:
+    `atr_donchian_trend_breakout`, `connors_rsi2_reversion`, `ema_trend_stack`,
+    `inside_bar_narrow_range_breakout`, `ma_crossover`, `mean_reversion`, `momentum_breakout`,
+    `multi_timeframe_trend_pullback`, `overnight_drift`, `pullback_trend`,
+    `regime_aligned_trend_continuation`, `regime_filtered_mean_reversion`,
+    `relative_strength_momentum`, `rsi_trend_continuation`, `rsi_vwap_ema_confluence`,
+    `trend_following`, `volatility_contraction_breakout`. Left out: `pairs_stat_arb` (needs a
+    second stock) and `post_earnings_drift` (no earnings source; candidate 3 covered it).
+    All 17 are judged, each on its own, and the mark below is set for 17 tries.
+  - **Periods.** Test period: bars before 2023-12-01; the first 250 bars of a stock are
+    warm-up and are not traded; a stock with fewer than 500 bars before 2023-12-01 has no
+    test-period run. A position open at the last test bar is closed at that close. Held
+    back: trading from 2023-12-01 (or the stock's 251st bar if later) with the earlier bars
+    as warm-up only; run and read once, after the test-period figures are in this log. The
+    test-period run is given bars before 2023-12-01 and nothing else.
+  - **A trade's result in R:** its result in dollars over 1% of the account before that
+    trade's entry ($10,000 plus the results of the stock's earlier trades in that run), the
+    gate's unit kept true over a long run.
+  - **The control for survivors.** These stocks rose over these years, so any strategy that
+    is simply long earns their drift. For each trade the drift is taken out: the position's
+    size times the stock's own average daily return over the traded bars of that period,
+    compounded over the sessions held (open to open; half a session more when the exit is
+    inside a bar, one more when it is at a close). What is left is the trade's excess, in the
+    same R. A strategy with no timing skill has an excess of about minus its costs.
+  - **Error range.** Trades bunch in time, so the unit is the calendar quarter of the entry:
+    the standard error of a key's mean is the cluster-robust one over quarters.
+  - **Pass mark, per key, set for 17 tries.** Test period: at least 200 trades; mean result
+    at least +0.03R after costs (the eToro gate's own floor); and the mean excess less 3.0
+    standard errors above zero (3.0 and not 1.96 because 17 keys are tried: one in twenty
+    chances over the whole family, not for each key). Held back, for a key that met those:
+    mean result above zero and mean excess above zero. Candidate 5 passes if at least one
+    key meets all of it.
+  - **What the outcomes mean.** A key that passes earns a practice-money trial (stage 4)
+    and is put to the operator; nothing goes to real money from a backtest. A key whose
+    mean result plus 3.0 standard errors is below zero is clearly losing on fresh data and
+    is put to the operator for the stage 2 decision (which keys stop placing paper trades
+    is the operator's). Everything else stays unproven.
+  - **Also reported, with no mark and no pass possible from it:** the same figures on the
+    bot's own 22 stocks; for each key the mean sessions held and the overnight charge in R.
+  - **The caution, again.** Candidates 2, 3 and 4 were read on these years. This one differs
+    in kind (the bot's existing rules, unchanged, on other stocks), but it is 17 more tries,
+    which is why the mark asks for 3.0 standard errors.
+  - Before any run: tests for the arithmetic, an independent review and a mutation check, as
+    for the earlier candidates.
 
 ## 2026-12-11 (Fri) — operator: keep the SPY holding, keep on stage 3; leverage; candidate 2 fixed before its test
 
