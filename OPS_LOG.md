@@ -12,6 +12,33 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-12 (Sat) — stage 3, candidates 3 and 4 deployed and run (markets closed)
+
+- **Deploy.** Before it: the work branch clean at `44f8dba`; the full suite green on `bfb31b4`
+  (2331 passed, 6 skipped, 0 failed) and the five commits after it change OPS_LOG only; the
+  deploy branch (`50456bf`) an ancestor; the live bot ready, no restart, no error. Pushed
+  06:11:27 UTC as a fast-forward, `50456bf..44f8dba`; the image built with `lxml`; served from
+  06:17:00 (deployment `29cab258`). After it: ready, database and scheduler ok, worker running,
+  no restart, no error; automation `paper`, real trading off, not paused; reconciliation ok
+  with the six paper positions. No setting changed.
+- **Candidate 4, the turn of the month on SPY: the test period, read 06:17:35 UTC, logged
+  here before the held-back period is read.**
+  - Data: SPY daily closes with dividends, 1993-01-29 to 2026-12-11, 8,526 rows, none filled;
+    the rule holds SPY on 19.0% of sessions. SPY's own yearly figures in the output agree with
+    its published record to the first decimal for every year (1994 +0.4, 1995 +38.0, 2000
+    -9.7, 2002 -21.6, 2008 -36.8, 2013 +32.3, 2019 +31.2, 2022 -18.2 among them), so the prices
+    are right.
+  - 1993-02 to 2023-11, 370 months, 739 trades. The rule: +94.29% (2.18% a year), return per
+    unit of risk 0.0944, worst fall -18.73%, $10,000 to $19,429.42. SPY held: +1,728.79% (9.88%
+    a year), 0.2044, -50.78%, $182,879.18. The rule's month fell short of SPY's by 0.68% on
+    average (range -1.084% to -0.276%).
+  - The mark: return positive, yes; worst fall smaller than SPY's, yes; return per unit of
+    risk above SPY's, **no** (0.0944 against 0.2044). **The test period is not passed, so
+    candidate 4 does not pass whatever the held-back period shows.** It lost money in 12 of
+    the 31 years, and in 13 of the 18 since 2006 it made under 3% or lost: the fading the
+    pre-registration expected, with about 1.4% a year of costs on top.
+  - The held-back period is read once after this entry is pushed, for the record only.
+
 ## 2026-12-11 (Fri) — operator: keep the SPY holding, keep on stage 3; leverage; candidate 2 fixed before its test
 
 - The 04:41 UTC safety check is in the 12-10 entry (quiet).
