@@ -38,6 +38,38 @@ without explicit operator sign-off recorded here.
     the 31 years, and in 13 of the 18 since 2006 it made under 3% or lost: the fading the
     pre-registration expected, with about 1.4% a year of costs on top.
   - The held-back period is read once after this entry is pushed, for the record only.
+- **Candidate 4, the held-back period, read once at 06:18:40 UTC (after `f8672d1` was pushed).**
+  2023-12 to 2026-11, 36 months, 72 trades. The rule: +5.21% (1.71% a year), return per unit
+  of risk 0.0796, worst fall -10.67%. SPY held: +66.51% (18.53% a year), 0.4341, -7.58% (the
+  same SPY figures as candidate 2's held-back period, as they must be). The mark: return
+  positive, yes; per unit of risk above SPY's, no; worst fall smaller, no. Years: 2024 -5.9%
+  against SPY's +24.9%, 2025 0.0% against +17.7%, 2026 to November +12.3% against +8.3%.
+  Costs over the whole history: $7,090.22. **Verdict: candidate 4 fails in both periods.** It
+  is not retried with another window or another fund; the route stays as a read-only record.
+- **Candidate 3, the drift after an earnings surprise: coverage, from one probe at 06:18:53
+  UTC (about 60 s), logged here before the set is sealed and before any return is read.**
+  - Yahoo answered the bot for every stock: universe 22 (AAPL, ADBE, AMD, AMZN, AVGO, BAC,
+    COST, CRM, CSCO, DIS, GOOGL, INTC, JPM, META, MSFT, NFLX, NVDA, PYPL, QCOM, TSLA, WMT, XOM),
+    nothing pending, nothing failed, none left out. Prices to the 12-11 close for all.
+  - Reports: 1,995, each with a clock time. 17 stocks reach back to 2002 (97 to 99 reports,
+    the source's limit of 100); CRM and GOOGL to 2004, AVGO to 2009, TSLA to 2010, META to
+    2012, PYPL to 2015. Events (surprise +5% or more): 1,086, of which 960 enter before
+    2023-12-01 (the test needs 200) and 126 after. Per stock 23 (AVGO, WMT) to 71 (NVDA).
+  - Stamps by New York hour: 16:00 to 17:59, 1,477 (74%); 06:00 to 09:59, 427 (21%); 01:00
+    to 05:59, 59 (3%, 53 of them at 03 and 04); 11:00 to 15:59, 14; 18:00 to 21:59, 18;
+    midnight, none. That is the shape the entry rule assumes (New York clock time, clustered
+    before the open and at the close; four of the 22 report before the open and 18 after it,
+    which is about that split), not a shifted clock: read as UTC the close cluster would sit
+    at 20 to 21 and it does not.
+  - Two things the stamps cannot settle, stated before the result: (a) 1,454 stamps fall in
+    the 16:00 hour; if some are a stand-in for "time unknown", the rule enters those a
+    session later than it could have, which loses return and never borrows it; (b) the 59
+    stamps between 01:00 and 05:59 count as known that session; if any of those were in
+    truth after-close reports with a wrong clock, their events are entered a session early
+    and earn the report day's own jump, which would flatter the figure. The probe returns no
+    per-report detail, so (b) is a caveat on any narrow pass, not something checked.
+  - 960 test events is enough: the candidate is testable. Next: seal, the test period, its
+    log entry, then the held-back period once.
 
 ## 2026-12-11 (Fri) — operator: keep the SPY holding, keep on stage 3; leverage; candidate 2 fixed before its test
 
