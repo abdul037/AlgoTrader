@@ -213,7 +213,7 @@ without explicit operator sign-off recorded here.
   - Before any run: tests for the arithmetic, an independent review and a mutation check, as
     for the earlier candidates.
 - **Candidate 5: the prices gathered, the two checks, and the readings fixed after them, still
-  before any price has been run through the study (10:00 UTC).**
+  before any price has been run through the study (09:10 UTC).**
   - Gathered once, 07:47 to 07:54 UTC: 198 of the 199 histories (177 outside, 22 own). MMC
     answered "not found" on each of its three spaced tries (its ticker has probably changed)
     and is left out, as the rule says: 176 outside stocks. The answers are kept as they came;
