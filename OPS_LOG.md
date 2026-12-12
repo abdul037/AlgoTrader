@@ -122,6 +122,12 @@ without explicit operator sign-off recorded here.
   candidates 3 and 4 failed on the test period; the lane's intraday shorts have no key above
   zero with its range. Four ideas have now been read on much the same years, so a later pass
   has to be discounted for that. No rule, gate or setting was changed by any of this.
+- **Next, told to the operator with the results:** candidate 5 is not another new rule on
+  the same years but the bot's own daily strategies on stocks outside its 25-symbol universe,
+  research only: fresh data, to settle whether the few small positive daily readings (best
+  about +0.04R over about 200 trades) are real or noise. Its list, primary key and pass mark
+  go into this log before any figure is seen. A one-shot task (12-12 07:30 UTC) starts the
+  write-up; it stops if the operator says otherwise.
 
 ## 2026-12-11 (Fri) — operator: keep the SPY holding, keep on stage 3; leverage; candidate 2 fixed before its test
 
