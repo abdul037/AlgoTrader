@@ -12,6 +12,36 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-13 (Sun) — the safety switch tripped on an Alpaca outage on Saturday evening and cleared itself
+
+- **Safety check, 04:41 UTC: one event in the last 24 hours, over before the check.**
+  - 12-12, about 19:16 UTC (23:16 Dubai): the paper broker's API (`paper-api.alpaca.markets`)
+    stopped answering (connection timeouts). The reconciliation failed on it, the circuit
+    breaker set the kill switch (`reconciliation_error`), and every cadence tick from
+    19:16:18 ran as `deferred=paused`.
+  - While it lasted the two steps that still run when paused (the intraday flatten check and
+    the max-hold check) each waited about 134 s for Alpaca, so the cadence job hit its 240 s
+    cap 16 times, 19:23:58 to 21:28:19 UTC. No worker restart.
+  - 21:30:57 UTC (01:30 Dubai, Sunday): reconciliation came back clean and the automation
+    resumed by itself (`auto-recovered: reconciliation clean after reconciliation_error`).
+    Ticks have been normal since 21:31:24; at 04:41 UTC reconciliation ok, kill switch off,
+    not paused, worker running, heartbeat fresh.
+  - What it touched: nothing. Markets were closed. PAPER: the six positions are unchanged
+    (WMT, NFLX short, AMZN, CSCO, ADBE, META) and their stops sit at the broker. REAL MONEY:
+    eToro not halted, PYPL and SPY unchanged, cash $2,990.20, value $9,560.88; the SPY
+    reserve shows no error. Whether the fault was Alpaca's or the network between is not
+    known from here. Build `44f8dba`, deployed 12-12 06:17 UTC, thirteen hours before it.
+  - Seen in it, not changed: the flatten and max-hold checks call Alpaca with no connect
+    timeout, so an Alpaca outage costs each paused tick about 270 s. On a trading day the
+    kill switch would already have stopped new entries; the cost would be late ticks, not
+    trades. A short connect timeout on those two calls is put to the operator as a
+    reliability fix (no trading rule in it).
+- **Candidate 5 (stage 3), where it stands:** the corrected code is on the work branch
+  (`76d1743`, full suite 2427 passed, 6 skipped, 0 failed). The second review and the second
+  mutation check were cut off on 12-12 at about 09:30 UTC when the work session ran out of
+  its usage allowance, and the session did not run again until this check. No price has been
+  run through the study. They are taken up again now.
+
 ## 2026-12-12 (Sat) — stage 3, candidates 3 and 4 deployed and run (markets closed)
 
 - **Deploy.** Before it: the work branch clean at `44f8dba`; the full suite green on `bfb31b4`
