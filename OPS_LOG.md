@@ -121,6 +121,11 @@ without explicit operator sign-off recorded here.
   - Unchanged: the 177 stocks, the 17 keys, the periods, the engine, the costs, the R unit,
     the quarter as the unit of error, 3.0 standard errors, the +0.03R floor, 20 quarters,
     the held-back rule, what a pass and a clear loss mean.
+  - Checks of the fixed code (`40496cf` and its tests): full suite 2473 passed, 6 skipped,
+    0 failed; 31 deliberate breakages of the new rules, 28 caught at first, the other 3 by
+    three tests added for them (an open screened against the close before alone, the +75%
+    warning line, the held-back missing-price rule through the runner); 145 tests for the
+    study in all. Next: the test-period run on the 176 outside stocks.
 
 ## 2026-12-13 (Sun) — the safety switch tripped on an Alpaca outage on Saturday evening and cleared itself
 

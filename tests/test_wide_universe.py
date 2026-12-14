@@ -1413,3 +1413,37 @@ def test_stocks_built_with_other_strategy_settings_in_the_other_period_are_not_o
     runner.report(tmp_path, "outside", True)
     saved = json.loads((tmp_path / "report_outside_held_back.json").read_text())
     assert saved["complete"] is False and "passed" not in saved["study"]
+
+
+def test_an_open_ten_times_the_close_before_it_is_screened_as_such_even_when_its_own_close_is_not() -> None:
+    days = _sessions("2010-01-04", 6)
+    closes = [10.0, 10.0, 20.0, 20.0, 20.0, 20.0]
+    opens = [10.0, 10.0, 101.0, 20.0, 20.0, 20.0]  # 10.1 times the close before, 5 times its own close
+    with pytest.raises(Unreadable, match=f"ten times or a tenth of the one beside it on {days[2].isoformat()}"):
+        bars_from_chart(_payload(days, opens, [max(o, c) for o, c in zip(opens, closes, strict=True)],
+                                 [min(o, c) for o, c in zip(opens, closes, strict=True)], closes), today=TODAY)
+
+
+def test_a_trade_is_warned_only_over_75_percent() -> None:
+    days = _sessions("2010-01-04", 600)
+    (trade,) = _run(_frame(days, [100.0] * 302 + [160.0] * 298), {300: ("buy", 95.0, 400.0, {"max_hold_bars": 4})})
+    assert trade["reason"] == "time_stop" and trade["warned"] is False  # about +60%
+    (trade,) = _run(_frame(days, [100.0] * 302 + [180.0] * 298), {300: ("buy", 95.0, 400.0, {"max_hold_bars": 4})})
+    assert trade["warned"] is True  # about +80%
+
+
+def test_the_held_back_run_judges_missing_prices_on_its_own_bars(tmp_path, monkeypatch) -> None:
+    runner = _runner()
+    before = [stamp.date() for stamp in pd.bdate_range(end="2023-11-30", periods=300)]
+    days = before + _sessions("2023-12-01", 100)
+    flat = [10.0] * 400
+    closes: list = list(flat)
+    closes[3] = closes[4] = closes[5] = closes[6] = None  # 4 of 400 (1%) is kept; 5 is not
+    closes[7] = None
+    _gather(tmp_path, {"AA": _payload(days, flat, flat, flat, closes)})
+    monkeypatch.setattr(runner.study_module, "KEYS", ("ma_crossover",))
+    runner._one_stock(str(tmp_path), "AA", HELD_BACK)
+    held = json.loads((tmp_path / "held_back/AA.json").read_text())
+    assert "left_out" not in held and held["counts"]["missing"] == 5 and held["counts"]["bars"] == 395
+    runner._one_stock(str(tmp_path), "AA", TEST)
+    assert "5 of 300 bars miss a price" in json.loads((tmp_path / "test/AA.json").read_text())["left_out"]
