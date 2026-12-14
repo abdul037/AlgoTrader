@@ -9,8 +9,9 @@ readings fixed after the independent review, still before any run), and implemen
 
 * stocks: the repository's own 200-stock list less the 22 the bot trades and less GOOG;
 * prices: Yahoo daily bars from ``FIRST_BAR``, sessions before the day of the gathering, the
-  open, high, low and close scaled by the adjusted close over the close; a period's run is
-  parsed from that period's bars alone;
+  open, high, low and close scaled by the adjusted close over the close; the test period's run
+  is parsed from its own bars alone, the held-back run from the whole history (its earlier bars
+  are its warm-up) with the missing-price rule judged on its own bars;
 * engine and costs: the bot's daily evidence run unchanged (``BacktestEngine``, $10,000, 1% risk
   a trade, eToro's fee on the default cost model), each stock run straight through instead of
   being cut at the end of 14-day folds;
@@ -21,14 +22,16 @@ readings fixed after the independent review, still before any run), and implemen
   warm-up); the held-back period trades from ``HELD_BACK_FROM`` with the earlier bars as warm-up;
 * a trade's result in R: its dollars over 1% of the account before its entry;
 * the control for survivors: each trade's excess is its end value discounted by the stock's own
-  average daily return over the traded bars, compounded over the sessions held, less the
-  position's size (discounting, not subtracting: subtracting is not neutral when winners and
-  losers are held for different lengths);
+  average daily return over the traded bars for each whole session held (open to open) and by
+  its own average open-to-close return for the part of the exit day held, less the position's
+  size (discounting, not subtracting: subtracting is not neutral when winners and losers are
+  held for different lengths; the exit day apart: most of these stocks' drift comes overnight);
 * error range: cluster-robust over the calendar quarter of the entry;
 * pass mark per key (``Z`` standard errors because ``len(KEYS)`` keys are tried): in the test
   period at least ``MIN_TRADES`` trades in at least ``MIN_QUARTERS`` quarters, a mean of at
   least ``MIN_MEAN_R`` and the mean excess less ``Z`` standard errors above zero; held back, the
-  mean and the mean excess above zero.
+  mean and the mean excess above zero. A key is clearly losing when it has the trades and
+  quarters the mark asks for and its mean plus ``Z`` standard errors is below zero.
 """
 
 from __future__ import annotations
@@ -77,6 +80,10 @@ MIN_TEST_BARS = 500
 LIVE_BARS = 400  # the daily bars the live scan shows a strategy (app/screener/service_backtests.py)
 MAX_MISSING_SHARE = 0.01
 MAX_SESSION_MOVE = 10.0  # a price ten times, or a tenth of, the one beside it is not a price
+# A price this many times both of its neighbours, or this fraction of both, is a one-session
+# glitch (a day left out of a split adjustment, a bad open), not a move: the stock is left out.
+SPIKE = 1.8
+WARNED_PCT = 75.0  # the engine's own warning: a trade over +75% not closed at its target
 START_CASH = 10_000.0
 RISK_PCT = 1.0
 MIN_TRADES = 200
@@ -95,7 +102,7 @@ _EXIT_SESSIONS = {
     "time_stop": 0.0,  # at the exit bar's open
     "strategy_exit": 0.0,
     "end_of_data": 1.0,  # at the last bar's close
-}
+}  # the part of the exit day held: discounted at the stock's open-to-close mean
 
 
 class Unreadable(ValueError):
@@ -132,18 +139,26 @@ def _number(value: Any) -> float | None:
 
 
 def bars_from_chart(
-    payload: dict[str, Any], *, today: date, until: date | None = None
+    payload: dict[str, Any], *, today: date, until: date | None = None, judged_from: date | None = None
 ) -> tuple[pd.DataFrame, dict[str, int]]:
     """Yahoo's chart answer as the engine's frame (``timestamp`` in UTC, ``open``, ``high``,
     ``low``, ``close``, ``volume``, and the New York ``date``), prices scaled by the adjusted
     close over the close, sessions from ``FIRST_BAR`` to the day before ``today`` (and before
-    ``until`` when given: a period is read from its own bars alone, so a fault in a later bar
-    cannot leave a stock out of an earlier period).
+    ``until`` when given: the test period is read from its own bars alone, so a fault in a later
+    bar cannot leave a stock out of it). ``judged_from``: the missing-price rule counts only the
+    bars from that day (the held-back period's, when its run reads the whole history).
+
+    Left out (``Unreadable``): a bar dated on a weekend, a price at or below zero, too many bars
+    without a price, two bars on one date, a close or an open ten times or a tenth of the close
+    before it (or an open against its own close), and a one-session glitch: a close ``SPIKE``
+    times both closes beside it (or a ``SPIKE``-th of both), or an open ``SPIKE`` times the
+    close before it and its own close (or a ``SPIKE``-th of both). A high ten times the higher
+    of the bar's open and close, or a low a tenth of the lower, is a bad print: it is set to
+    that open or close and counted (``bad_prints``), and the stock is kept.
 
     Also returns the counts the log needs: ``missing`` bars dropped for a missing price,
     ``widened`` bars whose high or low did not contain the open and close after scaling,
-    ``volume_missing`` bars given a volume of 0. Raises ``Unreadable`` for a history the
-    study leaves out."""
+    ``bad_prints`` and ``volume_missing`` (a missing or negative volume, set to 0)."""
 
     try:
         result = payload["chart"]["result"][0]
@@ -158,7 +173,8 @@ def bars_from_chart(
 
     end = today if until is None else min(today, until)
     rows: list[dict[str, Any]] = []
-    missing = volume_missing = total = 0
+    missing = volume_missing = judged_missing = judged_total = 0
+    judged = judged_from or FIRST_BAR
     for index, stamp in enumerate(stamps):
         try:
             day = datetime.fromtimestamp(int(stamp), NEW_YORK).date()
@@ -166,17 +182,19 @@ def bars_from_chart(
             raise Unreadable(f"a stamp that is not a time: {type(exc).__name__}") from exc
         if day < FIRST_BAR or day >= end:
             continue
-        total += 1
+        if day.weekday() >= 5:
+            raise Unreadable(f"a bar dated on a weekend: {day.isoformat()}")
+        counted = day >= judged
+        judged_total += counted
         prices = [_number(columns[name][index]) for name in ("open", "high", "low", "close")]
         prices.append(_number(adjusted[index]))
         if any(value is None for value in prices):
             missing += 1
+            judged_missing += counted
             continue
         open_, high, low, close, adj = prices
         if min(open_, high, low, close, adj) <= 0:
             raise Unreadable(f"a price at or below zero on {day.isoformat()}")
-        if day.weekday() >= 5:
-            raise Unreadable(f"a bar dated on a weekend: {day.isoformat()}")
         volume = _number(columns["volume"][index])
         if volume is None or volume < 0:
             volume_missing += 1
@@ -188,8 +206,8 @@ def bars_from_chart(
         )
     if not rows:
         raise Unreadable("no bars")
-    if missing > MAX_MISSING_SHARE * total:
-        raise Unreadable(f"{missing} of {total} bars miss a price")
+    if judged_missing > MAX_MISSING_SHARE * judged_total:
+        raise Unreadable(f"{judged_missing} of {judged_total} bars miss a price")
     frame = pd.DataFrame(rows)
     if frame["date"].duplicated().any():
         raise Unreadable("two bars on one date")
@@ -200,16 +218,45 @@ def bars_from_chart(
     widened = int(((frame["high"] < top - tolerance) | (frame["low"] > bottom + tolerance)).sum())
     frame["high"] = frame[["high"]].join(top.rename("top")).max(axis=1)
     frame["low"] = frame[["low"]].join(bottom.rename("bottom")).min(axis=1)
-    step = frame["close"] / frame["close"].shift(1)
+    _screen(frame)
+    bad_high = frame["high"] > MAX_SESSION_MOVE * top
+    bad_low = frame["low"] < bottom / MAX_SESSION_MOVE
+    frame.loc[bad_high, "high"] = top[bad_high]
+    frame.loc[bad_low, "low"] = bottom[bad_low]
+    frame["timestamp"] = [pd.Timestamp(day, tz=NEW_YORK).tz_convert("UTC") for day in frame["date"]]
+    counts = {
+        "bars": len(frame), "missing": missing, "widened": widened,
+        "bad_prints": int((bad_high | bad_low).sum()), "volume_missing": volume_missing,
+    }
+    return frame[["timestamp", "date", "open", "high", "low", "close", "volume"]], counts
+
+
+def _screen(frame: pd.DataFrame) -> None:
+    """Leave the stock out (``Unreadable``) for a close or an open that is not a price: ten
+    times or a tenth of the close before it (an open also against its own close), or a
+    one-session glitch at ``SPIKE``. ``frame`` is sorted by date."""
+
+    close, open_ = frame["close"], frame["open"]
+    before, after = close.shift(1), close.shift(-1)
+    step = close / before
+    gap, inside = open_ / before, open_ / close
     wild = (
         (step > MAX_SESSION_MOVE) | (step < 1.0 / MAX_SESSION_MOVE)
-        | (frame["high"] > MAX_SESSION_MOVE * top) | (frame["low"] < bottom / MAX_SESSION_MOVE)
+        | (gap > MAX_SESSION_MOVE) | (gap < 1.0 / MAX_SESSION_MOVE)
+        | (inside > MAX_SESSION_MOVE) | (inside < 1.0 / MAX_SESSION_MOVE)
     )
     if wild.any():
         raise Unreadable(f"a price ten times or a tenth of the one beside it on {frame['date'][wild].iloc[0].isoformat()}")
-    frame["timestamp"] = [pd.Timestamp(day, tz=NEW_YORK).tz_convert("UTC") for day in frame["date"]]
-    counts = {"bars": len(frame), "missing": missing, "widened": widened, "volume_missing": volume_missing}
-    return frame[["timestamp", "date", "open", "high", "low", "close", "volume"]], counts
+    neighbours_high = pd.concat([before, after], axis=1).max(axis=1, skipna=False)
+    neighbours_low = pd.concat([before, after], axis=1).min(axis=1, skipna=False)
+    open_high = pd.concat([before, close], axis=1).max(axis=1, skipna=False)
+    open_low = pd.concat([before, close], axis=1).min(axis=1, skipna=False)
+    spike = (
+        (close > SPIKE * neighbours_high) | (close < neighbours_low / SPIKE)
+        | (open_ > SPIKE * open_high) | (open_ < open_low / SPIKE)
+    )
+    if spike.any():
+        raise Unreadable(f"a one-session glitch on {frame['date'][spike].iloc[0].isoformat()}")
 
 
 def engine_config() -> EngineConfig:
@@ -309,19 +356,23 @@ def _rows(result: Any, data: pd.DataFrame, first: int, *, key: str, symbol: str,
     closes = data["close"].astype("float64")
     daily = closes.pct_change().iloc[first:]
     drift = float(daily.mean()) if len(daily) else 0.0
+    intraday = (closes / data["open"].astype("float64") - 1.0).iloc[first:]
+    day_drift = float(intraday.mean()) if len(intraday) else 0.0
     index_of = {pd.Timestamp(stamp).value: position for position, stamp in enumerate(data["timestamp"])}
     cash = START_CASH
     rows: list[dict[str, Any]] = []
     for trade in result.trades:
         entry, exit_ = (index_of[pd.Timestamp(trade[name]).value] for name in ("entry_time", "exit_time"))
         reason = trade["reason"]
-        sessions = (exit_ - entry) + _EXIT_SESSIONS[reason]
+        part = _EXIT_SESSIONS[reason]
         if reason in ("stop_loss", "take_profit") and _at_the_open(trade, float(data["open"].iloc[exit_]), half_spread):
-            sessions = float(exit_ - entry)
+            part = 0.0
+        sessions = (exit_ - entry) + part
         risk = cash * RISK_PCT / 100.0
         pnl = float(trade["pnl_usd"])
         notional = float(trade["notional_usd"])
-        excess_usd = (notional + pnl) / (1.0 + drift) ** sessions - notional
+        growth = (1.0 + drift) ** (exit_ - entry) * (1.0 + day_drift) ** part
+        excess_usd = (notional + pnl) / growth - notional
         day = data["date"].iloc[entry]
         rows.append(
             {
@@ -334,6 +385,7 @@ def _rows(result: Any, data: pd.DataFrame, first: int, *, key: str, symbol: str,
                 "r": pnl / risk,
                 "excess_r": excess_usd / risk,
                 "financing_r": float(trade.get("financing_usd", 0.0) or 0.0) / risk,
+                "warned": float(trade.get("pnl_pct", 0.0) or 0.0) > WARNED_PCT and reason != "take_profit",
             }
         )
         cash += pnl
@@ -439,8 +491,16 @@ def key_figures(trades: list[dict[str, Any]], *, period: str, judged: bool = Tru
             "share_gaining": round(sum(trade["r"] > 0 for trade in trades) / count, 3),
             "mean_sessions": round(sum(trade["sessions"] for trade in trades) / count, 2),
             "mean_financing_r": round(sum(trade["financing_r"] for trade in trades) / count, 4),
+            # shown beside the mark, never part of it: how much one trade can move the figures
+            "largest_r": round(max(trade["r"] for trade in trades), 4),
+            "smallest_r": round(min(trade["r"] for trade in trades), 4),
+            "warned": sum(bool(trade.get("warned")) for trade in trades),
         }
     )
+    plain = [trade for trade in trades if not trade.get("warned")]
+    if plain and len(plain) < count:
+        figures["mean_r_without_warned"] = round(sum(trade["r"] for trade in plain) / len(plain), 4)
+        figures["excess_r_without_warned"] = round(sum(trade["excess_r"] for trade in plain) / len(plain), 4)
     for name, centre, spread in (("r", mean, error), ("excess_r", excess, excess_error)):
         for label, width in (("range95", Z95), ("range_family", Z)):
             figures[f"{name}_{label}"] = (
@@ -455,7 +515,9 @@ def key_figures(trades: list[dict[str, Any]], *, period: str, judged: bool = Tru
             "mean_at_least_floor": mean >= MIN_MEAN_R,
             "excess_clear_of_zero": excess_error is not None and excess - Z * excess_error > 0,
         }
-        figures["clearly_losing"] = error is not None and mean + Z * error < 0
+        figures["clearly_losing"] = (
+            count >= MIN_TRADES and groups >= MIN_QUARTERS and error is not None and mean + Z * error < 0
+        )
     else:
         mark = {"mean_positive": mean > 0, "excess_positive": excess > 0}
     mark["passed"] = all(mark.values())
@@ -502,7 +564,7 @@ def study(
 
 
 __all__ = [
-    "BAR_COLUMNS", "FIRST_BAR", "HELD_BACK", "HELD_BACK_FROM", "KEYS", "LEFT_OUT_KEYS", "LIVE_BARS",
+    "BAR_COLUMNS", "FIRST_BAR", "SPIKE", "HELD_BACK", "HELD_BACK_FROM", "KEYS", "LEFT_OUT_KEYS", "LIVE_BARS",
     "MIN_MEAN_R", "MIN_QUARTERS", "MIN_TEST_BARS", "MIN_TRADES", "OWN_STOCKS", "TEST", "WARMUP_BARS",
     "Z", "Unreadable", "bars_from_chart", "engine_config", "key_figures", "outside_stocks",
     "period_frame", "run_keys", "run_stock", "signals_for", "strategy_for", "study", "yahoo_symbol",

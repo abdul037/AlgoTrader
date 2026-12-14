@@ -61,6 +61,66 @@ without explicit operator sign-off recorded here.
     significant) in a falling-overnight case. A new reviewer is finishing the rest
     (exits at the open, the price screens, the runner, the clause-by-clause reading).
   - Still no price has been run through the study.
+- **Candidate 5: the third review, and the readings fixed after it, still before any price
+  has been run through the study (07:45 UTC).** A new reviewer finished the cut-off review.
+  It confirmed `_at_the_open` against the engine's fill rules (15,299 stop and target exits,
+  no wrong session count beyond 1-ulp ties), the settings fingerprint stable across processes,
+  and the environment unable to move a strategy setting. Its findings, and what is now fixed:
+  1. **An opening price was never screened.** A single bad open at three times the price
+     passed and made a +61R trade (an exit at the open); a whole row left out of a split
+     adjustment (half price for one day) passed too. That could flatter a key, the held-back
+     mark above all (it has no error margin). Fixed: an open ten times or a tenth of the close
+     before it or of its own close leaves the stock out, as reading (b)5 said; and a
+     one-session glitch leaves the stock out too: a close more than 1.8 times both closes
+     beside it (or under a 1.8th of both), or an open more than 1.8 times both the close
+     before it and its own close (or under a 1.8th of both). A real fall to half that stays,
+     a 70% rise that half reverses and a 50% gap that holds are kept (tests).
+  2. **A high or a low alone that is not a price** (ten times the bar's open and close, or a
+     tenth) no longer leaves the whole stock out (one $0.01 print on 2010-05-06 would have
+     removed a stock from both periods): it is set to the bar's open or close and counted
+     (`bad_prints`).
+  3. **"The same code" covered two files.** A change to the engine, the cost model, the
+     indicators, a strategy or a settings default between the test period and the held-back
+     period would not have been noticed. Fixed: the code stamp covers every `app/**/*.py`
+     file and the runner, names and contents, worked out once by the run and passed to its
+     workers; the strategy-settings fingerprint must be one across both periods.
+  4. **The survivor control, overnight drift.** With most of a stock's drift coming
+     overnight (as published work finds for large US stocks), charging the part of the exit
+     day held at the whole daily drift marked bracket exits down, by about 0.004R to 0.008R
+     for typical keys and up to 0.025R for tight-stop keys: it would hide a key, not flatter
+     one. Fixed: whole sessions held are discounted at the stock's close-to-close mean as
+     before; the part of the exit day held (half inside the bar, none at the open, the whole
+     day at the last close) at the stock's own open-to-close mean. The reviewer's simulation
+     of this rule read -0.0003R, -0.0005R and -0.0001R for the three bracket shapes (none
+     significant); the study's code equals the reviewer's function on 1,130 made-up trades
+     exactly.
+  5. **Stated, not changed:** with gaps in the prices a strategy with no skill reads a little
+     below minus its costs (-0.001R to -0.007R by bracket shape) because the engine fills a
+     target passed at the open at the target and counts a bar touching both stop and target
+     as a stop. It is the engine's own conservatism, which the study shares; it can only hide.
+  6. **The runner.** A worker that dies no longer stops the run: the stocks it was running
+     are run again alone, and one whose worker dies twice alone is written down as failed. A
+     stock whose manifest cannot be read leaves no result and stays to run. A failed stock is
+     run again only when asked (`--retry-failed`).
+  7. **The held-back guard.** It now also needs the finished test-period report's SHA-256 in
+     this log (the report command prints it), so the held-back period cannot be read before
+     its test-period figures are logged; the bot's own stocks need the outside stocks' logged
+     report too. A held-back report whose period is not finished shows nothing of it. A
+     report is complete only when the fetch is finished (every stock fetched or given up) and
+     every stock is run with one settings fingerprint.
+  8. **The missing-price rule** is judged on each period's own bars (the held-back run reads
+     the whole history for its warm-up). A weekend bar leaves the stock out even without a
+     price.
+  9. **Clearly losing** needs the trades (200) and quarters (20) the mark asks for.
+  10. **Shown beside the mark, never part of it:** each key's largest and smallest single
+      trade in R, the count of trades the engine warns about (over +75% and not closed at the
+      target), and the mean and excess without them.
+  - The first entry asked for each raw file's SHA-256 in this log; they are in
+    `docs/research/wide_universe_manifest.json` (198 files, gathered 2026-12-12; MMC given up
+    after three tries). No price is in it.
+  - Unchanged: the 177 stocks, the 17 keys, the periods, the engine, the costs, the R unit,
+    the quarter as the unit of error, 3.0 standard errors, the +0.03R floor, 20 quarters,
+    the held-back rule, what a pass and a clear loss mean.
 
 ## 2026-12-13 (Sun) — the safety switch tripped on an Alpaca outage on Saturday evening and cleared itself
 

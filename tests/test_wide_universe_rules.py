@@ -367,10 +367,17 @@ def test_main_hands_run_the_period_and_the_group_it_was_given(tmp_path, monkeypa
     monkeypatch.setattr(runner, "run", lambda *args: called.append(args) or 0)
     monkeypatch.setattr("sys.argv", ["x", "run", "--dir", str(tmp_path)])
     assert runner.main() == 0
-    (tmp_path / "report_own.json").write_text(json.dumps({"complete": True, "code": runner.code_stamp()}))
-    monkeypatch.setattr("sys.argv", ["x", "run", "--dir", str(tmp_path), "--period", "held_back", "--group", "own", "--test-period-logged"])
+    import hashlib
+
+    for name in ("own", "outside"):
+        (tmp_path / f"report_{name}.json").write_text(json.dumps({"complete": True, "code": runner.code_stamp()}))
+    log = tmp_path / "OPS_LOG.md"
+    log.write_text(hashlib.sha256((tmp_path / "report_outside.json").read_bytes()).hexdigest())
+    monkeypatch.setattr(runner, "LOG", log)
+    monkeypatch.setattr("sys.argv", ["x", "run", "--dir", str(tmp_path), "--period", "held_back", "--group", "own",
+                                     "--test-period-logged", "--retry-failed"])
     assert runner.main() == 0
-    assert called == [(tmp_path, "test", "outside", 4, 3600.0), (tmp_path, "held_back", "own", 4, 3600.0)]
+    assert called == [(tmp_path, "test", "outside", 4, 3600.0, False), (tmp_path, "held_back", "own", 4, 3600.0, True)]
 
 
 def test_the_two_groups_are_the_outside_stocks_and_the_bots_own_and_only_the_first_is_judged() -> None:
@@ -453,6 +460,7 @@ def test_the_report_pools_every_run_stock_and_reads_each_period_from_its_own_fol
     blank = _payload([date(2010, 1, 4)], [1], [1], [1], [1])
     manifest = _gather(tmp_path, {symbol: {**blank, "n": index} for index, symbol in enumerate(["AA", "BB"])})
     monkeypatch.setattr(runner, "GROUPS", {"outside": lambda: ["AA", "BB", "DD"], "own": lambda: []})
+    (tmp_path / "tries.json").write_text(json.dumps({"DD": 3}))  # DD given up: the fetch is finished
     good, quarters = _spread(0.2)
     key = KEYS[0]
     files = {
@@ -476,8 +484,10 @@ def test_the_report_pools_every_run_stock_and_reads_each_period_from_its_own_fol
     assert (saved["notes"]["held_back"]["stocks_run"], saved["notes"]["held_back"]["bars"]) == (2, 2000)
     assert saved["study"]["passed_keys"] == [key] and saved["study"]["passed"] is True
     assert "HELD_BACK" in capsys.readouterr().out
-    # a held-back report with a held-back stock still to run is not complete and gives no pass
+    # a held-back period with a stock still to run is not read in pieces: nothing of it is shown or saved
+    kept = (tmp_path / "report_outside_held_back.json").read_text()
     (tmp_path / "held_back/BB.json").unlink()
     runner.report(tmp_path, "outside", True)
-    partial = json.loads((tmp_path / "report_outside_held_back.json").read_text())
-    assert partial["complete"] is False and "passed" not in partial["study"] and "NOT COMPLETE" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "HELD BACK NOT FINISHED: 1 stocks still to run" in out and "mean" not in out and "notes" not in out
+    assert (tmp_path / "report_outside_held_back.json").read_text() == kept

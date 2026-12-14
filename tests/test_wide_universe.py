@@ -198,7 +198,8 @@ def test_prices_are_scaled_by_the_adjusted_close_and_dated_in_new_york() -> None
     frame, counts = bars_from_chart(
         _payload(days, [10, 11, 12], [12, 13, 14], [9, 10, 11], [11, 12, 13], adjusted=[5.5, 9.0, 13.0]), today=TODAY
     )
-    assert list(frame["date"]) == days and counts == {"bars": 3, "missing": 0, "widened": 0, "volume_missing": 0}
+    assert list(frame["date"]) == days
+    assert counts == {"bars": 3, "missing": 0, "widened": 0, "bad_prints": 0, "volume_missing": 0}
     assert list(frame["close"]) == [5.5, 9.0, 13.0]
     assert list(frame["open"]) == pytest.approx([5.0, 8.25, 12.0])
     assert list(frame["high"]) == pytest.approx([6.0, 9.75, 14.0]) and list(frame["low"]) == pytest.approx([4.5, 7.5, 11.0])
@@ -866,10 +867,15 @@ def test_a_price_ten_times_or_a_tenth_of_the_one_beside_it_leaves_the_stock_out(
     for closes in ([10.0, 10.0, 0.09, 10.0, 10.0, 10.0], [10.0, 10.0, 10.0, 101.0, 101.0, 101.0]):
         with pytest.raises(Unreadable, match="ten times or a tenth"):
             bars_from_chart(_payload(days, closes, closes, closes, closes), today=TODAY)
-    with pytest.raises(Unreadable, match="ten times or a tenth"):
-        bars_from_chart(_payload(days, flat, [10.0, 10.0, 101.0, 10.0, 10.0, 10.0], flat, flat), today=TODAY)
-    with pytest.raises(Unreadable, match="ten times or a tenth"):
-        bars_from_chart(_payload(days, flat, flat, [10.0, 10.0, 0.9, 10.0, 10.0, 10.0], flat), today=TODAY)
+    # an open ten times or a tenth of the close before it, or of its own close
+    for opens in ([10.0, 10.0, 101.0, 10.0, 10.0, 10.0], [10.0, 10.0, 0.99, 10.0, 10.0, 10.0]):
+        with pytest.raises(Unreadable, match="ten times or a tenth"):
+            bars_from_chart(_payload(days, opens, [max(o, 10.0) for o in opens], [min(o, 10.0) for o in opens], flat), today=TODAY)
+    # a high or a low alone that is not a price is a bad print: set to the bar's open or close, counted, the stock kept
+    frame, counts = bars_from_chart(_payload(days, flat, [10.0, 10.0, 101.0, 10.0, 10.0, 10.0], flat, flat), today=TODAY)
+    assert list(frame["high"]) == flat and counts["bad_prints"] == 1
+    frame, counts = bars_from_chart(_payload(days, flat, flat, [10.0, 10.0, 0.9, 10.0, 0.99, 10.0], flat), today=TODAY)
+    assert list(frame["low"]) == flat and counts["bad_prints"] == 2
     # a real crash or a real jump is kept: a fall of 61% and a rise to nine times
     hard = [10.0, 3.9, 3.9, 35.0, 35.0, 35.0]
     assert len(bars_from_chart(_payload(days, hard, hard, hard, hard), today=TODAY)[0]) == 6
@@ -920,6 +926,9 @@ def test_the_held_back_period_needs_the_flag_and_a_finished_test_period_report_b
         monkeypatch.setattr("sys.argv", ["x", *extra, "--dir", str(tmp_path)])
         return runner.main()
 
+    log = tmp_path / "OPS_LOG.md"
+    log.write_text("nothing logged yet\n")
+    monkeypatch.setattr(runner, "LOG", log)
     # no flag
     assert [attempt(extra) for extra in held] == [2, 2] and called == []
     assert "only after the test-period figures" in capsys.readouterr().out
@@ -931,9 +940,24 @@ def test_the_held_back_period_needs_the_flag_and_a_finished_test_period_report_b
         (tmp_path / "report_outside.json").write_text(json.dumps(saved))
         assert [attempt([*extra, "--test-period-logged"]) for extra in held] == [2, 2] and called == []
     (tmp_path / "report_outside.json").write_text(json.dumps({"complete": True, "code": runner.code_stamp()}))
+    # a finished report by this code, its figures not logged: its SHA-256 is not in the log
+    assert [attempt([*extra, "--test-period-logged"]) for extra in held] == [2, 2] and called == []
+    import hashlib
+
+    digest = hashlib.sha256((tmp_path / "report_outside.json").read_bytes()).hexdigest()
+    assert f"SHA-256 ({digest}) is not in OPS_LOG.md" in capsys.readouterr().out
+    log.write_text(f"test period logged, report sha256 {digest}\n")
     assert [attempt([*extra, "--test-period-logged"]) for extra in held] == [0, 0]
-    assert called == [("run", (tmp_path, "held_back", "outside", 4, 3600.0)), ("report", (tmp_path, "outside", True))]
-    # the finished report must be the group's own
+    assert called == [("run", (tmp_path, "held_back", "outside", 4, 3600.0, False)), ("report", (tmp_path, "outside", True))]
+    # a report changed after it was logged is not the logged one
+    (tmp_path / "report_outside.json").write_text(json.dumps({"complete": True, "code": runner.code_stamp(), "x": 1}))
+    assert attempt(["run", "--period", "held_back", "--test-period-logged"]) == 2
+    (tmp_path / "report_outside.json").write_text(json.dumps({"complete": True, "code": runner.code_stamp()}))
+    # the bot's own stocks need their own finished report too, and the judged group's logged one
+    assert attempt(["run", "--period", "held_back", "--group", "own", "--test-period-logged"]) == 2
+    (tmp_path / "report_own.json").write_text(json.dumps({"complete": True, "code": runner.code_stamp()}))
+    assert attempt(["run", "--period", "held_back", "--group", "own", "--test-period-logged"]) == 0
+    (tmp_path / "report_outside.json").unlink()
     assert attempt(["run", "--period", "held_back", "--group", "own", "--test-period-logged"]) == 2
     # the test period needs neither
     assert attempt(["report"]) == 0 and called[-1] == ("report", (tmp_path, "outside", False))
@@ -1060,7 +1084,8 @@ def test_a_result_is_run_again_unless_this_code_made_it_from_this_raw_file(tmp_p
     assert runner.run(tmp_path, TEST, "outside", 2, 0.0) == 0 and calls == []
     assert "ran 0 stocks" in capsys.readouterr().out
     assert runner.run(tmp_path, TEST, "outside", 2, 60.0) == 0
-    assert calls == [(str(tmp_path), symbol, "test") for symbol in ("B", "C", "D", "E")]  # not A; F was never fetched
+    code = runner.code_stamp()
+    assert calls == [(str(tmp_path), symbol, "test", code) for symbol in ("B", "C", "D", "E")]  # not A; F was never fetched
     assert runner._todo(tmp_path, TEST, "outside", manifest) == ["B", "C", "D", "E"]
     assert runner.run(tmp_path / "empty", TEST, "outside", 1, 60.0) == 1  # nothing fetched
 
@@ -1103,6 +1128,10 @@ def test_the_report_gives_marks_only_for_the_outside_stocks_and_only_when_every_
     (tmp_path / "test/EE.json").write_text(json.dumps(
         {"symbol": "EE", "period": "test", "stamp": runner._stamp(manifest, "EE"), "trades": {}, "failed": "ZeroDivisionError: x"}
     ))
+    # ZZ is not fetched and not yet given up: the fetch is not finished, so no mark yet
+    runner.report(tmp_path, "outside", False)
+    assert json.loads((tmp_path / "report_outside.json").read_text())["complete"] is False
+    (tmp_path / "tries.json").write_text(json.dumps({"ZZ": 3}))
     runner.report(tmp_path, "outside", False)
     saved = json.loads((tmp_path / "report_outside.json").read_text())
     note = saved["notes"]["test"]
@@ -1159,11 +1188,228 @@ def test_a_result_file_is_whole_or_absent_and_the_code_stamp_follows_the_code(tm
     with pytest.raises(TypeError):
         runner._write(target, {"a": object()})  # cannot be written: the old file stands
     assert json.loads(target.read_text()) == {"a": 1}
-    (tmp_path / "one.py").write_text("x = 1\n")
-    (tmp_path / "two.py").write_text("y = 2\n")
+    real = runner.code_files()
+    assert {"app/research/wide_universe.py", "app/backtesting/engine.py", "app/backtesting/cost_model.py",
+            "app/indicators.py", "app/runtime_settings.py", "app/strategies/ma_crossover.py",
+            "scripts/research_wide_universe.py"} <= set(real) and len(real) > 200 and real == sorted(real)
+    (tmp_path / "app" / "deep").mkdir(parents=True)
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "app" / "one.py").write_text("x = 1\n")
+    (tmp_path / "app" / "deep" / "two.py").write_text("y = 2\n")
+    (tmp_path / "scripts" / "research_wide_universe.py").write_text("z = 3\n")
+    (tmp_path / "app" / "notes.txt").write_text("not code\n")
     monkeypatch.setattr(runner, "ROOT", tmp_path)
-    monkeypatch.setattr(runner, "CODE_FILES", ("one.py", "two.py"))
+    assert runner.code_files() == ["app/deep/two.py", "app/one.py", "scripts/research_wide_universe.py"]
     before = runner.code_stamp()
-    (tmp_path / "two.py").write_text("y = 3\n")
-    assert runner.code_stamp() != before and len(before) == 64
-    assert _runner().CODE_FILES == ("app/research/wide_universe.py", "scripts/research_wide_universe.py")
+    (tmp_path / "app" / "notes.txt").write_text("changed\n")
+    assert runner.code_stamp() == before and len(before) == 64
+    for path, text in (("app/deep/two.py", "y = 3\n"), ("scripts/research_wide_universe.py", "z = 4\n")):
+        (tmp_path / path).write_text(text)
+        changed = runner.code_stamp()
+        assert changed != before
+        before = changed
+    (tmp_path / "app" / "three.py").write_text("")  # a new file, even an empty one
+    assert runner.code_stamp() != before
+
+
+# --- the readings fixed after the third review (2026-12-14) ---------------------------------
+
+
+def test_a_one_session_glitch_leaves_the_stock_out_and_a_real_move_does_not() -> None:
+    days = _sessions("2010-01-04", 6)
+    flat = [10.0] * 6
+    # a day left out of a 2-for-1 split adjustment (the whole row at half), and the reverse
+    for closes in ([10.0, 10.0, 5.0, 10.0, 10.0, 10.0], [10.0, 10.0, 20.0, 10.0, 10.0, 10.0]):
+        with pytest.raises(Unreadable, match=f"one-session glitch on {days[2].isoformat()}"):
+            bars_from_chart(_payload(days, closes, closes, closes, closes), today=TODAY)
+    # an open three times, or a half of, both the close before it and its own close
+    for open_ in (30.0, 5.0):
+        opens = [10.0, 10.0, open_, 10.0, 10.0, 10.0]
+        with pytest.raises(Unreadable, match=f"one-session glitch on {days[2].isoformat()}"):
+            bars_from_chart(_payload(days, opens, [max(o, 10.0) for o in opens], [min(o, 10.0) for o in opens], flat), today=TODAY)
+    # real moves are kept: a fall to half that stays, a rise of 70% that half reverses, an open
+    # 50% up that holds to the close, a 1.8-times spike exactly (not more than 1.8)
+    for closes, opens in (
+        ([10.0, 10.0, 5.0, 5.0, 5.2, 5.1], None),
+        ([10.0, 10.0, 17.0, 13.0, 13.0, 13.0], None),
+        ([10.0, 10.0, 15.0, 15.0, 15.0, 15.0], [10.0, 10.0, 15.0, 15.0, 15.0, 15.0]),
+        ([10.0, 10.0, 18.0, 10.0, 10.0, 10.0], None),
+    ):
+        opens = closes if opens is None else opens
+        frame, _ = bars_from_chart(_payload(days, opens, [max(o, c) for o, c in zip(opens, closes, strict=True)],
+                                            [min(o, c) for o, c in zip(opens, closes, strict=True)], closes), today=TODAY)
+        assert list(frame["close"]) == closes
+    # the first and the last close have one neighbour only, so a spike is not judged there
+    for closes in ([20.0, 10.0, 10.0, 10.0, 10.0, 10.0], [10.0, 10.0, 10.0, 10.0, 10.0, 20.0]):
+        assert len(bars_from_chart(_payload(days, closes, closes, closes, closes), today=TODAY)[0]) == 6
+
+
+def test_a_bar_dated_on_a_weekend_leaves_the_stock_out_even_without_a_price() -> None:
+    payload = _payload([date(2010, 1, 8), date(2010, 1, 9)], [10.0, None], [10.0, None], [10.0, None], [10.0, None])
+    with pytest.raises(Unreadable, match="weekend"):
+        bars_from_chart(payload, today=TODAY)
+
+
+def _overnight(count: int, growth: float, start: str = "2010-01-04") -> tuple[list[date], pd.DataFrame]:
+    """A stock whose whole drift comes overnight: each bar opens ``growth`` above the close
+    before it and closes at its open."""
+
+    days = _sessions(start, count)
+    closes = [50.0 * (1.0 + growth) ** index for index in range(count)]
+    return days, _frame(days, closes, opens=closes, highs=[c * 1.001 for c in closes], lows=[c * 0.999 for c in closes])
+
+
+def test_the_part_of_the_exit_day_is_discounted_at_the_stocks_own_open_to_close_drift() -> None:
+    growth = 0.002
+    days, frame = _overnight(600, growth)
+    data, first = period_frame(frame, TEST)
+    drift = float(data["close"].pct_change().iloc[first:].mean())
+    day_drift = float((data["close"] / data["open"] - 1.0).iloc[first:].mean())
+    assert drift == pytest.approx(growth) and day_drift == pytest.approx(0.0)
+    # held to the last close: 299 whole sessions at the stock's drift, the last day's part at none
+    closes = list(data["close"])
+    plan = {300: ("buy", closes[300] * 0.5, closes[300] * 9.0, None)}
+    (trade,) = _run(frame, plan)
+    record = BacktestEngine(config=wide.engine_config()).run(
+        symbol="MADE", strategy=Scripted(plan, days), file_path="x",
+        data=frame[wide.BAR_COLUMNS], trade_window_start=frame["timestamp"].iloc[250],
+    ).trades[0]
+    assert (trade["reason"], trade["sessions"]) == ("end_of_data", 299.0)
+    # 298 whole sessions (open of bar 301 to open of bar 599) at the drift, then the last day to its close
+    expected = ((record["notional_usd"] + record["pnl_usd"]) / ((1.0 + drift) ** 298 * (1.0 + day_drift)) - record["notional_usd"]) / 100.0
+    assert trade["excess_r"] == pytest.approx(expected)
+    evenly = ((record["notional_usd"] + record["pnl_usd"]) / (1.0 + drift) ** 300 - record["notional_usd"]) / 100.0
+    assert trade["excess_r"] > evenly  # the old control charged a night the trade never held
+    # a stop inside a bar: the whole sessions at the drift, half of that day at the open-to-close drift
+    lows = [c * 0.999 for c in closes]
+    lows[305] = closes[305] * 0.9
+    frame2 = _frame(days, closes, opens=closes, highs=[c * 1.001 for c in closes], lows=lows)
+    (trade,) = _run(frame2, {300: ("buy", closes[300] * 0.95, closes[300] * 9.0, None)})
+    record = BacktestEngine(config=wide.engine_config()).run(
+        symbol="MADE", strategy=Scripted({300: ("buy", closes[300] * 0.95, closes[300] * 9.0, None)}, days), file_path="x",
+        data=frame2[wide.BAR_COLUMNS], trade_window_start=frame2["timestamp"].iloc[250],
+    ).trades[0]
+    data2, _ = period_frame(frame2, TEST)
+    day2 = float((data2["close"] / data2["open"] - 1.0).iloc[first:].mean())
+    assert (trade["reason"], trade["sessions"]) == ("stop_loss", 4.5)
+    growth_held = (1.0 + float(data2["close"].pct_change().iloc[first:].mean())) ** 4 * (1.0 + day2) ** 0.5
+    assert trade["excess_r"] == pytest.approx(((record["notional_usd"] + record["pnl_usd"]) / growth_held - record["notional_usd"]) / 100.0)
+
+
+def test_clearly_losing_needs_the_trades_and_quarters_the_mark_asks_for() -> None:
+    count = 400
+    quarters = [f"{2006 + (index // 10) // 4}Q{(index // 10) % 4 + 1}" for index in range(count)]
+    losing = [-0.5 + (0.1 if index % 2 else -0.1) for index in range(count)]
+    assert key_figures(_trades(losing, quarters), period=TEST)["clearly_losing"] is True
+    assert key_figures(_trades(losing[:199], quarters[:199]), period=TEST)["clearly_losing"] is False  # too few trades
+    few = [f"2010Q{index % 2 + 1}" for index in range(count)]  # two quarters
+    assert key_figures(_trades(losing, few), period=TEST)["clearly_losing"] is False
+
+
+def test_one_trade_cannot_hide_how_much_it_moved_the_figures() -> None:
+    values, quarters = _spread(0.0)
+    trades = _trades(values, quarters)
+    trades[7].update(r=61.0, excess_r=60.0, warned=True)
+    figures = key_figures(trades, period=TEST)
+    assert (figures["largest_r"], figures["smallest_r"], figures["warned"]) == (61.0, -0.5, 1)
+    plain = [trade for index, trade in enumerate(trades) if index != 7]
+    assert figures["mean_r_without_warned"] == round(sum(t["r"] for t in plain) / len(plain), 4)
+    assert figures["excess_r_without_warned"] == round(sum(t["excess_r"] for t in plain) / len(plain), 4)
+    assert figures["mean_r"] > figures["mean_r_without_warned"] + 0.1
+    assert "mean_r_without_warned" not in key_figures(_trades(values, quarters), period=TEST)
+
+
+def test_a_trade_is_warned_as_the_engine_warns_it() -> None:
+    days = _sessions("2010-01-04", 600)
+    closes = [100.0] * 302 + [190.0] * 298
+    (trade,) = _run(_frame(days, closes), {300: ("buy", 95.0, 400.0, {"max_hold_bars": 4})})
+    assert trade["warned"] is True and trade["r"] > 15
+    highs = [100.0] * 600
+    highs[302] = 200.0  # the same rise, taken at the target: the engine does not warn a target
+    (trade,) = _run(_frame(days, [100.0] * 600, highs=highs), {300: ("buy", 95.0, 190.0, None)})
+    assert trade["reason"] == "take_profit" and trade["warned"] is False
+
+
+class _Pool:
+    """Runs each task in this process; a task for a symbol in ``deaths`` ends the pool, as a
+    worker that dies does."""
+
+    deaths: set[str] = set()
+    pools: list[list[str]] = []
+
+    def __init__(self, max_workers: int) -> None:
+        self.symbols: list[str] = []
+        type(self).pools.append(self.symbols)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def submit(self, function, *args):
+        from concurrent.futures import Future
+        from concurrent.futures.process import BrokenProcessPool
+
+        future: Future = Future()
+        self.symbols.append(args[1])
+        if args[1] in self.deaths:
+            future.set_exception(BrokenProcessPool("a worker died"))
+        else:
+            future.set_result(function(*args))
+        return future
+
+
+def test_a_worker_that_dies_does_not_stop_the_run_and_its_stock_is_found_and_written_down(tmp_path, monkeypatch, capsys) -> None:
+    runner = _runner()
+    manifest = _gather(tmp_path, {symbol: _payload([date(2010, 1, 4)], [1], [1], [1], [1], volumes=[index]) for index, symbol in enumerate("ABCDE")})
+    monkeypatch.setattr(runner, "GROUPS", {"outside": lambda: list("ABCDE"), "own": lambda: []})
+    ran: list[str] = []
+
+    def one_stock(directory, symbol, period, code):
+        ran.append(symbol)
+        runner._write(Path(directory) / period / f"{symbol}.json", {"symbol": symbol, "stamp": runner._stamp(manifest, symbol, code)})
+        return symbol
+
+    monkeypatch.setattr(runner, "_one_stock", one_stock)
+    monkeypatch.setattr(runner, "ProcessPoolExecutor", _Pool)
+    _Pool.deaths, _Pool.pools = {"B"}, []
+    assert runner.run(tmp_path, TEST, "outside", 2, 60.0) == 0
+    # the pool dies at B: B and the stock beside it are suspects; the others go on in a new pool;
+    # each suspect is then run alone, B twice, and B is written down as failed
+    assert sorted(ran) == ["A", "C", "D", "E"]
+    code = runner.code_stamp()
+    died = json.loads((tmp_path / "test/B.json").read_text())
+    assert died["failed"] == "its worker process died (run alone, twice)" and died["stamp"] == runner._stamp(manifest, "B", code)
+    assert [pool for pool in _Pool.pools if pool == ["B"]] == [["B"], ["B"]]
+    assert runner._todo(tmp_path, TEST, "outside", manifest) == [] and "0 left to run" in capsys.readouterr().out
+    # a failed stock is run again only when asked
+    _Pool.deaths = set()
+    ran.clear()
+    assert runner.run(tmp_path, TEST, "outside", 2, 60.0) == 0 and ran == []
+    assert runner.run(tmp_path, TEST, "outside", 2, 60.0, retry_failed=True) == 0 and ran == ["B"]
+    assert "failed" not in json.loads((tmp_path / "test/B.json").read_text())
+
+
+def test_one_stock_without_a_readable_manifest_writes_nothing_and_does_not_raise(tmp_path) -> None:
+    runner = _runner()
+    (tmp_path / "manifest.json").write_text("{not json")
+    assert runner._one_stock(str(tmp_path), "AA", TEST, "code") == "AA"
+    assert not (tmp_path / "test").exists()
+
+
+def test_stocks_built_with_other_strategy_settings_in_the_other_period_are_not_one_study(tmp_path, monkeypatch, capsys) -> None:
+    runner = _runner()
+    blank = _payload([date(2010, 1, 4)], [1], [1], [1], [1])
+    manifest = _gather(tmp_path, {"AA": blank})
+    monkeypatch.setattr(runner, "GROUPS", {"outside": lambda: ["AA"], "own": lambda: []})
+    good, quarters = _spread(0.2)
+    for period, fingerprint in (("test", "p1"), ("held_back", "p2")):
+        (tmp_path / period).mkdir()
+        result = _result(runner, manifest, "AA", period, {KEYS[0]: _trades(good, quarters, symbol="AA")})
+        (tmp_path / period / "AA.json").write_text(json.dumps({**result, "parameters": fingerprint}))
+    runner.report(tmp_path, "outside", False)
+    assert json.loads((tmp_path / "report_outside.json").read_text())["complete"] is True
+    runner.report(tmp_path, "outside", True)
+    saved = json.loads((tmp_path / "report_outside_held_back.json").read_text())
+    assert saved["complete"] is False and "passed" not in saved["study"]

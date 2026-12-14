@@ -115,7 +115,13 @@ def test_the_share_of_bars_missing_a_price_is_taken_over_the_periods_own_bars() 
     with pytest.raises(Unreadable, match="3 of 250 bars miss a price"):
         bars_from_chart(payload, today=TODAY)
     frame, counts = bars_from_chart(payload, today=TODAY, until=wide.HELD_BACK_FROM)
-    assert counts == {"bars": 150, "missing": 0, "widened": 0, "volume_missing": 0} and list(frame["date"]) == before
+    assert counts == {"bars": 150, "missing": 0, "widened": 0, "bad_prints": 0, "volume_missing": 0} and list(frame["date"]) == before
+    # the held-back run reads the whole history and judges the rule on its own bars only
+    with pytest.raises(Unreadable, match="3 of 100 bars miss a price"):
+        bars_from_chart(payload, today=TODAY, judged_from=wide.HELD_BACK_FROM)
+    payload = _payload(days, flat, flat, flat, early)  # 2 missing, both before the held-back date
+    frame, counts = bars_from_chart(payload, today=TODAY, judged_from=wide.HELD_BACK_FROM)
+    assert counts["missing"] == 2 and len(frame) == 248  # dropped and counted, not judged against the period
 
 
 # --- a stamp that is not a time -------------------------------------------------------------
@@ -161,10 +167,15 @@ def test_the_screen_names_the_first_bar_it_finds_wrong() -> None:
 
 def test_the_first_bar_is_screened_against_its_own_open_and_close() -> None:
     flat = [10.0] * 4
-    for highs, lows in (([101.0, 10.0, 10.0, 10.0], flat), (flat, [0.9, 10.0, 10.0, 10.0])):
-        days, payload = _bars(flat, highs=highs, lows=lows)
+    for opens in ([101.0, 10.0, 10.0, 10.0], [0.99, 10.0, 10.0, 10.0]):
+        days, payload = _bars(flat, opens=opens, highs=[max(o, 10.0) for o in opens], lows=[min(o, 10.0) for o in opens])
         with pytest.raises(Unreadable, match=f"ten times or a tenth of the one beside it on {days[0].isoformat()}$"):
             bars_from_chart(payload, today=TODAY)
+    # its high and low alone are bad prints: set to its open or close and counted
+    for highs, lows in (([101.0, 10.0, 10.0, 10.0], flat), (flat, [0.9, 10.0, 10.0, 10.0])):
+        _, payload = _bars(flat, highs=highs, lows=lows)
+        frame, counts = bars_from_chart(payload, today=TODAY)
+        assert counts["bad_prints"] == 1 and list(frame["high"]) == flat and list(frame["low"]) == flat
 
 
 def test_exactly_ten_times_and_exactly_a_tenth_are_kept() -> None:
@@ -192,12 +203,14 @@ def test_two_falls_of_80_percent_running_are_kept() -> None:
 
 
 def test_the_high_is_held_against_the_higher_of_open_and_close_and_the_low_against_the_lower() -> None:
-    # opens at 10 and closes at 30: a high of 150 is five times the close (fifteen times the open)
-    _, payload = _bars([30.0] * 3, opens=[30.0, 10.0, 30.0], highs=[30.0, 150.0, 30.0], lows=[30.0, 10.0, 30.0])
-    assert len(bars_from_chart(payload, today=TODAY)[0]) == 3
-    # opens at 30 and closes at 10: a low of 2 is a fifth of the close (a fifteenth of the open)
-    _, payload = _bars([10.0] * 3, opens=[10.0, 30.0, 10.0], highs=[10.0, 30.0, 10.0], lows=[10.0, 2.0, 10.0])
-    assert len(bars_from_chart(payload, today=TODAY)[0]) == 3
+    # opens at 17 and closes at 30: a high of 175 is under six times the close (over ten times the open)
+    _, payload = _bars([30.0] * 3, opens=[30.0, 17.0, 30.0], highs=[30.0, 175.0, 30.0], lows=[30.0, 17.0, 30.0])
+    frame, counts = bars_from_chart(payload, today=TODAY)
+    assert list(frame["high"]) == [30.0, 175.0, 30.0] and counts["bad_prints"] == 0
+    # opens at 17 and closes at 10: a low of 1.6 is 0.16 of the close (under a tenth of the open)
+    _, payload = _bars([10.0] * 3, opens=[10.0, 17.0, 10.0], highs=[10.0, 17.0, 10.0], lows=[10.0, 1.6, 10.0])
+    frame, counts = bars_from_chart(payload, today=TODAY)
+    assert list(frame["low"]) == [10.0, 1.6, 10.0] and counts["bad_prints"] == 0
 
 
 def test_it_is_the_close_not_the_open_that_is_held_against_the_close_before() -> None:
@@ -371,17 +384,22 @@ def test_a_key_with_two_engine_warnings_is_counted_twice() -> None:
 
 def test_the_code_stamp_follows_either_code_file(tmp_path, monkeypatch) -> None:
     runner = _runner()
-    (tmp_path / "one.py").write_text("x = 1\n")
-    (tmp_path / "two.py").write_text("y = 2\n")
+    (tmp_path / "app").mkdir()
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "app" / "one.py").write_text("x = 1\n")
+    (tmp_path / "scripts" / "research_wide_universe.py").write_text("y = 2\n")
     monkeypatch.setattr(runner, "ROOT", tmp_path)
-    monkeypatch.setattr(runner, "CODE_FILES", ("one.py", "two.py"))
     before = runner.code_stamp()
-    (tmp_path / "one.py").write_text("x = 2\n")  # the first file: the study itself
+    (tmp_path / "app" / "one.py").write_text("x = 2\n")  # any file of app/: the engine, a strategy, the study
     first_changed = runner.code_stamp()
-    (tmp_path / "one.py").write_text("x = 1\n")
+    (tmp_path / "app" / "one.py").write_text("x = 1\n")
     assert runner.code_stamp() == before
-    (tmp_path / "two.py").write_text("y = 3\n")
+    (tmp_path / "scripts" / "research_wide_universe.py").write_text("y = 3\n")
     assert len({before, first_changed, runner.code_stamp()}) == 3
+    # a file's name is part of the stamp: the same contents under another name is other code
+    (tmp_path / "scripts" / "research_wide_universe.py").write_text("y = 2\n")
+    (tmp_path / "app" / "one.py").rename(tmp_path / "app" / "uno.py")
+    assert runner.code_stamp() != before
 
 
 def test_the_parameters_stamp_follows_every_keys_class_and_every_keys_settings(monkeypatch) -> None:
@@ -472,11 +490,12 @@ def test_run_queues_and_runs_the_period_it_is_given(tmp_path, monkeypatch, capsy
     monkeypatch.setattr(runner, "ProcessPoolExecutor", _Inline)
     monkeypatch.setattr(runner, "_one_stock", lambda *args: calls.append(args) or args[1])
     assert runner.run(tmp_path, HELD_BACK, "outside", 2, 60.0) == 0
-    assert calls == [(str(tmp_path), "A", "held_back"), (str(tmp_path), "C", "held_back")]
+    code = runner.code_stamp()
+    assert calls == [(str(tmp_path), "A", "held_back", code), (str(tmp_path), "C", "held_back", code)]
     assert "held_back outside: ran 2 stocks" in capsys.readouterr().out
     calls.clear()
     assert runner.run(tmp_path, TEST, "outside", 2, 60.0) == 0
-    assert calls == [(str(tmp_path), "B", "test"), (str(tmp_path), "C", "test")]
+    assert calls == [(str(tmp_path), "B", "test", code), (str(tmp_path), "C", "test", code)]
 
 
 # --- the runner: the report -----------------------------------------------------------------
@@ -532,6 +551,11 @@ def test_a_group_whose_every_stock_is_left_out_is_a_finished_report_with_no_trad
     saved = json.loads((tmp_path / "report_outside.json").read_text())
     assert saved["complete"] is True and saved["study"]["judged"] is True and saved["study"]["met_test_mark"] == []
     assert (saved["notes"]["test"]["stocks_run"], saved["notes"]["test"]["parameters"]) == (0, [])
+    import hashlib
+
+    log = tmp_path / "OPS_LOG.md"
+    log.write_text(hashlib.sha256((tmp_path / "report_outside.json").read_bytes()).hexdigest())
+    monkeypatch.setattr(runner, "LOG", log)
     assert runner.held_back_allowed(tmp_path, "outside", True) is None
 
 
@@ -555,7 +579,7 @@ def test_the_guard_stops_only_a_held_back_run_and_a_held_back_report(tmp_path, m
     assert attempt("run", "--held-back") == 0
     assert attempt("fetch", "--period", "held_back", "--held-back") == 0
     assert called == [
-        ("report", (tmp_path, "outside", False)), ("run", (tmp_path, "test", "outside", 4, 3600.0)), ("fetch", (tmp_path,)),
+        ("report", (tmp_path, "outside", False)), ("run", (tmp_path, "test", "outside", 4, 3600.0, False)), ("fetch", (tmp_path,)),
     ]
     assert attempt("run", "--period", "held_back") == 2 and attempt("report", "--held-back") == 2 and len(called) == 3
 
