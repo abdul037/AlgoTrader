@@ -12,6 +12,49 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
+
+- **The work session was down from 12-13 about 04:45 UTC to 12-14 05:57 UTC** (its usage
+  allowance ran out, then its worker restarted). The 12-13 06:18 UTC weekly summary and the
+  12-13 report of the Saturday outage were not sent then; both are sent now. The operator
+  switched the session's model and wrote "Try again".
+- **Safety check, 12-14 04:41 UTC (run 05:57):** quiet since the 12-12 outage. Build
+  `44f8dba`, worker running, no restart, no new worker error since 12-12 21:28 UTC,
+  reconciliation ok, kill switch off, not paused, eToro not halted. One eToro read timeout
+  at 12-13 18:37:21 UTC (the backup-stop check), which halted nothing.
+- **Weekly summary, week of 12-07 to 12-11 (from the hosted data, no database query):**
+  - REAL MONEY (eToro AlgoBot): no trade opened or closed. Value $9,777.31 (12-06) to
+    $9,591.84 at the 12-11 close: -$185.47 (-1.9%). Since 10-04 ($10,000): -4.1%. The SPY
+    holding (7.891236 units, cost $5,975.24): $5,746 to $5,566 at the 12-11 close (705.35),
+    -$180 on the week, -$409 against its cost; PYPL $969 against $993.30. Cash $2,990.20.
+  - The operator's copy (10% of AlgoBot's trades since 11-04 19:20 UTC): about -$19 on the
+    week, nearly all its share of SPY; eToro shows the exact figure.
+  - SPY held: 728.16 to 705.35, -3.1% on the week; -8.4% since the 10-02 close (769.65).
+    AlgoBot lost less than SPY on both, because a third of it is cash.
+  - PAPER: five closes, -$708.31 (NVDA -$224.38, BAC -$239.62, COST -$236.20, IWM short
+    -$14.84, IWM short +$6.73); META and ADBE opened. Paper equity $98,579.61 to $97,864.24
+    (-0.7%).
+  - Close to qualifying for eToro: nothing. No daily key passes; the best out-of-sample
+    readings are `atr_donchian_trend_breakout` +0.018R and `momentum_breakout` +0.017R,
+    both well under +0.03R and inside their noise.
+  - Went wrong: the 12-12 Alpaca outage (the 12-13 entry). Built: stage 3 candidates 2, 3
+    and 4 deployed and run, all three failed their marks; candidate 5 built offline and in
+    review; the intraday short research reached 19 to 24 symbols a key, none above zero.
+- **Candidate 5's checks, taken up again (06:00 UTC).** The two cut-off agents could not be
+  resumed (their model is limited until 11:00 UTC), so their saved work is used:
+  - Second mutation run (finished before the cut-off): 272 mutants of the reworked code,
+    212 caught, 60 not. The 37 tests it proposed pass on the unmutated code; the 60
+    survivors are being run against them now.
+  - Second review (cut off part way): its own checks found the shared signal pass equal to
+    each strategy asked alone (28 histories, 150,042 calls, 0 mismatches) and the replay
+    equal to the engine asking bar by bar (1,515 trades, 0 mismatches). Its simulations of
+    the survivor control found it neutral when the drift is spread through the day, and
+    biased DOWN by up to about 0.02R for bracket exits when the drift comes overnight
+    (which would hide a key rather than flatter one), slightly up (+0.003R, not
+    significant) in a falling-overnight case. A new reviewer is finishing the rest
+    (exits at the open, the price screens, the runner, the clause-by-clause reading).
+  - Still no price has been run through the study.
+
 ## 2026-12-13 (Sun) — the safety switch tripped on an Alpaca outage on Saturday evening and cleared itself
 
 - **Safety check, 04:41 UTC: one event in the last 24 hours, over before the check.**
