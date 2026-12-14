@@ -43,8 +43,15 @@ without explicit operator sign-off recorded here.
 - **Candidate 5's checks, taken up again (06:00 UTC).** The two cut-off agents could not be
   resumed (their model is limited until 11:00 UTC), so their saved work is used:
   - Second mutation run (finished before the cut-off): 272 mutants of the reworked code,
-    212 caught, 60 not. The 37 tests it proposed pass on the unmutated code; the 60
-    survivors are being run against them now.
+    212 caught, 60 not. The 37 tests it proposed pass on the unmutated code and catch 52 of
+    the 60. The other 8 cannot change any output, so no test can catch them: `None` handled
+    by the next line instead of first; the price screen run before the high/low widening
+    (widening cannot make a bar wild); the replay strategy's `required_bars` (the engine
+    never reads it); `>` for `>=` against a 1e-9 tolerance; the at-the-open rule extended to
+    time limits and strategy exits (they already add no part of a session); the engine given
+    the date column, or the bars uncopied (it copies and ignores extra columns); the trade
+    window from the first bar (no signal exists before the first traded bar). The 37 are
+    added as `tests/test_wide_universe_checks.py`: 133 tests for the study in all.
   - Second review (cut off part way): its own checks found the shared signal pass equal to
     each strategy asked alone (28 histories, 150,042 calls, 0 mismatches) and the replay
     equal to the engine asking bar by bar (1,515 trades, 0 mismatches). Its simulations of
