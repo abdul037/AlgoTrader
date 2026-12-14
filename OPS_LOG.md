@@ -126,6 +126,56 @@ without explicit operator sign-off recorded here.
     three tests added for them (an open screened against the close before alone, the +75%
     warning line, the held-back missing-price rule through the runner); 145 tests for the
     study in all. Next: the test-period run on the 176 outside stocks.
+- **Candidate 5: the test period, read 08:44 UTC (12:44 Dubai), logged here before the held-back
+  period is run or read.**
+  - The run: code `7ab35c3`, 4 workers, 07:05:12 to 08:43:59 UTC (5,926 s). Of the 176
+    outside stocks, 174 ran; CEG and GEHC have fewer than 500 bars before 2023-12-01 (no
+    test-period run, as the rules say); MMC was never fetched. None left out, none failed, no
+    key raised an error, no engine warning; 728,555 bars, none widened, none missing, no bad
+    print, no volume missing; one settings fingerprint (`8d2a63b0…203e`).
+  - Report `report_outside.json`, complete, SHA-256
+    `4bb6ff01c0ffbf4c2214541c7bb371b4897ef00f2138cb5b64b00acdf4e498b5`.
+  - Per key (trades; mean R and its standard error; mean excess R and its standard error; all
+    in 70 to 73 quarters):
+
+    | key | trades | mean R | se | excess R | se |
+    |---|---:|---:|---:|---:|---:|
+    | `atr_donchian_trend_breakout` | 8,833 | +0.0527 | 0.0639 | -0.4484 | 0.0537 |
+    | `connors_rsi2_reversion` | 14,796 | +0.0495 | 0.0380 | -0.2161 | 0.0331 |
+    | `ema_trend_stack` | 14,255 | +0.0444 | 0.0350 | -0.1848 | 0.0303 |
+    | `inside_bar_narrow_range_breakout` | 18,180 | -0.0164 | 0.0344 | -0.2169 | 0.0323 |
+    | `ma_crossover` | 21,821 | -0.0031 | 0.0283 | -0.1351 | 0.0263 |
+    | `mean_reversion` | 1,259 | -0.0384 | 0.0460 | -0.1247 | 0.0451 |
+    | `momentum_breakout` | 14,941 | -0.0535 | 0.0367 | -0.3038 | 0.0338 |
+    | `multi_timeframe_trend_pullback` | 8,820 | +0.0948 | 0.0560 | -0.3108 | 0.0482 |
+    | `overnight_drift` | 151,415 | -0.0611 | 0.0044 | -0.0814 | 0.0044 |
+    | `pullback_trend` | 13,062 | +0.0098 | 0.0241 | -0.1505 | 0.0215 |
+    | `regime_aligned_trend_continuation` | 8,052 | +0.1151 | 0.0590 | -0.3393 | 0.0499 |
+    | `regime_filtered_mean_reversion` | 4,662 | +0.0180 | 0.0469 | -0.1423 | 0.0442 |
+    | `relative_strength_momentum` | 13,336 | +0.0139 | 0.0467 | -0.3315 | 0.0408 |
+    | `rsi_trend_continuation` | 915 | -0.0350 | 0.0617 | -0.3847 | 0.0566 |
+    | `rsi_vwap_ema_confluence` | 838 | +0.2674 | 0.0900 | -0.5809 | 0.0655 |
+    | `trend_following` | 11,228 | +0.0361 | 0.0455 | -0.2403 | 0.0417 |
+    | `volatility_contraction_breakout` | 3,463 | +0.0924 | 0.0753 | -0.4395 | 0.0614 |
+
+  - **The verdict: no key met the test-period mark, so candidate 5 fails** (a pass needed a
+    key to meet the test mark and then the held-back one). Every key has the trades and the
+    quarters; 8 have a mean at or over +0.03R; none has a mean excess above zero. For 16 of
+    the 17 the mean excess is below zero by more than 3.0 standard errors (`mean_reversion`
+    alone reaches +0.011 at the top of its range). In plain words: the keys whose trades made
+    money on these stocks made it because the stocks rose; each trade did worse than holding
+    the same stock for the same days.
+  - **Clearly losing on fresh stocks: `overnight_drift`** (mean -0.0611R, -0.074 to -0.048
+    with 3.0 standard errors, 151,415 trades). It is already one of the five daily `negative`
+    keys of the 12-04 review; this goes to the operator with the stage 2 decision on 12-18.
+    No other key is clearly losing; the rest stay unproven.
+  - Shown beside the mark only: no trade the engine warns about in any key; the largest single
+    trade +17.0R (`momentum_breakout`), the smallest -25.4R (`regime_aligned_trend_continuation`,
+    a gap through the stop); mean sessions held 0.9 (`overnight_drift`) to 241
+    (`rsi_vwap_ema_confluence`).
+  - Next, as registered: the held-back period run and read once (no pass is possible from it
+    now; it is reported for the record and for the 12-18 decision), then the bot's own 22
+    stocks, shown with no mark.
 
 ## 2026-12-13 (Sun) — the safety switch tripped on an Alpaca outage on Saturday evening and cleared itself
 
