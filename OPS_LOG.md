@@ -211,6 +211,18 @@ without explicit operator sign-off recorded here.
     periods as well as on the bot's own paper record (-0.057R, 1,073 trades). It goes to the
     operator on 12-18 with this evidence.
   - Next: the bot's own 22 stocks, test period started 09:09 UTC, shown with no mark.
+- **Candidate 5: the bot's own 22 stocks, shown with no mark** (test period run 09:08:09 to
+  09:24:20 UTC, held back 09:24:24 to 09:27:23; all 22 ran in both, nothing left out or
+  failed, no key error; reports `report_own.json` SHA-256 `43d63d82…2c8c` and
+  `report_own_held_back.json` `b21e56bf…429d`). The same picture as on the outside stocks,
+  plainer: on these stocks, which rose more, 12 keys made +0.03R or more a trade in the test
+  period (`regime_aligned_trend_continuation` +0.232R, `atr_donchian_trend_breakout` +0.211R,
+  `multi_timeframe_trend_pullback` +0.171R among them), yet every key's mean excess is below
+  zero in both periods (test: -0.084R `overnight_drift` to -0.661R `rsi_vwap_ema_confluence`;
+  held back: -0.063R to -0.662R). This is why the bot's own backtests on these 22 stocks
+  looked better than its paper trading: the stocks' rise, not the rules' timing.
+  `overnight_drift` here: -0.0608R a trade in the test period (20,611 trades), -0.0390R held
+  back (3,726). Nothing in this group is judged.
 
 ## 2026-12-13 (Sun) — the safety switch tripped on an Alpaca outage on Saturday evening and cleared itself
 
