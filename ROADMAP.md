@@ -120,6 +120,15 @@ covers 19 to 24 symbols a key: one key clearly losing, three unclear, none above
 range. Each further idea is read on much the same years, so a pass from here is discounted.
 The end-of-February checkpoint stands.
 
+**Stage 3, candidate 5 (2026-12-14): failed.** The bot's 17 daily keys, unchanged, with the
+bot's own engine and costs, on 176 outside large US stocks (rules fixed 12-12 and amended
+twice after reviews, all before any run; OPS_LOG 2026-12-12 and 2026-12-14). Test period
+2006 to 2023-11, 174 stocks: 8 keys made +0.03R or more a trade, but every key's trades did
+worse than holding the same stock for the same days (16 of 17 by more than 3.0 standard
+errors), so the gains were the stocks' rise, not timing. Held back, 2023-12 on: the same.
+`overnight_drift` is clearly losing on these stocks in both periods (-0.061R, -0.046R a
+trade), as on the bot's own paper record; it goes to the operator with the 12-18 decision.
+
 ---
 
 ## Current status (as of 2026-09-13)

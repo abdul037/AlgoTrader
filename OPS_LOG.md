@@ -176,6 +176,41 @@ without explicit operator sign-off recorded here.
   - Next, as registered: the held-back period run and read once (no pass is possible from it
     now; it is reported for the record and for the 12-18 decision), then the bot's own 22
     stocks, shown with no mark.
+- **Candidate 5: the held-back period, run 08:45:29 to 09:07:55 UTC (1,345 s) and read once
+  at 09:08 UTC (13:08 Dubai), after the entry above was pushed (`612bb7b`).** All 176 outside
+  stocks ran from 2023-12-01 (CEG and GEHC too, with their earlier bars as warm-up); none
+  left out or failed, no key error, no engine warning, 863,026 bars read, none widened,
+  missing or bad; the same settings fingerprint. Report `report_outside_held_back.json`,
+  SHA-256 `ac898c1688f90b8bf059cb547c0d2a99535c48fe6c2fb4a07614c4f133e48184`. 13 quarters.
+
+  | key | trades | mean R | se | excess R | se |
+  |---|---:|---:|---:|---:|---:|
+  | `atr_donchian_trend_breakout` | 1,962 | +0.0682 | 0.1110 | -0.3643 | 0.0893 |
+  | `connors_rsi2_reversion` | 3,004 | +0.0479 | 0.0621 | -0.2077 | 0.0534 |
+  | `ema_trend_stack` | 2,787 | +0.0380 | 0.0491 | -0.1653 | 0.0440 |
+  | `inside_bar_narrow_range_breakout` | 3,592 | -0.0188 | 0.0437 | -0.1899 | 0.0403 |
+  | `ma_crossover` | 4,157 | +0.0041 | 0.0303 | -0.1167 | 0.0283 |
+  | `mean_reversion` | 242 | -0.1022 | 0.1298 | -0.1866 | 0.1308 |
+  | `momentum_breakout` | 3,027 | -0.0402 | 0.0582 | -0.2580 | 0.0530 |
+  | `multi_timeframe_trend_pullback` | 1,913 | +0.0771 | 0.0773 | -0.2703 | 0.0624 |
+  | `overnight_drift` | 28,419 | -0.0460 | 0.0070 | -0.0663 | 0.0070 |
+  | `pullback_trend` | 2,582 | -0.0135 | 0.0291 | -0.1415 | 0.0267 |
+  | `regime_aligned_trend_continuation` | 1,752 | +0.1082 | 0.0879 | -0.2799 | 0.0659 |
+  | `regime_filtered_mean_reversion` | 834 | -0.0285 | 0.0896 | -0.1799 | 0.0837 |
+  | `relative_strength_momentum` | 2,843 | +0.0512 | 0.0750 | -0.2716 | 0.0638 |
+  | `rsi_trend_continuation` | 170 | -0.1343 | 0.1078 | -0.4376 | 0.1142 |
+  | `rsi_vwap_ema_confluence` | 171 | +0.1437 | 0.1579 | -0.4607 | 0.1127 |
+  | `trend_following` | 2,175 | +0.0102 | 0.0553 | -0.2412 | 0.0452 |
+  | `volatility_contraction_breakout` | 654 | +0.1775 | 0.1369 | -0.3465 | 0.0969 |
+
+  - The held-back years say what the test years said: every key's mean excess is below zero
+    again, so no key would have met even the held-back mark. Candidate 5 fails; the report
+    reads `passed keys: [] | candidate passed = False`.
+  - `overnight_drift` loses on the recent years too: -0.0460R a trade, -0.067 to -0.025 with
+    3.0 standard errors, 28,419 trades, so it is below zero on 174 other stocks in both
+    periods as well as on the bot's own paper record (-0.057R, 1,073 trades). It goes to the
+    operator on 12-18 with this evidence.
+  - Next: the bot's own 22 stocks, test period started 09:09 UTC, shown with no mark.
 
 ## 2026-12-13 (Sun) — the safety switch tripped on an Alpaca outage on Saturday evening and cleared itself
 
