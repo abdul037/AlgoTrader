@@ -399,6 +399,12 @@ without explicit operator sign-off recorded here.
     to 8 a fund; daily correlation with SPY 0.81 (EEM) to 0.95 (DIA); the share of buys on a
     day the rule also bought SPY 24% (EEM) to 49% (DIA).
   - The held-back period is run and read once, for the record.
+- **Candidate 9: the held-back period, run 18:13 UTC and read once, after the entry above was
+  pushed (`3126c8e`).** Report SHA-256
+  `45f595ed50368f0eef1881d9a67e87d4469c0fdccadc295df858f3a440711572`. 2023-12 to 2026-11:
+  the mark met by QQQ (per risk 0.4783 against 0.3253) and EEM (0.3432 against 0.3176), not
+  by IWM, DIA, MDY or EFA. In both periods only QQQ: `passed: false`. **Candidate 9 fails**;
+  the lead from candidate 8 does not hold on other markets.
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 

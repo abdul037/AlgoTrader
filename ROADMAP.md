@@ -151,7 +151,13 @@ back). The same rule filled at the dip day's close, shown with no mark, beat SPY
 unit of risk in both periods (0.2379, 0.6075) with about a third of its return: the bounce
 comes mostly overnight. Both periods are seen, so it is only a hypothesis.
 
-**Stage 3 after eight items (2026-12-15):** nothing has passed; the operator chose to keep
+**Stage 3, candidate 9 (2026-12-15): failed.** Candidate 8's rule filled at the dip day's
+close, on QQQ, IWM, DIA, MDY, EFA and EEM, with a pass line amended before the run (both
+funds outside the US and two of the four US funds, in both periods). Only QQQ met the mark in
+both periods (its 81% fall in 2000-2002 flatters any rule that is mostly out); 10 basis
+points of slippage a fill takes most of what the dips give. The SPY lead does not carry.
+
+**Stage 3 after nine items (2026-12-15):** nothing has passed; the operator chose to keep
 searching to the end of February.
 
 ---
