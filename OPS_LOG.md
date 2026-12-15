@@ -223,6 +223,37 @@ without explicit operator sign-off recorded here.
     risk and a larger worst fall. By year: 2024 +14.4% against SPY's +24.9%, 2025 +10.9%
     against +17.7%, 2026 to November +25.9% against +8.3%. 42 trades, costs $450.88.
   - Shown only: the rule would hold XLE, XLV and XLP for December 2026.
+- **Hourly watch 16:52 UTC:** nothing new.
+- **Candidate 8, written down here before any run: buying SPY's sharp dips (RSI(2)).**
+  - Source: Connors and Alvarez (2008), "Short Term Trading Strategies That Work": in an
+    uptrend, buy a two-day oversold reading and sell on the bounce. It is the most quoted
+    short-term rule for SPY. Against it: published in 2008 and widely traded since; the bot's
+    own `connors_rsi2_reversion` (single stocks, its own stops and target) did worse than
+    holding the same stocks in candidate 5.
+  - Data: SPY's daily bars with dividends (open, close) from Yahoo's chart answer, checked
+    as candidate 7 (every session present, no bar on a shut day from 1998 on, dividends in,
+    daily bars).
+  - Rule, on each session's close: RSI(2) is Wilder's relative strength index over 2 sessions
+    (average gain and loss each = (previous average + today's) / 2, started from the mean of
+    the first two changes). Out of SPY: if the close is above its 200-session simple average
+    and RSI(2) is below 10, buy. In SPY: if the close is above its 5-session simple average,
+    sell. Each order is filled at the next session's open (what the bot could do; the
+    literature's fill at the signal's own close is shown beside, with no mark). All the
+    account in or out; cash at 0%; no stop.
+  - Costs: $1 plus 5 basis points of each trade. $10,000 from the first month-end with 200
+    sessions behind it; beside it SPY bought on the first fill day at the same costs and
+    held. Month-end values at the close.
+  - Periods: complete months before 2023-12 (test); 2023-12 to 2026-11 (held back, run and
+    read once after the test figures and the report's SHA-256 are in this log).
+  - Pass mark, one version (one try): candidate 2's three parts in both periods, the same
+    code.
+  - Also shown, no mark: the share of sessions in SPY, the trades, the share of trades that
+    gained, the mean trade.
+  - What a pass means: a daily SPY rule the bot could trade; it would go to a practice-money
+    trial (stage 4) and to the operator, nothing to real money from a backtest.
+  - The caution: the held-back months have now been read for candidates 2, 4, 6 and 7; each
+    further read of the same 36 months makes a pass there by chance more likely, which is
+    why a pass earns only the practice trial.
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 
