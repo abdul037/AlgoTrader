@@ -294,6 +294,8 @@ without explicit operator sign-off recorded here.
     year against SPY's 9.9%. Filled at the signal's own close it would clear the mark (0.2379),
     a fill the bot cannot make on eToro; it is not judged.
   - The held-back period is still run and read once, for the record.
+  - The runner's held-back guard compared the commit, which the log's own commit moves: it
+    now checks that the study's code under `app/` is unchanged since `a8e8692` (it is).
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 

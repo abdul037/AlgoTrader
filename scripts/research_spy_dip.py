@@ -44,6 +44,14 @@ def code_state() -> dict[str, object]:
     return {"commit": head.stdout.strip(), "clean": head.returncode == 0 and dirty.returncode == 0 and not dirty.stdout.strip()}
 
 
+def same_study_code(commit: str) -> bool:
+    """Whether the study's code (everything under ``app/``) is the same now as at ``commit``:
+    commits that change only OPS_LOG, as logging the test figures does, leave it the same."""
+
+    diff = subprocess.run(["git", "diff", "--quiet", commit, "HEAD", "--", "app"], cwd=ROOT, check=False)
+    return diff.returncode == 0
+
+
 def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -116,8 +124,8 @@ def main() -> int:
     if test_saved.get("prices_sha256") != prices:
         print("refused: the prices are not the ones the test-period report was made from")
         return 5
-    if test_saved.get("code") != code:
-        print("refused: the code is not the commit the test-period report was made by")
+    if not same_study_code(str((test_saved.get("code") or {}).get("commit"))):
+        print("refused: the study's code is not the code the test-period report was made by")
         return 10
     now = datetime.fromisoformat(test_saved["computed_at"])
     result = spy_dip.study(_daily(args.dir), now=now, include_held_back=True)

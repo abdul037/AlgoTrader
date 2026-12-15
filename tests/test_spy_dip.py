@@ -256,6 +256,8 @@ def test_the_runner_holds_the_held_back_period_until_the_test_report_is_logged(m
     monkeypatch.setattr(module, "LOG", log)
     state = {"commit": "abc123", "clean": True}
     monkeypatch.setattr(module, "code_state", lambda: dict(state))
+    changed = {"app": False}
+    monkeypatch.setattr(module, "same_study_code", lambda commit: commit == "abc123" and not changed["app"])
     opens, closes = _walk("2014-01-01", "2026-12-14", seed=31)
     _daily(opens, closes).to_csv(tmp_path / "spy_daily.csv", index=False)
     prices = module._sha(tmp_path / "spy_daily.csv")
@@ -276,9 +278,10 @@ def test_the_runner_holds_the_held_back_period_until_the_test_report_is_logged(m
     assert run("test") == 4 and run("held-back") == 2 and run("fetch") == 6
     log.write_text(f"prices {prices}\nlogged: {module._sha(tmp_path / 'report_test.json')}\n")
     clock["now"] = NOW.replace(year=2027, month=3)
-    state["commit"] = "def456"
-    assert run("held-back") == 10  # not the commit the test report was made by
-    state["commit"] = "abc123"
+    state["commit"] = "def456"  # a later commit (the log's) with the same study code: fine
+    changed["app"] = True
+    assert run("held-back") == 10  # the study's code changed since the test report
+    changed["app"] = False
     assert run("held-back") == 0
     shown = json.loads((tmp_path / "report_held_back.json").read_text())
     assert shown["versions"]["next_open"]["held_back"]["to"] == "2026-11"
