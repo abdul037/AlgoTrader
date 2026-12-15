@@ -344,6 +344,13 @@ without explicit operator sign-off recorded here.
   - What a pass means: the close-filled dip rule goes to a practice-money trial on the bot
     (orders in the last minutes of the session) and to the operator; nothing to real money
     from a backtest.
+- **Candidate 9 built, not run:** `app/research/dip_funds.py` (candidate 8's `simulate` and
+  `_period`, unchanged, with the close fill) and `scripts/research_dip_funds.py`; 6 tests
+  passing (each fund equal to candidate 8's code run directly, the 4-of-6 line, the hiding,
+  the runner's once-only and in-order guards). Prices fetched 17:54 UTC, not read: QQQ from
+  1999-03-10, IWM 2000-05-26, DIA 1998-01-20, MDY 1995-05-04, EFA 2001-08-27, EEM 2003-04-14,
+  all to 2026-12-15, none dropped, dividends in (0.51 to 0.84); manifest SHA-256
+  `603016efb8254c0b748a3b5dbe54c214baee297fb1a1c6ad727335e71b0dc73b`. A review next.
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 
