@@ -144,8 +144,15 @@ mark by a hair (per unit of risk 0.1465 against SPY's 0.1460, worst fall -40.9% 
 2026-11: 18.81% a year against SPY's 18.53%, but per unit of risk 0.4283 against 0.4341 and
 a larger worst fall.
 
-**Stage 3 after seven items (2026-12-15):** nothing has passed; the operator chose to keep
-searching to the end of February. Candidate 8 is chosen next.
+**Stage 3, candidate 8 (2026-12-15): failed.** Buying SPY after a two-day RSI(2) dip in an
+uptrend and selling on the bounce, filled at the next open (OPS_LOG 2026-12-15): return per
+unit of risk 0.2025 against SPY's 0.2027 (1993-12 to 2023-11) and 0.3671 against 0.4341 (held
+back). The same rule filled at the dip day's close, shown with no mark, beat SPY's return per
+unit of risk in both periods (0.2379, 0.6075) with about a third of its return: the bounce
+comes mostly overnight. Both periods are seen, so it is only a hypothesis.
+
+**Stage 3 after eight items (2026-12-15):** nothing has passed; the operator chose to keep
+searching to the end of February.
 
 ---
 

@@ -291,11 +291,32 @@ without explicit operator sign-off recorded here.
   - **The judged version misses the test-period mark:** return per unit of risk 0.2025
     against SPY's 0.2027. **Candidate 8 fails.** The dips do bounce (seven trades in ten
     gain, about half a percent each), but in SPY only one session in nine it earns 3.7% a
-    year against SPY's 9.9%. Filled at the signal's own close it would clear the mark (0.2379),
-    a fill the bot cannot make on eToro; it is not judged.
+    year against SPY's 9.9%. Filled at the signal's own close it would clear the mark (0.2379);
+    the bot as built fills at the next open, and that version is not judged. (Corrected
+    17:20 UTC: an order in the session's last minutes is possible on eToro, so the close
+    fill is not out of reach; it was simply not the version written down.)
   - The held-back period is still run and read once, for the record.
   - The runner's held-back guard compared the commit, which the log's own commit moves: it
     now checks that the study's code under `app/` is unchanged since `a8e8692` (it is).
+- **Candidate 8: the held-back period, run 17:10 UTC and read once, after the entries above
+  were pushed (`f29cf4a`).** Report `report_held_back.json`, SHA-256
+  `cb09cec8ca40331c242806cee588d90d971534355f539aa66dc57c00f768be96`. Months 2023-12 to
+  2026-11. SPY held: 18.53% a year, 0.4341, -7.58%.
+
+  | fill | a year | per unit of risk | worst fall | round trips | gaining | mean trip | in SPY |
+  |---|---:|---:|---:|---:|---:|---:|---:|
+  | next open (judged) | 5.00% | 0.3671 | -3.28% | 34 | 73.5% | +0.438% | 12.9% |
+  | the signal's close (shown, no mark) | 8.07% | 0.6075 | -1.58% | 34 | 79.4% | +0.692% | 12.9% |
+
+  - **Candidate 8 fails** (`passed: false`): the judged version is below SPY's return per unit
+    of risk in both periods.
+  - **What the two versions together say:** the version filled at the signal's own close was
+    above SPY's return per unit of risk in both periods (0.2379 against 0.2027; 0.6075
+    against 0.4341), with about a third of SPY's return and a seventh of its fall, in SPY one
+    session in eight to nine. The difference between the two is the night after the dip:
+    most of the bounce comes before the next open. It was shown with no mark and both of its
+    periods are now seen, so it is not a pass; it is a hypothesis for a test on data not yet
+    looked at.
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 
