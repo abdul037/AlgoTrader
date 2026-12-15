@@ -170,7 +170,7 @@ without explicit operator sign-off recorded here.
   fetched about 15:55 UTC: SPY 8,528 rows from 1993-01-29, each sector fund 7,038 rows from
   1998-12-22, all to 2026-12-15, no row dropped; manifest SHA-256 `4c614b53…663b`; not read.
   An independent review next, then the run.
-- **Candidate 7: the review (finished about 16:15 UTC) and the fixes, still before any run.**
+- **Candidate 7: the review (finished about 16:00 UTC) and the fixes, still before any run.**
   No look-ahead and no arithmetic error found (the ranking's base month, the first ranking off
   the 1998-12-31 close, trade-day prices moved 0.3x to 3x with no holding changed, 40 wild runs
   with cash never below zero). Fixed:
