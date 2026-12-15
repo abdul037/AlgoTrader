@@ -114,6 +114,25 @@ without explicit operator sign-off recorded here.
     -0.124% (-0.287 to +0.039), B -0.008% (-0.221 to +0.204); neither is a return above
     SPY's.
   - Next: the held-back period, 2023-12 to 2026-11, run and read once.
+- **Candidate 6: the held-back period, run 15:08:22 UTC and read once, after the entry above
+  was pushed (`c4d1564`).** Report `report_held_back.json`, SHA-256
+  `b089ecdc4c9eff3d335395590fda19de0424f32426a956e6b13d3974bf0eba16`; the test figures in it
+  identical to the logged ones; months 2023-12 to 2026-11 (36). SPY held: 18.53% a year, per
+  unit of risk 0.4341, worst fall -7.58%.
+
+  | version | a year | per unit of risk | worst fall | mean share | trades | costs | financing | mark |
+  |---|---:|---:|---:|---:|---:|---:|---:|---|
+  | A (cap 1.0) | 15.67% | 0.4039 | -7.30% | 0.95 | 12 | $226.77 | $0 | per risk below SPY's: fails |
+  | B (cap 2.0) | 17.98% | 0.3771 | -8.28% | 1.26 | 36 | $1,763.09 | $12,356.52 | per risk below, fall larger: fails |
+
+  - **Candidate 6 fails** (`candidate passed = False`): neither version beats SPY's return per
+    unit of risk on the recent years, and B's worst fall is larger than SPY's. The calm
+    years 2024 and 2025 paid holding SPY in full; cutting the share in the stormy months cost
+    more than it saved, and B's borrowing cost $12,356 on these figures.
+  - For the leverage question: on these years 2x in calm months did not pay for its
+    financing against plain SPY. No proposal follows.
+  - Shown only: the rule's share for December 2026 is 0.47 (SPY's last 21 sessions of
+    November were stormy).
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 

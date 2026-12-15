@@ -129,6 +129,17 @@ errors), so the gains were the stocks' rise, not timing. Held back, 2023-12 on: 
 `overnight_drift` is clearly losing on these stocks in both periods (-0.061R, -0.046R a
 trade), as on the bot's own paper record; it goes to the operator with the 12-18 decision.
 
+**Stage 3, candidate 6 (2026-12-15): failed.** SPY held at 15% a year of volatility over its
+last 21 sessions, set each month-end; A capped at 1x, B at 2x with the borrowed part paying
+the overnight fee (OPS_LOG 2026-12-15). Test period 1993-04 to 2023-11: both met the mark (A
+8.71% a year against SPY's 9.84%, per unit of risk 0.2244 against 0.2031, worst fall -38.4%
+against -50.8%; B 9.81%, 0.2080, -40.3%). Held back 2023-12 to 2026-11: neither beat SPY's
+return per unit of risk (A 0.4039, B 0.3771, SPY 0.4341). Leverage in calm months did not
+pay its financing on the recent years.
+
+**Stage 3 after six items (2026-12-15):** nothing has passed; the operator chose to keep
+searching to the end of February. Next: candidate 7, rotation across the sector funds.
+
 ---
 
 ## Current status (as of 2026-09-13)
