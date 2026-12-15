@@ -133,6 +133,36 @@ without explicit operator sign-off recorded here.
     financing against plain SPY. No proposal follows.
   - Shown only: the rule's share for December 2026 is 0.47 (SPY's last 21 sessions of
     November were stormy).
+- **Hourly watch 15:52 UTC:** nothing new (no paper entry or close, no eToro trade, no
+  safety event; the two failed practice proposals of 14:41 are the only ones today).
+- **Candidate 7, written down here before any run: rotation across the sector funds.**
+  - Sources: Moskowitz and Grinblatt (1999, Journal of Finance), industry momentum; Faber
+    (2010), relative strength across sector funds. Against it: momentum's crashes after
+    sharp market turns (Daniel and Moskowitz 2016), and the effect's shrinking since it was
+    published.
+  - Funds: the nine original sector funds, XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY (from
+    1998-12; XLC and XLRE are left out, too short). SPY is the benchmark.
+  - Data: daily closes with dividends from Yahoo's chart answer (candidates 5 and 6's route;
+    the loader is rate-limited), each fund checked for a bar on every exchange session as
+    candidate 6.
+  - Rule: at each month's last close, each fund's return over the last 12 months (month-end
+    close over the month-end close 12 months before) ranks the nine; the top three are held
+    for the next month (a tie goes to the fund first in alphabetical order). Traded at the
+    next session's close, as candidate 2: a fund that drops out is sold whole, a fund that
+    stays is not touched, a fund that comes in is bought with a third of the account's value
+    (or the cash left, if less). Cash earns 0%.
+  - Costs: $1 plus 5 basis points of each trade. $10,000 from the first month-end with 12
+    months behind it; beside it SPY and the nine funds in equal parts, both bought on the
+    first trade day at the same costs and held.
+  - Periods: complete months before 2023-12 (test), 2023-12 to 2026-11 (held back, run and
+    read once after the test figures and the report's SHA-256 are in this log).
+  - Pass mark, one version (one try): candidate 2's three parts in both periods, the same
+    code: return positive, return per unit of risk above SPY's, worst month-end fall smaller
+    than SPY's.
+  - What a pass means: a monthly rotation that could hold AlgoBot's SPY money in sector funds
+    instead; put to the operator as a proposal (real money: an explicit yes), not built.
+  - The caution: six candidates were read on these years; this is the seventh. Tests and a
+    review before the run, as for candidate 6.
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 
