@@ -7,6 +7,7 @@ re-computation written separately here for whole runs.
 
 from __future__ import annotations
 
+import json
 import math
 from datetime import UTC, datetime
 
@@ -64,7 +65,7 @@ def _reference(closes: pd.Series, now: datetime, cap: float) -> dict[str, float]
         price = closes[day]
         if cash < 0:
             cash -= -cash * 0.00015 * (day - last).days
-        if day in trade_on:
+        if day in trade_on and abs(trade_on[day] * (cash + units * price) - units * price) >= 0.01:
             share = trade_on[day]
             value = cash + units * price
             cost = 0.0
@@ -119,11 +120,8 @@ def test_the_first_trade_costs_exactly_what_it_should() -> None:
     assert cost == pytest.approx((FEE_USD + RATE * START_VALUE) / (1.0 + RATE), rel=1e-12)
     assert size == pytest.approx(START_VALUE - cost, rel=1e-12)
     assert cost == pytest.approx(FEE_USD + RATE * size, rel=1e-12)  # the fee on what was bought
-    # Later months: the share is still 1, so each costs one fee, paid by selling that much SPY.
-    for _, later_side, later_size, later_cost in run["trades"][1:]:
-        assert later_side == "sell"
-        assert later_cost == pytest.approx(FEE_USD / (1.0 - RATE), rel=1e-9)  # the fee and 5bp on itself
-        assert later_size == pytest.approx(later_cost, rel=1e-12)
+    # Later months: the share is still 1 and all the money is in SPY, so nothing to trade, no fee.
+    assert len(run["trades"]) == 1 and run["costs"] == cost
     assert run["strategy"][-1] == pytest.approx(START_VALUE - run["costs"], rel=1e-12)
     assert not run["financing"]
 
@@ -143,6 +141,29 @@ def test_the_borrowed_part_pays_each_calendar_day() -> None:
     friday = run["financing"][pd.Timestamp("2020-02-07")]
     assert monday == pytest.approx(3.0 * friday * (1 + 0.00015), rel=1e-9)
     assert pd.Timestamp("2020-02-03") not in run["financing"]  # nothing borrowed the night before
+
+
+def test_version_b_rebalances_when_the_borrowing_has_moved_its_share() -> None:
+    days = pd.bdate_range("2020-01-01", "2020-04-30")
+    closes = pd.Series(100.0, index=days)
+    run = simulate(_table(closes), datetime(2020, 5, 10, tzinfo=UTC), 2.0)
+    # The financing lowers the account's value, so 2x of it is a little less SPY each month.
+    assert len(run["trades"]) == len(run["ends"]) - 1
+    assert all(side == "sell" for _, side, _, _ in run["trades"][1:])
+
+
+def test_a_missing_session_is_refused() -> None:
+    closes = _walk("2019-01-01", "2020-12-31", seed=8)
+    now = datetime(2021, 1, 10, tzinfo=UTC)
+    simulate(_table(closes), now, 1.0)  # every weekday has a bar: fine (holidays included)
+    gap = closes.drop(pd.Timestamp("2020-06-30"))
+    with pytest.raises(ValueError, match="no bar on 1 exchange sessions: 2020-06-30"):
+        simulate(_table(gap), now, 1.0)
+    holiday = closes.drop(pd.Timestamp("2020-07-03"))  # Independence Day observed, a Friday
+    simulate(_table(holiday), now, 1.0)
+    storm = _walk("2012-01-01", "2013-12-31", seed=8).drop([pd.Timestamp("2012-10-29"), pd.Timestamp("2012-10-30")])
+    simulate(_table(storm), datetime(2014, 1, 10, tzinfo=UTC), 1.0)
+    assert {pd.Timestamp("2001-09-11").date(), pd.Timestamp("2025-01-09").date()} <= vol_managed.CLOSED_AT_SHORT_NOTICE
 
 
 def test_version_a_never_borrows() -> None:
@@ -201,7 +222,15 @@ def test_a_month_end_signal_is_traded_at_the_next_close() -> None:
     run = simulate(_table(closes), datetime(2020, 1, 10, tzinfo=UTC), 1.0)
     days = list(closes.index)
     signals = run["ends"][:-1]
-    assert [trade[0] for trade in run["trades"]] == [days[days.index(end) + 1] for end in signals]
+    next_close = [days[days.index(end) + 1] for end in signals]
+    traded = [trade[0] for trade in run["trades"]]
+    shares = [run["decided"][end]["share"] for end in signals]
+    # Every month-end's share is set at the next close, except when version A is already all in
+    # SPY and stays so: nothing to buy or sell.
+    skipped = [day for day, share, before in zip(next_close, shares, [None, *shares[:-1]], strict=True)
+               if share == 1.0 and before == 1.0]
+    assert traded == [day for day in next_close if day not in skipped]
+    assert skipped
 
 
 def test_the_study_hides_the_held_back_period_until_asked() -> None:
@@ -242,3 +271,56 @@ def test_a_stale_history_is_refused() -> None:
     closes = _walk("2014-01-01", "2026-10-30", seed=2)
     with pytest.raises(ValueError):
         study(_frame(closes), now=NOW)
+
+
+def _runner(monkeypatch: pytest.MonkeyPatch, tmp_path, clock: datetime):
+    import importlib.util
+    import sys
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "scripts" / "research_vol_managed.py"
+    spec = importlib.util.spec_from_file_location("research_vol_managed_under_test", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):  # noqa: ANN001, ANN206
+            return clock
+
+    monkeypatch.setattr(module, "datetime", Clock)
+    log = tmp_path / "OPS_LOG.md"
+    log.write_text("nothing yet\n")
+    monkeypatch.setattr(module, "LOG", log)
+
+    def run(*words: str) -> int:
+        monkeypatch.setattr(sys, "argv", ["research_vol_managed.py", *words, "--dir", str(tmp_path)])
+        return module.main()
+
+    return module, run, log
+
+
+def test_the_runner_holds_the_held_back_period_until_the_test_report_is_logged(monkeypatch, tmp_path, capsys) -> None:
+    closes = _walk("2014-01-01", "2026-12-14", seed=31)
+    _frame(closes).to_csv(tmp_path / "spy_daily.csv", index=False)
+    module, run, log = _runner(monkeypatch, tmp_path, NOW)
+    assert run("held-back") == 2  # no test report yet
+    assert run("test") == 0
+    saved = json.loads((tmp_path / "report_test.json").read_text())
+    assert saved["prices_sha256"] == module._sha(tmp_path / "spy_daily.csv")
+    assert all(version["held_back"].get("hidden") for version in saved["versions"].values())
+    assert run("test") == 4  # never over an earlier report
+    assert run("held-back") == 2  # its SHA-256 is not logged yet
+    log.write_text(f"logged: {module._sha(tmp_path / 'report_test.json')}\n")
+    later = NOW.replace(year=2027, month=2)  # run later: the months are still the logged ones
+    module.datetime = type("Later", (datetime,), {"now": classmethod(lambda cls, tz=None: later)})
+    assert run("held-back") == 0
+    shown = json.loads((tmp_path / "report_held_back.json").read_text())
+    for name, version in shown["versions"].items():
+        assert version["held_back"]["to"] == "2026-11"
+        assert version["test"] == saved["versions"][name]["test"]
+    changed = closes.copy()
+    changed[changed.index >= "2024-01-01"] *= 1.2
+    _frame(changed).to_csv(tmp_path / "spy_daily.csv", index=False)
+    assert run("held-back") == 5  # other prices than the logged report's
+    capsys.readouterr()

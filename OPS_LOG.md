@@ -75,6 +75,26 @@ without explicit operator sign-off recorded here.
   Yahoo's close with dividends (`adjclose`): 8,528 rows, 1993-01-29 to 2026-12-15, file
   SHA-256 `5950bd2f…1e05`; not read. An independent review started at about 14:55 UTC; the run
   follows it.
+- **Candidate 6: the review (finished about 15:45 UTC) and the fixes, still before any run.**
+  No look-ahead and no arithmetic error found (the 21-return window checked by moving single
+  closes; the trade cost against 200,000 random cases; the financing across weekends and Good
+  Friday; the split; the hiding). Fixed:
+  1. A missing session passed silently (one fund, so the table's dates were SPY's own): SPY
+     must now have a bar on every exchange session from its first bar to the last month-end
+     (`market_calendar` and the closures announced at short notice: 1994-04-27, 2001-09-11 to
+     09-14, 2004-06-11, 2007-01-02, 2012-10-29 and 30, 2018-12-05, 2025-01-09); the chart
+     path prints the rows it drops and refuses bars that are not daily.
+  2. The held-back guard now needs the prices file the test report was made from (its SHA-256
+     is in the report), runs as of the report's own time so its months are the logged ones,
+     and the test step never writes over an earlier report.
+  3. Version A at 1.0 two months running "traded" nothing for a $1 fee: with nothing to buy or
+     sell (under $0.01) there is now no trade and no fee, as the rule says.
+  - Noted for a pass of version B: the modelled cost is 1x SPY held plus a separate leveraged
+    position for the part above 1.0, paying on that part only. One 2x position would pay on
+    the whole (about 11% a year of the account at 2.0, not 5.5%).
+  - Tests: 17 passing (a missing session, the rebalance of version B, the runner's guard
+    added). Prices re-fetched through the checked path: 8,528 rows, none dropped,
+    1993-01-29 to 2026-12-15, SHA-256 `ff949bf4…9abe`; not read.
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 

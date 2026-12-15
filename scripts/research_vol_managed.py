@@ -4,9 +4,11 @@ Research only, offline. Steps:
 
 * ``fetch``: SPY's whole daily history with dividends through the bot's Yahoo loader, saved
   with its SHA-256 (no price printed);
-* ``test``: the test period's figures for both versions, saved; prints the saved report's
-  SHA-256, which goes into OPS_LOG with the figures;
-* ``held-back``: refused until that SHA-256 is in OPS_LOG; then both periods, saved.
+* ``test``: the test period's figures for both versions, saved with the prices file's SHA-256
+  (never over an earlier report); prints the saved report's SHA-256, which goes into OPS_LOG
+  with the figures;
+* ``held-back``: refused until that SHA-256 is in OPS_LOG and unless the prices file is the
+  one the report names; run as of the report's own time, so its months are the logged ones.
 """
 
 from __future__ import annotations
@@ -54,6 +56,8 @@ def _from_chart(directory: Path) -> pd.DataFrame:
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "spy_chart.json").write_bytes(body)
     result = json.loads(body)["chart"]["result"][0]
+    if result["meta"].get("dataGranularity") != "1d":
+        raise ValueError(f"not daily bars: {result['meta'].get('dataGranularity')}")
     quote = result["indicators"]["quote"][0]
     adjusted = result["indicators"]["adjclose"][0]["adjclose"]
     frame = pd.DataFrame(
@@ -62,7 +66,10 @@ def _from_chart(directory: Path) -> pd.DataFrame:
             "open": quote["open"], "high": quote["high"], "low": quote["low"], "close": quote["close"],
             "volume": quote["volume"], "adjclose": adjusted,
         }
-    ).dropna(subset=["close", "adjclose"])
+    )
+    empty = int(frame[["close", "adjclose"]].isna().any(axis=1).sum())
+    print(f"rows with no close dropped: {empty}")
+    frame = frame.dropna(subset=["close", "adjclose"])
     scale = frame["adjclose"] / frame["close"]
     for column in ("open", "high", "low"):
         frame[column] = frame[column] * scale
@@ -106,20 +113,29 @@ def main() -> int:
     if args.step == "fetch":
         fetch(args.dir, args.source)
         return 0
-    now = datetime.now(UTC)
+    prices = _sha(args.dir / PRICES)
     if args.step == "test":
-        result = vol_managed.study(_daily(args.dir), now=now)
+        if (args.dir / TEST_REPORT).exists():
+            print(f"refused: {TEST_REPORT} exists; the test period is run once")
+            return 4
+        result = vol_managed.study(_daily(args.dir), now=datetime.now(UTC))
+        result["prices_sha256"] = prices
         path = _save(args.dir, TEST_REPORT, result)
         print(json.dumps(result, indent=1, default=str))
-        print(f"prices sha256 {_sha(args.dir / PRICES)}")
+        print(f"prices sha256 {prices}")
         print(f"sha256 of the saved report: {_sha(path)}")
         return 0
     saved = args.dir / TEST_REPORT
     if not saved.exists() or _sha(saved) not in LOG.read_text():
         print("refused: the test-period report's SHA-256 is not in OPS_LOG.md; log its figures first")
         return 2
-    result = vol_managed.study(_daily(args.dir), now=now, include_held_back=True)
     test_saved = json.loads(saved.read_text())
+    if test_saved.get("prices_sha256") != prices:
+        print("refused: the prices file is not the one the test-period report was made from")
+        return 5
+    now = datetime.fromisoformat(test_saved["computed_at"])
+    result = vol_managed.study(_daily(args.dir), now=now, include_held_back=True)
+    result["prices_sha256"] = prices
     for name, version in result["versions"].items():
         if json.loads(json.dumps(version["test"], default=str)) != test_saved["versions"][name]["test"]:
             print(f"refused: version {name}'s test figures differ from the logged report")

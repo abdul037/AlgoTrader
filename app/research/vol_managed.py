@@ -12,7 +12,12 @@ Fixed in OPS_LOG on 2026-12-15 before any run, and implemented exactly:
   part above the account's value borrowed and charged ``FINANCING_DAILY`` of the borrowed
   amount for each calendar day from one close to the next (the cost model's overnight rate);
 * each trade costs ``FEE_USD`` plus ``COST_BPS`` of its value (candidates 2 and 4), solved
-  exactly so that the share held after the trade's cost is the rule's share;
+  exactly so that the share held after the trade's cost is the rule's share; when there is no
+  difference to buy or sell (under ``NOTHING_TO_TRADE_USD``: version A held at 1.0 two months
+  running) there is no trade and no fee (the review of 12-15);
+* SPY must have a bar on every exchange session from its first bar to the last month-end
+  (``market_calendar``, and the closures announced at short notice, ``CLOSED_AT_SHORT_NOTICE``):
+  a missing session would make two days one "daily" return or move a month-end (the review);
 * the account starts with ``START_VALUE`` at the first month-end with ``WINDOW`` returns;
   beside it SPY bought on the first trade day at the same costs and never sold;
 * complete calendar months only; the months from ``HELD_BACK_FROM`` on are held back and
@@ -28,13 +33,14 @@ It decides nothing, touches no database and is read by no gate, verdict or tradi
 from __future__ import annotations
 
 import math
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 import pandas as pd
 
 from app.research import fund_trend
 from app.research.fund_trend import COST_BPS, FEE_USD, HELD_BACK_FROM, START_VALUE
+from app.utils import market_calendar
 
 SYMBOL = "SPY"
 TARGET_VOLATILITY = 0.15
@@ -42,6 +48,31 @@ WINDOW = 21
 SESSIONS_A_YEAR = 252
 CAPS = {"A": 1.0, "B": 2.0}
 FINANCING_DAILY = 0.00015  # CostModel.overnight_fee_daily_pct: 0.015% a calendar day
+NOTHING_TO_TRADE_USD = 0.01
+# Weekdays the exchange closed at short notice since SPY's first bar (days of mourning, 2001-09,
+# a storm); the holiday rules are in ``market_calendar``.
+CLOSED_AT_SHORT_NOTICE = frozenset(
+    {
+        date(1994, 4, 27), date(2001, 9, 11), date(2001, 9, 12), date(2001, 9, 13), date(2001, 9, 14),
+        date(2004, 6, 11), date(2007, 1, 2), date(2012, 10, 29), date(2012, 10, 30), date(2018, 12, 5),
+        date(2025, 1, 9),
+    }
+)
+
+
+def check_sessions(table: pd.DataFrame, through: pd.Timestamp) -> None:
+    """Refuse a history with no bar on an exchange session between its first bar and
+    ``through``."""
+
+    have = set(table.index)
+    missing = [
+        day
+        for day in pd.bdate_range(table.index[0], through)
+        if market_calendar.is_session_day(day.date()) and day.date() not in CLOSED_AT_SHORT_NOTICE and day not in have
+    ]
+    if missing:
+        shown = ", ".join(str(day.date()) for day in missing[:10])
+        raise ValueError(f"no bar on {len(missing)} exchange sessions: {shown}")
 
 
 def share_for(returns: pd.Series, cap: float) -> tuple[float, float]:
@@ -74,6 +105,7 @@ def simulate(table: pd.DataFrame, now: datetime, cap: float) -> dict[str, Any]:
     closes = table[SYMBOL]
     returns = closes.pct_change()
     month_ends = fund_trend._month_ends(table, now)
+    check_sessions(table, month_ends.index[-1])
     days = list(closes.index)
     position = {day: place for place, day in enumerate(days)}
     signal_ends = [end for end in month_ends.index if position[end] >= WINDOW]
@@ -102,7 +134,7 @@ def simulate(table: pd.DataFrame, now: datetime, cap: float) -> dict[str, Any]:
             charge = -cash * FINANCING_DAILY * (day - previous).days
             cash -= charge
             financing[day] = charge
-        if day in trade_day:
+        if day in trade_day and abs(trade_day[day] * (cash + units * price) - units * price) >= NOTHING_TO_TRADE_USD:
             share = trade_day[day]
             holding = units * price
             value = cash + holding
@@ -206,11 +238,14 @@ def study(daily: pd.DataFrame, *, now: datetime, include_held_back: bool = False
 
 __all__ = [
     "CAPS",
+    "CLOSED_AT_SHORT_NOTICE",
     "FINANCING_DAILY",
+    "NOTHING_TO_TRADE_USD",
     "SESSIONS_A_YEAR",
     "SYMBOL",
     "TARGET_VOLATILITY",
     "WINDOW",
+    "check_sessions",
     "share_for",
     "simulate",
     "study",
