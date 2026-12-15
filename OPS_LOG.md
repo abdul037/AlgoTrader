@@ -254,6 +254,13 @@ without explicit operator sign-off recorded here.
   - The caution: the held-back months have now been read for candidates 2, 4, 6 and 7; each
     further read of the same 36 months makes a pass there by chance more likely, which is
     why a pass earns only the practice trial.
+- **Candidate 8 built, not run:** `app/research/spy_dip.py`, the shared chart reader
+  `app/research/yahoo_chart.py`, the runner `scripts/research_spy_dip.py`; 12 tests passing
+  (Wilder's RSI by hand, a dip and its bounce by hand for both fills, whole runs against a
+  separate re-computation, no look-ahead, bad histories refused, Martin Luther King Jr. Day
+  before 1998 taken as a session, the runner's once-only guards). SPY fetched 16:55 UTC:
+  8,528 rows, none dropped, 1993-01-29 to 2026-12-15, dividends in (0.547), SHA-256
+  `a4be3465…18c8`; not read. Review next, then the run.
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 
