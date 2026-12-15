@@ -189,6 +189,25 @@ without explicit operator sign-off recorded here.
     equal parts (the basket, shown beside) may beat SPY there by themselves; the log will show
     the rule beside the basket. Tests: 11 passing. Prices fetched again through the checked
     path; manifest SHA-256 `478ef7cd…4468`; not read.
+- **Candidate 7: the test period, run 16:06 UTC (20:06 Dubai), logged here before the held-back
+  period is run or read.** Code `a1ccf72`; prices manifest `478ef7cd…4468` (7,038 sessions
+  from 1998-12-22, none missing, none filled, no bar on a shut day); report
+  `report_test.json`, SHA-256 `1fb315dace951253ee9fedb2bcd96b7bfeaebb7ebbfc6c98b97a7f1542eac977`.
+  Months 2000-01 to 2023-11 (287), from $10,000 at 1999-12-31.
+
+  | | a year | per unit of risk | worst fall | end value |
+  |---|---:|---:|---:|---:|
+  | the rule (top three) | 6.74% | 0.1465 | -40.85% | $47,601.62 |
+  | SPY held | 6.81% | 0.1460 | -50.78% | $48,388.92 |
+  | the nine funds held in equal parts | 7.32% | 0.1605 | -48.15% | $54,156.70 |
+
+  - The rule meets the test-period mark, by a hair on return per unit of risk (0.1465 against
+    0.1460), with a fall 10 points smaller than SPY's. It did worse than simply holding the
+    nine funds in equal parts on return and on return per unit of risk. 389 trades, costs
+    $1,499.14; three funds held at every month-end, cash 0.9% on average (12.6% at most),
+    the largest fund at most 48.7% of the account. Monthly gap to SPY -0.010% (-0.300 to
+    +0.280).
+  - Next: the held-back period, 2023-12 to 2026-11, run and read once.
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 
