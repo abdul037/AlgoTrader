@@ -73,7 +73,7 @@ without explicit operator sign-off recorded here.
   above, in the data's route only: the bot's Yahoo loader was refused (rate limit), so SPY's
   history came from Yahoo's chart answer, candidate 5's source, with the close taken as
   Yahoo's close with dividends (`adjclose`): 8,528 rows, 1993-01-29 to 2026-12-15, file
-  SHA-256 `5950bd2f…1e05`; not read. An independent review started at 15:20 UTC; the run
+  SHA-256 `5950bd2f…1e05`; not read. An independent review started at about 14:55 UTC; the run
   follows it.
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
