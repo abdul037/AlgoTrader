@@ -170,6 +170,25 @@ without explicit operator sign-off recorded here.
   fetched about 15:55 UTC: SPY 8,528 rows from 1993-01-29, each sector fund 7,038 rows from
   1998-12-22, all to 2026-12-15, no row dropped; manifest SHA-256 `4c614b53…663b`; not read.
   An independent review next, then the run.
+- **Candidate 7: the review (finished about 16:15 UTC) and the fixes, still before any run.**
+  No look-ahead and no arithmetic error found (the ranking's base month, the first ranking off
+  the 1998-12-31 close, trade-day prices moved 0.3x to 3x with no holding changed, 40 wild runs
+  with cash never below zero). Fixed:
+  1. Nothing checked that Yahoo's close with dividends has them: the first bar's adjclose over
+     close is now in the manifest and a fund at 0.95 or above is refused (they are 0.39 XLU to
+     0.74 XLK, SPY 0.55).
+  2. A bar on a day the exchange was shut was accepted if every fund had it: refused now (the
+     calendar's rules hold from 1998; before it the exchange opened on Martin Luther King Jr.
+     Day, which is why SPY has 4 rows more than the calendar's sessions since 1993: no effect
+     on candidates 6 or 7).
+  3. The figures now show what was held: the funds held, the cash's and the largest fund's
+     shares at month-ends, and each period's own costs (the total was shown with the held-back
+     period); the ranking's constant "3 funds" is dropped.
+  4. The runner fetches once and reads the held-back period once.
+  - Noted: the test months start in 2000-01 near the market's top, so the nine funds held in
+    equal parts (the basket, shown beside) may beat SPY there by themselves; the log will show
+    the rule beside the basket. Tests: 11 passing. Prices fetched again through the checked
+    path; manifest SHA-256 `478ef7cd…4468`; not read.
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 

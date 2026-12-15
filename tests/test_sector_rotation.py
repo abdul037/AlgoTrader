@@ -13,9 +13,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from app.research import fund_trend, sector_rotation
+from app.research import fund_trend, sector_rotation, vol_managed
 from app.research.fund_trend import COST_BPS, FEE_USD, START_VALUE
 from app.research.sector_rotation import BENCHMARK, FUNDS, ranked, simulate, study
+from app.utils import market_calendar
 from tests.test_fund_trend import _frame
 
 RATE = COST_BPS / 10_000.0
@@ -23,8 +24,14 @@ NOW = datetime(2026, 12, 15, 16, 0, tzinfo=UTC)
 ALL = (BENCHMARK, *FUNDS)
 
 
-def _walks(start: str, end: str, seed: int = 1) -> dict[str, pd.Series]:
+def _sessions(start: str, end: str) -> pd.DatetimeIndex:
     days = pd.bdate_range(start, end)
+    shut = vol_managed.CLOSED_AT_SHORT_NOTICE
+    return pd.DatetimeIndex([d for d in days if market_calendar.is_session_day(d.date()) and d.date() not in shut])
+
+
+def _walks(start: str, end: str, seed: int = 1) -> dict[str, pd.Series]:
+    days = _sessions(start, end)
     rng = np.random.default_rng(seed)
     out = {}
     for place, fund in enumerate(ALL):
@@ -106,10 +113,10 @@ def test_the_first_trades_buy_a_third_each_and_spy_starts_with_them() -> None:
     assert all(trade[0] == day and trade[2] == "buy" for trade in first)
     assert [trade[1] for trade in first] == run["held"][run["ends"][0]]
     cash, held = START_VALUE, 0.0
-    for *_, value in first:  # each buys a third of the account's value then, costs taken out
+    for _, _, _, value, cost in first:  # each buys a third of the account's value then, costs taken out
         spend = min((cash + held) / 3, cash)
         bought = (spend - FEE_USD) / (1 + RATE)
-        assert value == pytest.approx(bought, rel=1e-12)
+        assert value == pytest.approx(bought, rel=1e-12) and cost == pytest.approx(spend - bought, rel=1e-12)
         cash, held = cash - spend, held + bought
     assert 0.0 < cash < 10.0  # the three costs leave a few dollars in cash
     spy_units = (START_VALUE - FEE_USD) / (1 + RATE) / closes["SPY"][day]
@@ -131,7 +138,7 @@ def test_a_fund_that_stays_is_not_touched() -> None:
     closes = _walks("2015-01-01", "2021-03-31", seed=13)
     run = simulate(_table(closes), datetime(2021, 4, 5, tzinfo=UTC))
     by_day: dict[pd.Timestamp, list[tuple[str, str]]] = {}
-    for day, fund, side, _ in run["trades"]:
+    for day, fund, side, _, _ in run["trades"]:
         by_day.setdefault(day, []).append((fund, side))
     ends = run["ends"]
     days = list(closes["SPY"].index)
@@ -170,6 +177,15 @@ def test_a_missing_session_or_a_filled_close_is_refused() -> None:
         study({f: _frame(s) for f, s in one.items()}, now=NOW)
 
 
+def test_a_bar_on_a_day_the_exchange_was_shut_is_refused() -> None:
+    closes = _walks("2014-01-01", "2026-12-14", seed=6)
+    study({f: _frame(s) for f, s in closes.items()}, now=NOW)
+    holiday = pd.Timestamp("2021-01-01")  # New Year's Day: a bar on it for every fund
+    extra = {f: pd.concat([s, pd.Series([s.iloc[0]], index=[holiday])]).sort_index() for f, s in closes.items()}
+    with pytest.raises(ValueError, match="1 days the exchange was shut: 2021-01-01"):
+        study({f: _frame(s) for f, s in extra.items()}, now=NOW)
+
+
 def test_the_study_hides_the_held_back_period_until_asked_and_marks_as_candidate_two() -> None:
     closes = _walks("2014-01-01", "2026-12-14", seed=23)
     daily = {f: _frame(s) for f, s in closes.items()}
@@ -184,7 +200,41 @@ def test_the_study_hides_the_held_back_period_until_asked_and_marks_as_candidate
         assert period["mark"]["return_positive"] == (ours["return_pct"] > 0)
         assert period["mark"]["per_risk_above_benchmark"] == (ours["per_risk"] > spy["per_risk"])
         assert period["mark"]["worst_fall_smaller"] == (ours["worst_fall_pct"] > spy["worst_fall_pct"])
-        assert period["funds_held_mean"] == 3.0
+        held = period["holding_at_month_ends"]
+        assert 0.0 < held["funds_mean"] <= 3.0 and 0.0 <= held["cash_share_mean"] <= held["cash_share_highest"] < 1.0
+        assert 1 / 3 - 0.01 < held["largest_fund_share_highest"] < 1.0
+        assert "funds_held_mean" not in period and period["costs_usd"] > 0
+    assert shown["test"]["costs_usd"] > shown["held_back"]["costs_usd"]  # its own period's costs only
+
+
+def test_the_chart_answer_must_be_daily_and_carry_the_dividends() -> None:
+    import importlib.util
+    import json
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "scripts" / "research_sector_rotation.py"
+    spec = importlib.util.spec_from_file_location("research_sector_rotation_chart", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    def answer(adjusted: list[float], granularity: str = "1d") -> bytes:
+        return json.dumps({"chart": {"result": [{
+            "meta": {"dataGranularity": granularity},
+            "timestamp": [1608647400, 1608733800, 1608906600],  # 2020-12-22, 23, 28 at 09:30 New York
+            "indicators": {
+                "quote": [{"open": [10.0, 11.0, None], "high": [10.0, 11.0, None], "low": [10.0, 11.0, None],
+                           "close": [10.0, 11.0, None], "volume": [1, 1, None]}],
+                "adjclose": [{"adjclose": adjusted}],
+            },
+        }]}}).encode()
+
+    frame, dropped, factor = module.frame_from_chart(answer([8.0, 8.8, None]))
+    assert dropped == 1 and factor == 0.8 and list(frame["close"]) == [8.0, 8.8]
+    assert list(frame["open"]) == pytest.approx([8.0, 8.8])
+    with pytest.raises(ValueError, match="no dividends"):
+        module.frame_from_chart(answer([10.0, 11.0, None]))
+    with pytest.raises(ValueError, match="not daily"):
+        module.frame_from_chart(answer([8.0, 8.8, None], "1wk"))
 
 
 def test_the_runner_holds_the_held_back_period_until_the_test_report_is_logged(monkeypatch, tmp_path, capsys) -> None:
@@ -224,7 +274,10 @@ def test_the_runner_holds_the_held_back_period_until_the_test_report_is_logged(m
     assert run("held-back") == 0
     shown = json.loads((tmp_path / "report_held_back.json").read_text())
     assert shown["held_back"]["to"] == "2026-11" and shown["test"] == saved["test"]
+    assert run("held-back") == 7  # read once
+    (tmp_path / "report_held_back.json").unlink()
     _frame(closes["XLK"] * 1.1).to_csv(tmp_path / "XLK.csv", index=False)
     with pytest.raises(ValueError, match="XLK"):
         run("held-back")  # a file that is not the manifest's
+    assert run("fetch") == 6  # the prices are fetched once
     capsys.readouterr()

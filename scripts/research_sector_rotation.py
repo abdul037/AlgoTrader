@@ -44,9 +44,13 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def frame_from_chart(body: bytes) -> tuple[pd.DataFrame, int]:
+DIVIDENDS_IN_BELOW = 0.95  # the first bar's adjclose over close: decades of dividends are far below
+
+
+def frame_from_chart(body: bytes) -> tuple[pd.DataFrame, int, float]:
     """A fund's daily bars from Yahoo's chart answer, the close taken as the close with
-    dividends (``adjclose``) and the rest scaled to it; and how many empty rows were dropped."""
+    dividends (``adjclose``) and the rest scaled to it; how many empty rows were dropped; and
+    the first bar's adjclose over close, which shows the dividends are in (the review of 12-15)."""
 
     result = json.loads(body)["chart"]["result"][0]
     if result["meta"].get("dataGranularity") != "1d":
@@ -62,13 +66,19 @@ def frame_from_chart(body: bytes) -> tuple[pd.DataFrame, int]:
     empty = int(frame[["close", "adjclose"]].isna().any(axis=1).sum())
     frame = frame.dropna(subset=["close", "adjclose"])
     scale = frame["adjclose"] / frame["close"]
+    factor = float(scale.iloc[0])
+    if factor >= DIVIDENDS_IN_BELOW:
+        raise ValueError(f"the close with dividends is {factor:.3f} of the close on the first bar: no dividends in it")
     for column in ("open", "high", "low"):
         frame[column] = frame[column] * scale
     frame["close"] = frame["adjclose"]
-    return frame.drop(columns=["adjclose"]).reset_index(drop=True), empty
+    return frame.drop(columns=["adjclose"]).reset_index(drop=True), empty, factor
 
 
-def fetch(directory: Path) -> None:
+def fetch(directory: Path) -> int:
+    if (directory / MANIFEST).exists():
+        print(f"refused: {MANIFEST} exists; the prices are fetched once")
+        return 6
     directory.mkdir(parents=True, exist_ok=True)
     end = int(datetime.now(UTC).timestamp())
     manifest = {}
@@ -77,17 +87,19 @@ def fetch(directory: Path) -> None:
         with urllib.request.urlopen(request, timeout=60) as response:
             body = response.read()
         (directory / f"{symbol}.json").write_bytes(body)
-        frame, empty = frame_from_chart(body)
+        frame, empty, factor = frame_from_chart(body)
         path = directory / f"{symbol}.csv"
         frame.to_csv(path, index=False)
         manifest[symbol] = {
-            "rows": len(frame), "dropped": empty, "first": str(frame["timestamp"].min().date()),
+            "rows": len(frame), "dropped": empty, "dividend_factor_first_bar": round(factor, 4),
+            "first": str(frame["timestamp"].min().date()),
             "last": str(frame["timestamp"].max().date()), "sha256": _sha(path),
         }
         print(symbol, json.dumps(manifest[symbol]))
         time.sleep(1.5)
     (directory / MANIFEST).write_text(json.dumps(manifest, indent=1, sort_keys=True))
     print(f"manifest sha256 {_sha(directory / MANIFEST)}")
+    return 0
 
 
 def _daily(directory: Path) -> dict[str, pd.DataFrame]:
@@ -115,8 +127,7 @@ def main() -> int:
     parser.add_argument("--dir", required=True, type=Path)
     args = parser.parse_args()
     if args.step == "fetch":
-        fetch(args.dir)
-        return 0
+        return fetch(args.dir)
     prices = _sha(args.dir / MANIFEST)
     if args.step == "test":
         if (args.dir / TEST_REPORT).exists():
@@ -129,6 +140,9 @@ def main() -> int:
         print(f"prices (manifest) sha256 {prices}")
         print(f"sha256 of the saved report: {_sha(path)}")
         return 0
+    if (args.dir / HELD_BACK_REPORT).exists():
+        print(f"refused: {HELD_BACK_REPORT} exists; the held-back period is read once")
+        return 7
     saved = args.dir / TEST_REPORT
     if not saved.exists() or _sha(saved) not in LOG.read_text():
         print("refused: the test-period report's SHA-256 is not in OPS_LOG.md; log its figures first")
