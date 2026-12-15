@@ -64,6 +64,17 @@ without explicit operator sign-off recorded here.
   - Run offline in the work session; tests for the arithmetic and a review before the run.
 - **The rest of the search, in order:** 7, rotation across the nine original sector funds by
   their past year's return (its rules written here before its run); 8, chosen after 6 and 7.
+- **Hourly watch 14:52 UTC:** two practice proposals failed to be created (`proposal_failed`
+  2 in the scan funnel, the deferred practice pass at about 14:41); the reason is in
+  `run_logs`, which the hosted data does not show. Paper only; watched in the next hours.
+- **Candidate 6 built, not run** (`d5ceb0c`): `app/research/vol_managed.py`, its runner
+  `scripts/research_vol_managed.py`, 14 tests passing (by-hand cost and financing figures,
+  and a separate re-computation of whole runs for both versions). One change from the entry
+  above, in the data's route only: the bot's Yahoo loader was refused (rate limit), so SPY's
+  history came from Yahoo's chart answer, candidate 5's source, with the close taken as
+  Yahoo's close with dividends (`adjclose`): 8,528 rows, 1993-01-29 to 2026-12-15, file
+  SHA-256 `5950bd2f…1e05`; not read. An independent review started at 15:20 UTC; the run
+  follows it.
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 
