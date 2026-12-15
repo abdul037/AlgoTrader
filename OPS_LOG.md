@@ -277,6 +277,23 @@ without explicit operator sign-off recorded here.
      held-back step the commit the test report was made by and a period ending 2026-11.
   - Prices (fetched 16:55 UTC, not read): SHA-256
     `a4be346594a68d54699502bbdb639193e7e9be9beb32cabf90d9b6e1352218c8`. Tests: 12 passing.
+- **Candidate 8: the test period, run 17:10 UTC (21:10 Dubai), logged here before the held-back
+  period is run or read.** Code `a8e8692` (clean); report `report_test.json`, SHA-256
+  `9a2bae0c7e3ae7f28d6c43f0601b3222723ae5fc576cad5fb86a5077aac72e82`. Months 1993-12 to
+  2023-11 (360), from $10,000 at 1993-11-30. Opens equal to the close before: 6 before 1998,
+  1 after. SPY held: 9.89% a year, per unit of risk 0.2027, worst fall -50.78%.
+
+  | fill | a year | per unit of risk | worst fall | round trips | gaining | mean trip | in SPY | costs |
+  |---|---:|---:|---:|---:|---:|---:|---:|---:|
+  | next open (judged) | 3.68% | 0.2025 | -12.91% | 233 | 72.5% | +0.481% | 10.7% of sessions | $5,391.84 |
+  | the signal's close (shown, no mark) | 4.10% | 0.2379 | -12.35% | 233 | 75.5% | +0.531% | 10.7% | $5,697.24 |
+
+  - **The judged version misses the test-period mark:** return per unit of risk 0.2025
+    against SPY's 0.2027. **Candidate 8 fails.** The dips do bounce (seven trades in ten
+    gain, about half a percent each), but in SPY only one session in nine it earns 3.7% a
+    year against SPY's 9.9%. Filled at the signal's own close it would clear the mark (0.2379),
+    a fill the bot cannot make on eToro; it is not judged.
+  - The held-back period is still run and read once, for the record.
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 
