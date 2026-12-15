@@ -375,6 +375,30 @@ without explicit operator sign-off recorded here.
   - Prices fetched again (18:11 UTC, not read), manifest SHA-256
     `89939db9d750889050e843f2aca649f2b67281b35697e44d9b260b189437a114`. Tests: 27 passing
     with candidate 8's.
+- **Candidate 9: the test period, run 18:12 UTC (22:12 Dubai), logged here before the held-back
+  period is run or read.** Code `e0c9af5` (clean); report `report_test.json`, SHA-256
+  `082a55ff9773a2f6ff463481d8e24aeea3aae5927c2156a4d55a237e23b3c511`. Each fund from its first
+  month-end with 200 sessions to 2023-11.
+
+  | fund | rule a year | rule per risk | fund held a year | held per risk | rule worst fall | held worst fall | trips, gaining, mean | mark | per risk with 10 bp slippage |
+  |---|---:|---:|---:|---:|---:|---:|---|---|---:|
+  | QQQ | 3.07% | 0.1464 | 7.52% | 0.1238 | -10.18% | -81.08% | 181, 66%, +0.42% | met | 0.0777 |
+  | IWM | 1.99% | 0.1032 | 7.26% | 0.1308 | -21.23% | -52.47% | 164, 72%, +0.30% | not met | 0.0335 |
+  | DIA | 1.41% | 0.0886 | 8.06% | 0.1718 | -12.67% | -47.03% | 194, 70%, +0.20% | not met | -0.0032 |
+  | MDY | 2.91% | 0.1441 | 10.31% | 0.1831 | -13.12% | -49.72% | 234, 75%, +0.36% | not met | 0.0647 |
+  | EFA | 1.60% | 0.1034 | 5.92% | 0.1244 | -17.91% | -57.37% | 142, 70%, +0.25% | not met | 0.0221 |
+  | EEM | 1.73% | 0.0883 | 5.80% | 0.1072 | -16.73% | -60.43% | 132, 67%, +0.28% | not met | 0.0265 |
+
+  - **Candidate 9 fails at the test period:** only QQQ meets the mark (its own fall of 81% in
+    2000 to 2002 makes any rule that is out most of the time look steady), and neither fund
+    outside the US does. The dips bounce on every fund (two trades in three or more gain) but
+    by too little to beat holding the fund per unit of risk, and 10 basis points of slippage
+    a fill takes most of what is there. SPY's close-fill result does not carry to the other
+    markets.
+  - Data shown: closes equal to the day before's 19 (IWM) to 49 (EFA); one-day jumps undone 3
+    to 8 a fund; daily correlation with SPY 0.81 (EEM) to 0.95 (DIA); the share of buys on a
+    day the rule also bought SPY 24% (EEM) to 49% (DIA).
+  - The held-back period is run and read once, for the record.
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 
