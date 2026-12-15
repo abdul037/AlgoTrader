@@ -137,8 +137,15 @@ against -50.8%; B 9.81%, 0.2080, -40.3%). Held back 2023-12 to 2026-11: neither 
 return per unit of risk (A 0.4039, B 0.3771, SPY 0.4341). Leverage in calm months did not
 pay its financing on the recent years.
 
-**Stage 3 after six items (2026-12-15):** nothing has passed; the operator chose to keep
-searching to the end of February. Next: candidate 7, rotation across the sector funds.
+**Stage 3, candidate 7 (2026-12-15): failed.** Each month the three of the nine sector funds
+with the best past 12 months (OPS_LOG 2026-12-15). Test period 2000-01 to 2023-11: met the
+mark by a hair (per unit of risk 0.1465 against SPY's 0.1460, worst fall -40.9% against
+-50.8%) and did worse than the nine funds held in equal parts (0.1605). Held back 2023-12 to
+2026-11: 18.81% a year against SPY's 18.53%, but per unit of risk 0.4283 against 0.4341 and
+a larger worst fall.
+
+**Stage 3 after seven items (2026-12-15):** nothing has passed; the operator chose to keep
+searching to the end of February. Candidate 8 is chosen next.
 
 ---
 

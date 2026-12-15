@@ -208,6 +208,21 @@ without explicit operator sign-off recorded here.
     the largest fund at most 48.7% of the account. Monthly gap to SPY -0.010% (-0.300 to
     +0.280).
   - Next: the held-back period, 2023-12 to 2026-11, run and read once.
+- **Candidate 7: the held-back period, run 16:06 UTC and read once, after the entry above was
+  pushed (`4e3fec8`).** Report `report_held_back.json`, SHA-256
+  `9423c9f140cff364ff5efc8fb29c36989c3792a539e3f13e7dbe1ae1cbf0b706`; the test figures in it
+  identical to the logged ones. Months 2023-12 to 2026-11 (36).
+
+  | | a year | per unit of risk | worst fall |
+  |---|---:|---:|---:|
+  | the rule | 18.81% | 0.4283 | -8.25% |
+  | SPY held | 18.53% | 0.4341 | -7.58% |
+  | the nine in equal parts | 15.15% | 0.4126 | -7.53% |
+
+  - **Candidate 7 fails** (`passed: false`): a little more return than SPY, but less per unit of
+    risk and a larger worst fall. By year: 2024 +14.4% against SPY's +24.9%, 2025 +10.9%
+    against +17.7%, 2026 to November +25.9% against +8.3%. 42 trades, costs $450.88.
+  - Shown only: the rule would hold XLE, XLV and XLP for December 2026.
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 
