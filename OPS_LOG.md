@@ -163,6 +163,13 @@ without explicit operator sign-off recorded here.
     instead; put to the operator as a proposal (real money: an explicit yes), not built.
   - The caution: six candidates were read on these years; this is the seventh. Tests and a
     review before the run, as for candidate 6.
+- **Candidate 7 built, not run:** `app/research/sector_rotation.py`, its runner
+  `scripts/research_sector_rotation.py`, 9 tests passing (the ranking and its tie, the first
+  trades by hand, a separate re-computation of whole runs, a fund that stays untouched, no
+  look-ahead, a missing session or a filled close refused, the runner's guard). Prices
+  fetched 16:2x UTC: SPY 8,528 rows from 1993-01-29, each sector fund 7,038 rows from
+  1998-12-22, all to 2026-12-15, no row dropped; manifest SHA-256 `4c614b53…663b`; not read.
+  An independent review next, then the run.
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 
