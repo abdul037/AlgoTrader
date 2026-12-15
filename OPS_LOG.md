@@ -12,6 +12,59 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-15 (Tue) — operator: keep the search going to the end of February; candidate 6 written down
+
+- **Overnight.** 12-14 20:38 UTC a practice short in JPM (`momentum_breakout:1d`, exploration,
+  after 15:30 New York; 27 shares at $295.04, buy-stop $304.45 above, target $274.75 below).
+  Daily safety check 04:41 UTC: quiet (heartbeat and eToro value under a minute old,
+  reconciliation ok, no halt, no trip, no error-level log line in 24 hours).
+- **Operator, about 07:00 UTC, on the choice of researching to the checkpoint or deciding SPY
+  and cash on 12-18:** "keep researching until end of February". Stage 3 runs to the
+  checkpoint; the checkpoint is unchanged.
+- **Operator asked about the intraday and leverage trades.** The 12-15 06:52 review: of the
+  minute-bar keys with 40 or more trades, 25 are clearly losing (-0.083R to -0.214R a trade),
+  one unclear (`gap_continuation_fade:15m`, -0.19R over 51), none above zero. The intraday
+  short research (25 symbols a key): `vwap_reclaim:short:5m` clearly losing (-0.060R, 1,461);
+  `intraday_vwap_trend:short:15m` -0.023R, `vwap_reclaim:short:10m` -0.018R and
+  `vwap_reclaim:short:15m` +0.025R (range -0.025 to +0.075; its held-back part -0.085R over
+  127) all unclear. The practice lane has closed 7 trades (5 long, -$392.46; 2 short,
+  -$8.11). Intraday keys are never copied to eToro. Leverage (approved 11-10) needs 30 closed
+  practice trades of one strategy with the total and mean positive after costs: none is near,
+  and it is not built.
+- **Candidate 6, written down here before any run: volatility-managed SPY.**
+  - Sources: Moreira and Muir (2017, Journal of Finance), Harvey and others (2018, Journal of
+    Portfolio Management). Against it: Cederburg, O'Doherty, Wang and Yan (2020, Journal of
+    Financial Economics) find the gain unreliable out of sample. The prior is modest.
+  - Data: SPY's daily closes with dividends, its whole history, through the bot's loader and
+    checks, as candidate 4 (`fund_trend.closes_table`, `check_current`).
+  - Rule: at each month's last close, the volatility is the sample standard deviation of SPY's
+    last 21 daily close-to-close returns times the square root of 252. The share of the
+    account held in SPY for the next month is 15% a year over that volatility, capped. It is
+    set at the next session's close (buying or selling the difference); the rest is cash at
+    0%. The 15% target is fixed here, a round figure near US stocks' long-run volatility, not
+    fitted.
+  - Two versions, both judged (2 tries): A, capped at 1.0 (no leverage); B, capped at 2.0,
+    the part above 1.0 borrowed and charged the cost model's overnight rate (0.015% of the
+    borrowed part a calendar day, the eToro CFD fee the bot's backtests use).
+  - Costs: each trade $1 plus 5 basis points of its value (candidates 2 and 4). Account
+    $10,000 from the first month-end with 21 returns; beside it SPY bought on the first trade
+    day at the same costs and held.
+  - Periods: complete months before 2023-12 (test), 2023-12 to 2026-11 (held back, read once
+    after the test figures are in this log).
+  - Pass mark, per version, in both periods: candidate 2's three parts, the same code
+    (`fund_trend._period`): the return positive, the return per unit of risk above SPY's,
+    the worst month-end fall smaller than SPY's. Candidate 6 passes if a version passes both.
+  - Also shown, with no mark: the mean share held, the months below 1.0 (and above it for B),
+    the trades, costs and financing, and the monthly gap to SPY with its 95% range.
+  - What a pass means: a way to hold AlgoBot's SPY, not a strategy for the paper lane. It goes
+    to the operator as a proposal (real money: an explicit yes; version B's leverage also
+    needs one). A fail leaves the checkpoint's plain SPY and cash as it is.
+  - The caution: SPY's history was read for candidate 4 (the same years). The rule is the
+    literature's, with nothing fitted.
+  - Run offline in the work session; tests for the arithmetic and a review before the run.
+- **The rest of the search, in order:** 7, rotation across the nine original sector funds by
+  their past year's return (its rules written here before its run); 8, chosen after 6 and 7.
+
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 
 - **The work session was down from 12-13 about 04:45 UTC to 12-14 05:57 UTC** (its usage
