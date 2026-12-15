@@ -95,6 +95,25 @@ without explicit operator sign-off recorded here.
   - Tests: 17 passing (a missing session, the rebalance of version B, the runner's guard
     added). Prices re-fetched through the checked path: 8,528 rows, none dropped,
     1993-01-29 to 2026-12-15, SHA-256 `ff949bf4…9abe`; not read.
+- **Candidate 6: the test period, run 15:08 UTC (19:08 Dubai), logged here before the held-back
+  period is run or read.** Code `012d9f8`; prices SHA-256 `ff949bf4…9abe` (8,528 rows, no
+  session missing, none filled); report `report_test.json`, SHA-256
+  `3f8276003d8dd8b5c97c1fcfee0d569097151c6135fa1e336a3e739322f32045`. Months 1993-04 to
+  2023-11 (368), from $10,000 at 1993-03-31; SPY held the same: 9.84% a year, return per unit
+  of risk 0.2031, worst month-end fall -50.78% (as candidate 2 read it).
+
+  | version | a year | per unit of risk | worst fall | mean share held | trades | costs | financing |
+  |---|---:|---:|---:|---:|---:|---:|---:|
+  | A (cap 1.0) | 8.71% | 0.2244 | -38.42% | 0.87 (163 months below 1) | 201 | $924.77 | $0 |
+  | B (cap 2.0) | 9.81% | 0.2080 | -40.34% | 1.17 (205 months above 1) | 368 | $4,168.04 | $31,505.35 |
+
+  - Both versions meet the test-period mark (return positive, per unit of risk above SPY's,
+    worst fall smaller). A gives up about 1.1 points a year for a fall about 12 points
+    smaller; B about matches SPY's return with a fall about 10 points smaller, and its edge
+    in return per unit of risk is thin (0.2080 against 0.2031). The monthly gap to SPY: A
+    -0.124% (-0.287 to +0.039), B -0.008% (-0.221 to +0.204); neither is a return above
+    SPY's.
+  - Next: the held-back period, 2023-12 to 2026-11, run and read once.
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 
