@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import subprocess
 import sys
 import urllib.request
 from datetime import UTC, datetime
@@ -32,6 +33,15 @@ LOG = ROOT / "OPS_LOG.md"
 PRICES = "spy_daily.csv"
 TEST_REPORT = "report_test.json"
 HELD_BACK_REPORT = "report_held_back.json"
+HELD_BACK_TO = "2026-11"
+
+
+def code_state() -> dict[str, object]:
+    """The commit the study runs on and whether the tree has changes (both reports carry it)."""
+
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=False)
+    dirty = subprocess.run(["git", "status", "--porcelain", "app", "scripts"], cwd=ROOT, capture_output=True, text=True, check=False)
+    return {"commit": head.stdout.strip(), "clean": head.returncode == 0 and dirty.returncode == 0 and not dirty.stdout.strip()}
 
 
 def _sha(path: Path) -> str:
@@ -76,12 +86,20 @@ def main() -> int:
     if args.step == "fetch":
         return fetch(args.dir)
     prices = _sha(args.dir / PRICES)
+    code = code_state()
+    if not code["clean"]:
+        print("refused: the study's code has changes not committed")
+        return 8
+    if prices not in LOG.read_text():
+        print("refused: the prices' SHA-256 is not in OPS_LOG.md; log it in full first")
+        return 9
     if args.step == "test":
         if (args.dir / TEST_REPORT).exists():
             print(f"refused: {TEST_REPORT} exists; the test period is run once")
             return 4
         result = spy_dip.study(_daily(args.dir), now=datetime.now(UTC))
         result["prices_sha256"] = prices
+        result["code"] = code
         path = _save(args.dir, TEST_REPORT, result)
         print(json.dumps(result, indent=1, default=str))
         print(f"prices sha256 {prices}")
@@ -98,9 +116,16 @@ def main() -> int:
     if test_saved.get("prices_sha256") != prices:
         print("refused: the prices are not the ones the test-period report was made from")
         return 5
+    if test_saved.get("code") != code:
+        print("refused: the code is not the commit the test-period report was made by")
+        return 10
     now = datetime.fromisoformat(test_saved["computed_at"])
     result = spy_dip.study(_daily(args.dir), now=now, include_held_back=True)
     result["prices_sha256"] = prices
+    result["code"] = code
+    if result["versions"]["next_open"]["held_back"]["to"] != HELD_BACK_TO:
+        print(f"refused: the held-back period does not end {HELD_BACK_TO}")
+        return 11
     for name, version in result["versions"].items():
         if json.loads(json.dumps(version["test"], default=str)) != test_saved["versions"][name]["test"]:
             print(f"refused: the {name} test figures differ from the logged report")

@@ -13,9 +13,12 @@ Fixed in OPS_LOG on 2026-12-15 before any run, and implemented exactly:
   of its value; ``START_VALUE`` at the first month-end with ``TREND_SESSIONS`` sessions behind
   it; beside it SPY bought at the first fill at the same costs and held; month-end values at
   the close;
-* every session present (``vol_managed.check_sessions``), no bar on a day the exchange was
-  shut from 1998 on (``sector_rotation.check_no_closed_days``; before 1998 the exchange opened
-  on Martin Luther King Jr. Day, which the calendar does not know);
+* every session present (``vol_managed.check_sessions``) and no bar on a day the exchange was
+  shut (``sector_rotation.check_no_closed_days``), over the whole history: before 1998 the
+  exchange opened on Martin Luther King Jr. Day, which the calendar does not know, so those
+  four days (``MLK_SESSIONS_BEFORE_1998``) must have a bar instead; every open inside its own
+  day's low and high (``OPEN_TOLERANCE``), since every judged fill is at an open, and the opens
+  equal to the session before's close (stale in old data) counted (the review of 12-15);
 * complete calendar months only; the months from ``HELD_BACK_FROM`` on are held back and
   returned only when asked for;
 * pass mark, one version, candidate 2's three parts (``fund_trend._period``) in both periods.
@@ -41,7 +44,8 @@ RSI_BELOW = 10.0
 TREND_SESSIONS = 200
 EXIT_SESSIONS = 5
 NEXT_OPEN, SAME_CLOSE = "next_open", "same_close"
-CALENDAR_HOLDS_FROM = pd.Timestamp("1998-01-01")
+MLK_SESSIONS_BEFORE_1998 = tuple(pd.Timestamp(day) for day in ("1994-01-17", "1995-01-16", "1996-01-15", "1997-01-20"))
+OPEN_TOLERANCE = 0.001
 
 
 def wilder_rsi(closes: pd.Series, sessions: int = RSI_SESSIONS) -> pd.Series:
@@ -67,21 +71,38 @@ def wilder_rsi(closes: pd.Series, sessions: int = RSI_SESSIONS) -> pd.Series:
 
 
 def session_table(daily: pd.DataFrame) -> pd.DataFrame:
-    """SPY's open and close by New York session date."""
+    """SPY's open, high, low and close by New York session date. Refuses an open outside its
+    day's low and high; counts the opens equal to the session before's close (``attrs``)."""
 
     stamps = pd.to_datetime(daily["timestamp"], utc=True).dt.tz_convert(market_calendar.NEW_YORK)
     index = pd.DatetimeIndex(stamps.dt.tz_localize(None).dt.normalize())
-    table = pd.DataFrame(
-        {"open": daily["open"].astype(float).to_numpy(), "close": daily["close"].astype(float).to_numpy()},
-        index=index,
-    ).sort_index()
+    columns = {name: daily[name].astype(float).to_numpy() for name in ("open", "high", "low", "close")}
+    table = pd.DataFrame(columns, index=index).sort_index()
     if table.index.duplicated().any():
         raise ValueError("two bars on one session")
     if (table.index.dayofweek >= 5).any():
         raise ValueError("history has a bar on a Saturday or Sunday: its dates are not session dates")
     if table.isna().any().any() or (table <= 0).any().any():
-        raise ValueError("history has a missing or non-positive open or close")
+        raise ValueError("history has a missing or non-positive open, high, low or close")
+    outside = (table["open"] < table["low"] * (1.0 - OPEN_TOLERANCE)) | (table["open"] > table["high"] * (1.0 + OPEN_TOLERANCE))
+    if outside.any():
+        days = ", ".join(str(day.date()) for day in table.index[outside][:10])
+        raise ValueError(f"{int(outside.sum())} opens outside their day's low and high: {days}")
+    stale = (table["open"] - table["close"].shift(1)).abs() <= 1e-9 * table["open"]
+    table.attrs["stale_opens"] = {str(day.date()): True for day in table.index[stale]}
     return table
+
+
+def check_session_dates(table: pd.DataFrame, through: pd.Timestamp) -> None:
+    """Every session up to ``through`` has a bar and no shut day has one, over the whole history,
+    with Martin Luther King Jr. Day a session before 1998."""
+
+    vol_managed.check_sessions(table, through)
+    early = [day for day in MLK_SESSIONS_BEFORE_1998 if table.index[0] <= day <= through]
+    missing = [day for day in early if day not in table.index]
+    if missing:
+        raise ValueError(f"no bar on {len(missing)} sessions: {', '.join(str(day.date()) for day in missing)}")
+    sector_rotation.check_no_closed_days(table.drop(index=early), through)
 
 
 def simulate(table: pd.DataFrame, now: datetime, fill: str = NEXT_OPEN) -> dict[str, Any]:
@@ -92,8 +113,7 @@ def simulate(table: pd.DataFrame, now: datetime, fill: str = NEXT_OPEN) -> dict[
         raise ValueError(f"unknown fill: {fill}")
     closes, opens = table["close"], table["open"]
     month_ends = fund_trend._month_ends(table[["close"]].rename(columns={"close": SYMBOL}), now)
-    vol_managed.check_sessions(table, month_ends.index[-1])
-    sector_rotation.check_no_closed_days(table.loc[table.index >= CALENDAR_HOLDS_FROM], month_ends.index[-1])
+    check_session_dates(table, month_ends.index[-1])
     days = list(table.index)
     position = {day: place for place, day in enumerate(days)}
     ends = [end for end in month_ends.index if position[end] >= TREND_SESSIONS - 1]
@@ -109,7 +129,7 @@ def simulate(table: pd.DataFrame, now: datetime, fill: str = NEXT_OPEN) -> dict[
     fills: list[tuple[pd.Timestamp, str, float, float]] = []
     trips: list[float] = []
     entry_cost_basis = 0.0
-    held_sessions = counted_sessions = 0
+    in_spy: dict[pd.Timestamp, bool] = {}
     pending: str | None = None
     spy_units = None
     end_set = set(ends)
@@ -144,15 +164,15 @@ def simulate(table: pd.DataFrame, now: datetime, fill: str = NEXT_OPEN) -> dict[
             if fill == NEXT_OPEN and pending is not None:
                 execute(day, pending, float(opens[day]))
             pending = None
-            counted_sessions += 1
         wanted = signal(day)
-        if wanted is not None and day != ends[-1]:  # the last month-end's next session is past the study
-            if fill == SAME_CLOSE:
-                execute(day, wanted, float(closes[day]))
-            else:
-                pending = wanted
-        if place > position[ends[0]] and units > 0.0:
-            held_sessions += 1
+        # The account opens at the first month-end's close, so a close fill starts after it; a
+        # next-open order on the last month-end would fill past the study.
+        if wanted is not None and fill == SAME_CLOSE and day != ends[0]:
+            execute(day, wanted, float(closes[day]))
+        elif wanted is not None and fill == NEXT_OPEN and day != ends[-1]:
+            pending = wanted
+        if place > position[ends[0]]:
+            in_spy[day] = units > 0.0
         if day in end_set and day != ends[0]:
             values[day] = cash + units * float(closes[day])
     order = list(values)
@@ -168,7 +188,7 @@ def simulate(table: pd.DataFrame, now: datetime, fill: str = NEXT_OPEN) -> dict[
         "trades": fills,
         "trips": trips,
         "held": {end: [SYMBOL] for end in order},
-        "held_share": held_sessions / counted_sessions if counted_sessions else 0.0,
+        "in_spy": in_spy,
     }
 
 
@@ -179,12 +199,14 @@ def _period(run: dict[str, Any], first: int, last: int) -> dict[str, Any]:
     start, end = run["ends"][first], run["ends"][last]
     sells = [index for index, fill in enumerate(run["trades"]) if fill[1] == "sell"]
     trips = [run["trips"][number] for number, index in enumerate(sells) if start < run["trades"][index][0] <= end]
-    period["round_trips"] = {
+    period["round_trips"] = {  # each counted in the period of its sale
         "count": len(trips),
         "share_gaining": round(sum(trip > 0 for trip in trips) / len(trips), 3) if trips else None,
         "mean_pct": round(100.0 * sum(trips) / len(trips), 3) if trips else None,
     }
     period["costs_usd"] = round(sum(fill[3] for fill in run["trades"] if start < fill[0] <= end), 2)
+    sessions = [held for day, held in run["in_spy"].items() if start < day <= end]
+    period["share_of_sessions_in_spy"] = round(sum(sessions) / len(sessions), 4)
     return period
 
 
@@ -204,7 +226,11 @@ def study(daily: pd.DataFrame, *, now: datetime, include_held_back: bool = False
             "exit_sessions": EXIT_SESSIONS, "start_value": START_VALUE, "fee_usd": FEE_USD, "cost_bps": COST_BPS,
             "held_back_from": f"{HELD_BACK_FROM[0]}-{HELD_BACK_FROM[1]:02d}",
         },
-        "data": {"first": str(table.index[0].date()), "last": str(table.index[-1].date()), "sessions": len(table)},
+        "data": {
+            "first": str(table.index[0].date()), "last": str(table.index[-1].date()), "sessions": len(table),
+            "stale_opens_before_1998": sum(day < "1998-01-01" for day in table.attrs["stale_opens"]),
+            "stale_opens_from_1998": sum(day >= "1998-01-01" for day in table.attrs["stale_opens"]),
+        },
         "versions": {},
     }
     for fill in (NEXT_OPEN, SAME_CLOSE):
@@ -222,7 +248,6 @@ def study(daily: pd.DataFrame, *, now: datetime, include_held_back: bool = False
         held_back = _period(run, split, last)
         if include_held_back:
             version["held_back"] = held_back
-            version["share_of_sessions_in_spy"] = round(run["held_share"], 4)
         else:
             version["held_back"] = {"hidden": True, "from": held_back["from"], "to": held_back["to"]}
         result["versions"][fill] = version

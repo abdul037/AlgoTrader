@@ -30,7 +30,9 @@ def _sessions(start: str, end: str) -> pd.DatetimeIndex:
 
 def _daily(opens: pd.Series, closes: pd.Series) -> pd.DataFrame:
     stamps = closes.index.tz_localize("America/New_York").tz_convert("UTC")
-    return pd.DataFrame({"timestamp": stamps, "open": opens.to_numpy(), "close": closes.to_numpy()})
+    high = np.maximum(opens.to_numpy(), closes.to_numpy()) * 1.002
+    low = np.minimum(opens.to_numpy(), closes.to_numpy()) * 0.998
+    return pd.DataFrame({"timestamp": stamps, "open": opens.to_numpy(), "high": high, "low": low, "close": closes.to_numpy()})
 
 
 def _walk(start: str, end: str, seed: int = 1) -> tuple[pd.Series, pd.Series]:
@@ -190,15 +192,29 @@ def test_bad_histories_are_refused() -> None:
     twice = pd.concat([closes, closes.iloc[[5]]])
     with pytest.raises(ValueError, match="two bars"):
         session_table(_daily(pd.concat([opens, opens.iloc[[5]]]), twice))
+    bad = _daily(opens, closes)
+    bad.loc[40, "open"] = bad.loc[40, "low"] * 0.5  # an open far below the day's low: a bad fill price
+    with pytest.raises(ValueError, match="1 opens outside"):
+        session_table(bad)
+    stale = opens.copy()
+    stale.iloc[30:33] = closes.iloc[29:32].to_numpy()
+    assert len(session_table(_daily(stale, closes)).attrs["stale_opens"]) == 3
 
 
-def test_martin_luther_king_day_before_1998_is_a_session() -> None:
+def test_martin_luther_king_day_before_1998_is_a_session_and_shut_days_are_refused_throughout() -> None:
     days = _sessions("1993-01-29", "1999-12-31")
     mlk = [pd.Timestamp(d) for d in ("1994-01-17", "1995-01-16", "1996-01-15", "1997-01-20")]
     days = days.append(pd.DatetimeIndex(mlk)).sort_values()
     rng = np.random.default_rng(3)
     closes = pd.Series(100.0 * np.exp(np.cumsum(rng.normal(0.0004, 0.01, len(days)))), index=days)
-    simulate(session_table(_daily(closes, closes)), datetime(2000, 1, 10, tzinfo=UTC))
+    now = datetime(2000, 1, 10, tzinfo=UTC)
+    simulate(session_table(_daily(closes, closes)), now)
+    with pytest.raises(ValueError, match="1996-01-15"):  # that day traded: its bar must be there
+        simulate(session_table(_daily(closes.drop(mlk[2]), closes.drop(mlk[2]))), now)
+    christmas = pd.Timestamp("1995-12-25")
+    extra = pd.concat([closes, pd.Series([100.0], index=[christmas])]).sort_index()
+    with pytest.raises(ValueError, match="1995-12-25"):
+        simulate(session_table(_daily(extra, extra)), now)
 
 
 def test_the_study_hides_the_held_back_period_until_asked() -> None:
@@ -219,7 +235,8 @@ def test_the_study_hides_the_held_back_period_until_asked() -> None:
         assert period["mark"]["per_risk_above_benchmark"] == (ours["per_risk"] > spy["per_risk"])
         assert period["mark"]["worst_fall_smaller"] == (ours["worst_fall_pct"] > spy["worst_fall_pct"])
         assert period["round_trips"]["count"] > 0 and 0.0 <= period["round_trips"]["share_gaining"] <= 1.0
-    assert 0.0 < judged["share_of_sessions_in_spy"] < 1.0
+        assert 0.0 < period["share_of_sessions_in_spy"] < 1.0
+    assert hidden["versions"][NEXT_OPEN]["test"]["share_of_sessions_in_spy"] == judged["test"]["share_of_sessions_in_spy"]
 
 
 def test_the_runner_holds_the_held_back_period_until_the_test_report_is_logged(monkeypatch, tmp_path, capsys) -> None:
@@ -237,26 +254,38 @@ def test_the_runner_holds_the_held_back_period_until_the_test_report_is_logged(m
     log = tmp_path / "OPS_LOG.md"
     log.write_text("nothing yet\n")
     monkeypatch.setattr(module, "LOG", log)
+    state = {"commit": "abc123", "clean": True}
+    monkeypatch.setattr(module, "code_state", lambda: dict(state))
     opens, closes = _walk("2014-01-01", "2026-12-14", seed=31)
     _daily(opens, closes).to_csv(tmp_path / "spy_daily.csv", index=False)
+    prices = module._sha(tmp_path / "spy_daily.csv")
 
     def run(step: str) -> int:
         monkeypatch.setattr(sys, "argv", ["research_spy_dip.py", step, "--dir", str(tmp_path)])
         return module.main()
 
+    assert run("test") == 9  # the prices' SHA-256 is not logged yet
+    log.write_text(f"prices {prices}\n")
+    state["clean"] = False
+    assert run("test") == 8  # code changes not committed
+    state["clean"] = True
     assert run("held-back") == 2
     assert run("test") == 0
     saved = json.loads((tmp_path / "report_test.json").read_text())
-    assert saved["prices_sha256"] == module._sha(tmp_path / "spy_daily.csv")
+    assert saved["prices_sha256"] == prices and saved["code"] == state
     assert run("test") == 4 and run("held-back") == 2 and run("fetch") == 6
-    log.write_text(f"logged: {module._sha(tmp_path / 'report_test.json')}\n")
+    log.write_text(f"prices {prices}\nlogged: {module._sha(tmp_path / 'report_test.json')}\n")
     clock["now"] = NOW.replace(year=2027, month=3)
+    state["commit"] = "def456"
+    assert run("held-back") == 10  # not the commit the test report was made by
+    state["commit"] = "abc123"
     assert run("held-back") == 0
     shown = json.loads((tmp_path / "report_held_back.json").read_text())
     assert shown["versions"]["next_open"]["held_back"]["to"] == "2026-11"
     assert run("held-back") == 7
     (tmp_path / "report_held_back.json").unlink()
-    _daily(opens * 1.01, closes).to_csv(tmp_path / "spy_daily.csv", index=False)
+    _daily(opens * 1.001, closes).to_csv(tmp_path / "spy_daily.csv", index=False)
+    log.write_text(log.read_text() + f"prices {module._sha(tmp_path / 'spy_daily.csv')}\n")
     assert run("held-back") == 5
     capsys.readouterr()
 

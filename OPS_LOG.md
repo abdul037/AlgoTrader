@@ -261,6 +261,22 @@ without explicit operator sign-off recorded here.
   before 1998 taken as a session, the runner's once-only guards). SPY fetched 16:55 UTC:
   8,528 rows, none dropped, 1993-01-29 to 2026-12-15, dividends in (0.547), SHA-256
   `a4be3465…18c8`; not read. Review next, then the run.
+- **Candidate 8: the review (finished about 17:10 UTC) and the fixes, still before any run.**
+  No look-ahead and no arithmetic error found (the RSI, the timing of each fill, the costs, the
+  round trips and the benchmark re-done independently; on 300 made-up random walks with no
+  edge the rule met the mark in both periods 0 times). Fixed:
+  1. Every judged fill is at an open and the opens were not checked: an open outside its own
+     day's low and high is now refused, and opens equal to the session before's close (stale
+     in old data) are counted and shown.
+  2. The shut-day check ran only from 1998: it now covers the whole history, with the four
+     Martin Luther King Jr. Days of 1994 to 1997 required as sessions.
+  3. The share of sessions in SPY is per period, in the test report too.
+  4. The close-fill version (shown, no mark) now starts after the first month-end and may fill
+     on the last one; round trips are counted in the period of their sale (said in the code).
+  5. The runner needs the prices' full SHA-256 in this log, a clean tree, and for the
+     held-back step the commit the test report was made by and a period ending 2026-11.
+  - Prices (fetched 16:55 UTC, not read): SHA-256
+    `a4be346594a68d54699502bbdb639193e7e9be9beb32cabf90d9b6e1352218c8`. Tests: 12 passing.
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 
