@@ -4,7 +4,9 @@ The same conversion as candidate 7's runner (``scripts/research_sector_rotation.
 later studies share it: the close is Yahoo's close with dividends (``adjclose``) and the open,
 high and low are scaled to it; empty rows are dropped and counted; bars must be daily; and the
 first bar's adjclose over close must be below ``DIVIDENDS_IN_BELOW``, which shows the dividends
-are in it.
+are in it; and that ratio may change only on an ex-dividend date in the answer's own dividend
+events (``RATIO_STEP``): a one-day glitch in adjclose moves the whole bar and no range check
+sees it (candidate 9's review of 12-15).
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ CHART_URL = (
     "&interval=1d&events=div%2Csplits&includeAdjustedClose=true"
 )
 DIVIDENDS_IN_BELOW = 0.95
+RATIO_STEP = 1e-5
 
 
 def frame_from_chart(body: bytes) -> tuple[pd.DataFrame, int, float]:
@@ -37,6 +40,15 @@ def frame_from_chart(body: bytes) -> tuple[pd.DataFrame, int, float]:
     empty = int(frame[["open", "close", "adjclose"]].isna().any(axis=1).sum())
     frame = frame.dropna(subset=["open", "close", "adjclose"])
     scale = frame["adjclose"] / frame["close"]
+    ex_dates = {
+        pd.Timestamp(int(event["date"]), unit="s", tz="UTC").tz_convert("America/New_York").date()
+        for event in (result.get("events") or {}).get("dividends", {}).values()
+    }
+    steps = (scale / scale.shift(1) - 1.0).abs() > RATIO_STEP
+    days = frame["timestamp"].dt.tz_convert("America/New_York").dt.date
+    stray = [str(day) for day, step in zip(days, steps, strict=True) if step and day not in ex_dates]
+    if stray:
+        raise ValueError(f"adjclose over close changes on {len(stray)} days with no dividend: {', '.join(stray[:10])}")
     factor = float(scale.iloc[0])
     if factor >= DIVIDENDS_IN_BELOW:
         raise ValueError(f"the close with dividends is {factor:.3f} of the close on the first bar: no dividends in it")

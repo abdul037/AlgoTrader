@@ -351,6 +351,30 @@ without explicit operator sign-off recorded here.
   1999-03-10, IWM 2000-05-26, DIA 1998-01-20, MDY 1995-05-04, EFA 2001-08-27, EEM 2003-04-14,
   all to 2026-12-15, none dropped, dividends in (0.51 to 0.84); manifest SHA-256
   `603016efb8254c0b748a3b5dbe54c214baee297fb1a1c6ad727335e71b0dc73b`. A review next.
+- **Candidate 9: the review (finished about 18:05 UTC); the rule amended and the code fixed,
+  still before any run.** No look-ahead and no arithmetic error found; the close fill's edges
+  (no fill on the first month-end, a fill on the last valued after it) checked by hand.
+  - **The pass line, amended:** the four US funds move with SPY, whose close-fill result is
+    already seen, so they are not four fresh tests (on made-up walks with no edge and a 0.9
+    correlation, four or more of six met the held-back mark 37% of the time when the SPY-like
+    walk did). **Candidate 9 now passes only if both EFA and EEM, and at least two of the four
+    US funds, meet the mark in both periods.**
+  - Fixed: the judged fills are at closes and nothing checked them: a close outside its day's
+    low and high is now refused, and the chart reader refuses a change in adjclose over close
+    on any day that is not one of the answer's own ex-dividend dates (a one-day glitch moves
+    the whole bar, so no range check sees it; all six funds clear it). Closes equal to the day
+    before's and one-day jumps of more than 8% undone the next day are counted and shown. The
+    test step refuses a period that would not end 2026-11. Candidate 8's re-computation in the
+    tests now has the close fill's month-end edges right and runs four price paths, and the
+    no-look-ahead test covers the close fill.
+  - Shown with no mark: each fund's daily correlation with SPY and the share of its buys made
+    on a day the rule also bought SPY (SPY fetched beside the funds for this only), and each
+    fund's figures with every fill moved 5, 10 and 20 basis points against the rule.
+  - In a practice trial the log would carry the price each decision used, the signal on it and
+    on the close, whether they differ, and the fill against the close.
+  - Prices fetched again (18:11 UTC, not read), manifest SHA-256
+    `89939db9d750889050e843f2aca649f2b67281b35697e44d9b260b189437a114`. Tests: 27 passing
+    with candidate 8's.
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 

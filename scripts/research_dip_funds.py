@@ -38,6 +38,7 @@ MANIFEST = "manifest.json"
 TEST_REPORT = "report_test.json"
 HELD_BACK_REPORT = "report_held_back.json"
 HELD_BACK_TO = "2026-11"
+COMPANION = "SPY"  # for the shown comparison with SPY only
 
 
 def _sha(path: Path) -> str:
@@ -62,7 +63,7 @@ def fetch(directory: Path) -> int:
     directory.mkdir(parents=True, exist_ok=True)
     end = int(datetime.now(UTC).timestamp())
     manifest = {}
-    for fund in dip_funds.FUNDS:
+    for fund in (*dip_funds.FUNDS, COMPANION):
         request = urllib.request.Request(CHART_URL.format(symbol=fund, end=end), headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(request, timeout=60) as response:
             body = response.read()
@@ -84,7 +85,7 @@ def fetch(directory: Path) -> int:
 def _daily(directory: Path) -> dict[str, pd.DataFrame]:
     manifest = json.loads((directory / MANIFEST).read_text())
     out = {}
-    for fund in dip_funds.FUNDS:
+    for fund in (*dip_funds.FUNDS, COMPANION):
         path = directory / f"{fund}.csv"
         if _sha(path) != manifest[fund]["sha256"]:
             raise ValueError(f"{fund}'s prices are not the ones in the manifest")
@@ -119,7 +120,12 @@ def main() -> int:
         if (args.dir / TEST_REPORT).exists():
             print(f"refused: {TEST_REPORT} exists; the test period is run once")
             return 4
-        result = dip_funds.study(_daily(args.dir), now=datetime.now(UTC))
+        daily = _daily(args.dir)
+        spy = daily.pop(COMPANION)
+        result = dip_funds.study(daily, now=datetime.now(UTC), spy=spy)
+        if any(entry["held_back"]["to"] != HELD_BACK_TO for entry in result["funds"].values()):
+            print(f"refused: the held-back period would not end {HELD_BACK_TO}")
+            return 11
         result["prices_sha256"] = prices
         result["code"] = code
         path = _save(args.dir, TEST_REPORT, result)
@@ -141,7 +147,9 @@ def main() -> int:
         print("refused: the study's code is not the code the test-period report was made by")
         return 10
     now = datetime.fromisoformat(test_saved["computed_at"])
-    result = dip_funds.study(_daily(args.dir), now=now, include_held_back=True)
+    daily = _daily(args.dir)
+    spy = daily.pop(COMPANION)
+    result = dip_funds.study(daily, now=now, include_held_back=True, spy=spy)
     result["prices_sha256"] = prices
     result["code"] = code
     for fund, entry in result["funds"].items():

@@ -46,6 +46,7 @@ EXIT_SESSIONS = 5
 NEXT_OPEN, SAME_CLOSE = "next_open", "same_close"
 MLK_SESSIONS_BEFORE_1998 = tuple(pd.Timestamp(day) for day in ("1994-01-17", "1995-01-16", "1996-01-15", "1997-01-20"))
 OPEN_TOLERANCE = 0.001
+SPIKE = 0.08  # a one-day move this large undone by half or more the next day is counted, not refused
 
 
 def wilder_rsi(closes: pd.Series, sessions: int = RSI_SESSIONS) -> pd.Series:
@@ -88,8 +89,16 @@ def session_table(daily: pd.DataFrame) -> pd.DataFrame:
     if outside.any():
         days = ", ".join(str(day.date()) for day in table.index[outside][:10])
         raise ValueError(f"{int(outside.sum())} opens outside their day's low and high: {days}")
+    outside = (table["close"] < table["low"] * (1.0 - OPEN_TOLERANCE)) | (table["close"] > table["high"] * (1.0 + OPEN_TOLERANCE))
+    if outside.any():  # candidate 9 fills at closes (its review of 12-15)
+        days = ", ".join(str(day.date()) for day in table.index[outside][:10])
+        raise ValueError(f"{int(outside.sum())} closes outside their day's low and high: {days}")
     stale = (table["open"] - table["close"].shift(1)).abs() <= 1e-9 * table["open"]
     table.attrs["stale_opens"] = {str(day.date()): True for day in table.index[stale]}
+    moves = table["close"].pct_change()
+    table.attrs["stale_closes"] = int(((table["close"] - table["close"].shift(1)).abs() <= 1e-9 * table["close"]).sum())
+    undone = (moves.abs() > SPIKE) & (moves * moves.shift(-1) < 0) & (moves.shift(-1).abs() > moves.abs() / 2)
+    table.attrs["one_day_jumps_undone"] = int(undone.sum())
     return table
 
 
@@ -105,9 +114,11 @@ def check_session_dates(table: pd.DataFrame, through: pd.Timestamp) -> None:
     sector_rotation.check_no_closed_days(table.drop(index=early), through)
 
 
-def simulate(table: pd.DataFrame, now: datetime, fill: str = NEXT_OPEN) -> dict[str, Any]:
+def simulate(table: pd.DataFrame, now: datetime, fill: str = NEXT_OPEN, slip_bps: float = 0.0) -> dict[str, Any]:
     """The account's value at every month-end from the first one with ``TREND_SESSIONS``
-    sessions behind it, for the rule and for SPY held, with the fills and the round trips."""
+    sessions behind it, for the rule and for SPY held, with the fills and the round trips.
+    ``slip_bps`` moves every fill against the rule (buys higher, sells lower): shown only, to
+    find what slippage a fill could bear (candidate 9's review); the benchmark pays none."""
 
     if fill not in (NEXT_OPEN, SAME_CLOSE):
         raise ValueError(f"unknown fill: {fill}")
@@ -134,17 +145,19 @@ def simulate(table: pd.DataFrame, now: datetime, fill: str = NEXT_OPEN) -> dict[
     spy_units = None
     end_set = set(ends)
 
+    slip = slip_bps / 10_000.0
+
     def execute(day: pd.Timestamp, side: str, price: float) -> None:
         nonlocal cash, units, entry_cost_basis, spy_units
         if side == "buy":
             entry_cost_basis = cash
             bought = (cash - FEE_USD) / (1.0 + rate)
-            units, cash = bought / price, 0.0
+            units, cash = bought / (price * (1.0 + slip)), 0.0
             fills.append((day, "buy", bought, entry_cost_basis - bought))
             if spy_units is None:
                 spy_units = (START_VALUE - FEE_USD) / (1.0 + rate) / price
         else:
-            proceeds = units * price
+            proceeds = units * price * (1.0 - slip)
             cost = FEE_USD + proceeds * rate
             cash, units = proceeds - cost, 0.0
             fills.append((day, "sell", proceeds, cost))

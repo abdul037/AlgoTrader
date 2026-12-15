@@ -75,7 +75,8 @@ def _reference(opens: pd.Series, closes: pd.Series, now: datetime, fill: str) ->
             else:
                 cash, units = units * price * (1 - 0.0005) - 1.0, 0.0
         pending = None
-        if day != ends[-1]:
+        allowed = day != ends[0] if fill == SAME_CLOSE else day != ends[-1]
+        if allowed:
             if units == 0.0 and closes[day] > sma200[day] and rsi[day] < 10:
                 want = "buy"
             elif units > 0.0 and closes[day] > sma5[day]:
@@ -140,9 +141,10 @@ def test_a_dip_is_bought_at_the_next_open_and_sold_on_the_bounce() -> None:
     assert same["trades"][0][0] == days[dip] and same["trades"][1][0] == days[dip + 2]
 
 
+@pytest.mark.parametrize("seed", [7, 10, 17, 23])
 @pytest.mark.parametrize("fill", [NEXT_OPEN, SAME_CLOSE])
-def test_whole_runs_match_a_plain_re_computation(fill: str) -> None:
-    opens, closes = _walk("2010-01-01", "2016-06-30", seed=7)
+def test_whole_runs_match_a_plain_re_computation(fill: str, seed: int) -> None:
+    opens, closes = _walk("2010-01-01", "2016-06-30", seed=seed)
     now = datetime(2016, 7, 6, tzinfo=UTC)
     run = simulate(session_table(_daily(opens, closes)), now, fill)
     expected = _reference(opens, closes, now, fill)
@@ -152,16 +154,17 @@ def test_whole_runs_match_a_plain_re_computation(fill: str) -> None:
     assert len(run["trades"]) > 20
 
 
-def test_nothing_after_a_close_changes_what_was_done_by_it() -> None:
+@pytest.mark.parametrize("fill", [NEXT_OPEN, SAME_CLOSE])
+def test_nothing_after_a_close_changes_what_was_done_by_it(fill: str) -> None:
     opens, closes = _walk("2010-01-01", "2016-06-30", seed=9)
     now = datetime(2016, 7, 6, tzinfo=UTC)
-    base = simulate(session_table(_daily(opens, closes)), now, NEXT_OPEN)
+    base = simulate(session_table(_daily(opens, closes)), now, fill)
     cut = pd.Timestamp("2014-06-30")
     later_opens, later_closes = opens.copy(), closes.copy()
     after = later_closes.index > cut
     later_closes[after] *= np.linspace(0.6, 1.5, int(after.sum()))
     later_opens[later_opens.index > cut + pd.Timedelta(days=1)] *= 0.9  # not the next open, which fills
-    moved = simulate(session_table(_daily(later_opens, later_closes)), now, NEXT_OPEN)
+    moved = simulate(session_table(_daily(later_opens, later_closes)), now, fill)
     assert [t for t in moved["trades"] if t[0] <= cut] == [t for t in base["trades"] if t[0] <= cut]
     for end, a, b in zip(base["ends"], base["strategy"], moved["strategy"], strict=True):
         if end <= cut:
@@ -199,6 +202,24 @@ def test_bad_histories_are_refused() -> None:
     stale = opens.copy()
     stale.iloc[30:33] = closes.iloc[29:32].to_numpy()
     assert len(session_table(_daily(stale, closes)).attrs["stale_opens"]) == 3
+    bad_close = _daily(opens, closes)
+    bad_close.loc[50, "close"] = bad_close.loc[50, "low"] * 0.96  # a close under the day's low
+    with pytest.raises(ValueError, match="1 closes outside"):
+        session_table(bad_close)
+    jumpy = closes.copy()
+    jumpy.iloc[60] *= 1.2  # up 20% for one day, then back
+    table = session_table(_daily(opens.clip(upper=None), jumpy).assign(high=lambda f: f[["open", "close"]].max(axis=1) * 1.002))
+    assert table.attrs["one_day_jumps_undone"] == 1 and table.attrs["stale_closes"] == 0
+
+
+def test_slippage_moves_every_fill_against_the_rule() -> None:
+    opens, closes = _walk("2010-01-01", "2016-06-30", seed=12)
+    table = session_table(_daily(opens, closes))
+    now = datetime(2016, 7, 6, tzinfo=UTC)
+    plain, slipped = simulate(table, now, SAME_CLOSE), simulate(table, now, SAME_CLOSE, slip_bps=10.0)
+    assert [t[0] for t in plain["trades"]] == [t[0] for t in slipped["trades"]]
+    assert all(b < a for a, b in zip(plain["trips"], slipped["trips"], strict=True))
+    assert plain["benchmark"] == slipped["benchmark"]
 
 
 def test_martin_luther_king_day_before_1998_is_a_session_and_shut_days_are_refused_throughout() -> None:
