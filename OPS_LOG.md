@@ -317,6 +317,33 @@ without explicit operator sign-off recorded here.
     most of the bounce comes before the next open. It was shown with no mark and both of its
     periods are now seen, so it is not a pass; it is a hypothesis for a test on data not yet
     looked at.
+- **Hourly watch 17:52 UTC:** nothing new.
+- **Candidate 9, written down here before any run: candidate 8's rule filled at the dip day's
+  close, on six other index funds.**
+  - Why: candidate 8's close-filled version beat SPY's return per unit of risk in both periods,
+    but it was shown with no mark and both its periods are seen. The test that is still clean
+    is the same rule on markets where its results have not been looked at.
+  - Funds: QQQ (Nasdaq-100), IWM (small companies), DIA (the Dow), MDY (mid-sized companies),
+    EFA (developed markets outside the US), EEM (emerging markets), each from its first bar.
+    Their prices were read for candidate 2 (QQQ, IWM, EFA, EEM), never with this rule.
+  - Rule: `spy_dip`'s, unchanged, with the close fill (`SAME_CLOSE`): on a close above the
+    fund's 200-session average with Wilder's RSI(2) below 10, buy at that close; held, a close
+    above the 5-session average sells at that close. All in or out, cash at 0%, $1 plus 5
+    basis points a trade, $10,000 a fund from its first month-end with 200 sessions; beside
+    each, the same fund bought at the first fill and held. In practice the order would go in
+    during the session's last minutes on the price then, not the close itself.
+  - Data and checks: candidate 8's (Yahoo's chart answer, dividends in, every session present,
+    no bar on a shut day, opens inside the day's range).
+  - Periods: candidate 8's (test before 2023-12; held back 2023-12 to 2026-11, run and read
+    once after the test figures and the report's SHA-256 are in this log).
+  - Pass mark, per fund, candidate 2's three parts against the same fund held, in both
+    periods. **Candidate 9 passes if at least 4 of the 6 funds meet it in both periods.** (A
+    rule with no edge that is in the market one session in nine has about a third of the
+    fund's return per unit of risk, so beating it is the real test; on 300 made-up walks the
+    review of candidate 8 found the next-open version did so in both periods 0 times.)
+  - What a pass means: the close-filled dip rule goes to a practice-money trial on the bot
+    (orders in the last minutes of the session) and to the operator; nothing to real money
+    from a backtest.
 
 ## 2026-12-14 (Mon) — the weekly summary that was due Sunday; the checks of candidate 5 taken up again
 
