@@ -25,6 +25,30 @@ without explicit operator sign-off recorded here.
   `proposal_failed` rather than as a safety block, which made it look like a fault; a small
   reporting fix (count it among the blocks with its reason) is noted, not made. Paper only.
   (The hourly watch had put two of them at "about 14:41" and one "around 20:40".)
+- **Operator, about 06:30 UTC: "i want to start leverage trading soon, we cannot wait anymore",
+  then "find the best way possible".** No rule changed. A comparison of the ways to hold
+  leverage on eToro (descriptive, not a strategy test; Yahoo daily closes with dividends to
+  2026-12-15; eToro's overnight fee modelled as the cost model's 0.015% a calendar day on the
+  whole leveraged position; eToro lists SSO, UPRO, SPXL, QLD and TQQQ as tradable at 1x, and
+  SPY at 1x, 2x or 5x). $1,000 became:
+
+  | | since mid-2006 (2008 in it) | since 2010 | 2007-10 to 2009-03 | last 3 years | since 2 Oct 2026 |
+  |---|---:|---:|---:|---:|---:|
+  | SPY held | $8,077 (worst fall -55%) | $8,664 | $448 | $1,575 | $906 |
+  | SPY at 2x on eToro (fee) | $3,190 (-86%) | $7,209 | $140 | $1,649 | $795 |
+  | SPY at 5x on eToro (fee) | $43 (-100%) | $2,862 | $1 | $1,962 | $520 |
+  | SSO, a 2x S&P 500 fund held at 1x | $15,586 (-85%) | $27,737 | $153 | $1,915 | $803 |
+  | UPRO, 3x S&P 500 fund | — | $60,270 (-77%) | — | $2,216 | $705 |
+  | QLD, 2x Nasdaq-100 fund | $68,452 (-83%) | $81,957 | $178 | $1,960 | $685 |
+
+  - eToro's leverage on SPY pays the overnight fee on the whole position (about 11% a year of
+    the money at 2x) and ended below plain SPY over 2006-2026 and 2010-2026; at 5x it was
+    wiped out in 2008. A 2x fund bought at 1x pays no eToro overnight fee (its own costs are
+    in its price), cannot lose more than is put in, and ended well above SPY over both long
+    spans, with falls of 83-85% in 2007-09 and about 20-30% since 2 October. Return per unit
+    of risk is highest for plain SPY or QQQ in every span; leverage buys more return for more
+    risk, not a better trade. A -$200 stop on $1,000 of SSO would have been hit on
+    2026-11-20.
 
 ## 2026-12-15 (Tue) — operator: keep the search going to the end of February; candidate 6 written down
 
