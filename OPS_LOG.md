@@ -12,6 +12,20 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-16 (Wed) — the three failed practice proposals explained
+
+- **Daily safety check 04:41 UTC:** quiet (heartbeat and eToro value under a minute old,
+  reconciliation ok, no halt or trip, no error-level log line in 24 hours; the same seven
+  paper positions open).
+- **The three failed practice proposals of 12-15, read with the operator's yes (06:15 UTC,
+  one read-only query of `run_logs`):** all three are the same practice entry, NVDA from the
+  deferred practice pass, at 14:39:27, 14:39:54 and 19:57:41 UTC, each refused with "Open-
+  position cap of 2 reached for the information technology sector" (ADBE and CSCO are open).
+  The sector cap did its job; nothing is broken. The scan funnel counts this refusal as
+  `proposal_failed` rather than as a safety block, which made it look like a fault; a small
+  reporting fix (count it among the blocks with its reason) is noted, not made. Paper only.
+  (The hourly watch had put two of them at "about 14:41" and one "around 20:40".)
+
 ## 2026-12-15 (Tue) — operator: keep the search going to the end of February; candidate 6 written down
 
 - **Overnight.** 12-14 20:38 UTC a practice short in JPM (`momentum_breakout:1d`, exploration,
