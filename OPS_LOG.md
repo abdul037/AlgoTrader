@@ -12,6 +12,27 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-18 (Fri) — the stage 2 reading put to the operator
+
+- **Daily safety check 04:41 UTC:** quiet (heartbeat and eToro value under a minute old,
+  reconciliation ok, no halt or trip, no error-level log line in 24 hours). 12-17 14:34 UTC
+  the paper WMT long (`ema_trend_stack:1d`) closed for -$254.33; six paper positions open.
+- **The stage 2 reading (review computed 04:13 UTC, 48 keys, 40 trades the minimum):**
+  - Daily: none above zero with its range. Clearly losing: `overnight_drift` (-0.074R, 1,178
+    trades, -0.103 to -0.046) and `pullback_trend` (-0.070R, 265, -0.119 to -0.020). Of the
+    other three daily keys put aside on 12-09, `regime_aligned_trend_continuation`
+    (-0.073R), `trend_following` (-0.033R) and `ema_trend_stack` (+0.027R) are now unclear.
+    Eleven daily keys unclear, six with too few trades.
+  - Minute-bar long keys: 24 clearly losing, 2 unclear, 3 with too few trades.
+  - The intraday short research (25 symbols a key): `vwap_reclaim:short:5m` (-0.075R) and
+    `vwap_reclaim:short:10m` (-0.046R) clearly losing; `intraday_vwap_trend:short:15m`
+    (-0.033R) and `vwap_reclaim:short:15m` (+0.001R) unclear. The first two are in the
+    practice lane's focus.
+  - Put to the operator (paper only, nothing touches real money): stop paper entries for the
+    two clearly losing daily keys and the 24 clearly losing minute-bar long keys, and take the
+    two clearly losing short keys out of the practice lane's focus. Unclear keys keep running.
+    Not changed until the operator says yes.
+
 ## 2026-12-16 (Wed) — the three failed practice proposals explained
 
 - **Daily safety check 04:41 UTC:** quiet (heartbeat and eToro value under a minute old,
