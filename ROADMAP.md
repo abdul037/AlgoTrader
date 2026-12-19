@@ -160,6 +160,36 @@ points of slippage a fill takes most of what the dips give. The SPY lead does no
 **Stage 3 after nine items (2026-12-15):** nothing has passed; the operator chose to keep
 searching to the end of February.
 
+### Where things stand, 2026-12-19 (figures from `/scorecard/data`, 06:20 UTC)
+
+- eToro AlgoBot (real money): $9,733.11, of it SPY about $5,740 (7.89 units), PYPL about
+  $1,003 and $2,990 cash. -2.7% since 10-04 ($10,000) against SPY's -5.5% (10-02 close to the
+  12-18 close); the lead is mostly the cash. No eToro trade since 11-18.
+- Paper (practice): $98,311.51. Exploration lane: 25 closed trades at 1x, -$2,619 in total;
+  the leverage proof rule asks for 30 with the total and the mean positive.
+- Evidence gate: no daily key passes. Nearest out-of-sample: `atr_donchian_trend_breakout`
+  +0.034R (211 trades), `relative_strength_momentum` +0.024R (289), `momentum_breakout`
+  +0.023R (202).
+- Stage 2: the 12-18 reading went to the operator (OPS_LOG 2026-12-18); not yet answered.
+- Leverage: the 12-16 comparison (OPS_LOG 2026-12-16) recommends a 2x index fund (SSO)
+  bought at 1x over eToro CFD leverage; the proposal ($1,000 of AlgoBot's cash, a permanent
+  stop at -$200) is not covered by the 11-10 leverage approval, so it waits for the
+  operator's yes. Nothing built.
+
+### The plan from 2026-12-19
+
+| When | What | Needs |
+|---|---|---|
+| Week of 12-21 | Stop paper entries for the clearly losing keys of the 12-18 reading; deploy outside US hours | The operator's yes |
+| Week of 12-21 | If chosen: the SSO holding (buy $1,000 at 1x, permanent stop at -$200) | The operator's yes |
+| January | Stage 3, two or three last candidates that differ from the nine; and a forward paper test of the one lead (candidate 8's rule filled at the close), since the past years can no longer test it fairly | Nothing |
+| Fri 2027-02-26 | Checkpoint. Nothing passed: recommend stopping the search and keeping AlgoBot in SPY and cash. Something passed: stage 4 | The operator's decision |
+| From a pass | Stage 4 paper proof, then stage 5 in steps (1x, shorts, leverage) under the limits above | The operator's yes at each step |
+
+Smaller items, not scheduled: count sector-cap refusals as safety blocks in the scan funnel;
+retry Alpaca connection timeouts; the max-hold exchange-calendar decision; `DATABASE_URL` on
+the transaction pooler (operator only).
+
 ---
 
 ## Current status (as of 2026-09-13)
