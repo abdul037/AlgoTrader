@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING, Any, Literal
 from pydantic import AliasChoices, Field, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.paper_keys import PRACTICE_FOCUS_KEYS, STOPPED_STRATEGY_KEYS
+
 if TYPE_CHECKING:
     from app.config_sections import ConfigSections
 
@@ -63,6 +65,7 @@ _LOWERCASE_CSV_FIELDS = (
     "walk_forward_intraday_variants",
     "paper_exploration_lane_timeframes",
     "paper_exploration_lane_focus",
+    "paper_stopped_strategy_keys",
 )
 
 
@@ -656,13 +659,9 @@ class AppSettings(BaseSettings):
     # The lane's focus (operator 2026-11-22): keys "<strategy>:<timeframe>", a short
     # "<strategy>:short:<timeframe>". With one set, any other exploration candidate is admitted only
     # from 15:30 New York and never into the lane's last 4 open places. Empty = the old lane.
-    paper_exploration_lane_focus: list[str] = Field(
-        default_factory=lambda: [
-            "gap_continuation_fade:15m",
-            *(f"vwap_reclaim:short:{tf}" for tf in ("5m", "10m", "15m")),
-            "intraday_vwap_trend:short:15m",  # that strategy's one timeframe
-        ]
-    )
+    paper_exploration_lane_focus: list[str] = Field(default_factory=lambda: [*PRACTICE_FOCUS_KEYS])
+    # Keys with no paper entry in either lane (operator 2026-12-19; app/paper_keys.py). Empty: none.
+    paper_stopped_strategy_keys: list[str] = Field(default_factory=lambda: [*STOPPED_STRATEGY_KEYS])
     # Phase 3 go-live readiness bar (see app/performance/go_live_readiness.py).
     go_live_phase3_start_date: str = ""
     go_live_min_closed_trades: int = 50

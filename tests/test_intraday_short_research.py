@@ -101,10 +101,12 @@ def test_the_switch_and_the_lanes_four_short_keys(tmp_path) -> None:
     assert research_strategies(on, "10m") == {"vwap_reclaim"}
     assert research_strategies(on, "15M") == RESEARCHED_15M
     assert research_strategies(on, "1h") == research_strategies(on, "1d") == frozenset()
-    # Exactly the short keys of the practice lane's default focus, in the lane's own names.
+    # Exactly the short keys of the practice lane's default focus and the two the operator stopped
+    # on 2026-12-19 (still researched, so a recovery shows), in the lane's own names.
     focus = AppSettings.model_fields["paper_exploration_lane_focus"].default_factory()
+    stopped = AppSettings.model_fields["paper_stopped_strategy_keys"].default_factory()
     keys = {f"{name}:short:{tf}" for name, tfs in RESEARCH_TIMEFRAMES.items() for tf in tfs}
-    assert keys == {key for key in focus if ":short:" in key}
+    assert keys == {key for key in [*focus, *stopped] if ":short:" in key}
     assert lane_key(f"vwap_reclaim{RESEARCH_NAME_SUFFIX}:5m") == "vwap_reclaim:short:5m"
 
 

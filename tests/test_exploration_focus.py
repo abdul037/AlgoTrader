@@ -60,9 +60,7 @@ FOCUS_1D = [f"{EXPLORE}:1d"]
 LATE = datetime(2026, 10, 21, 19, 30, tzinfo=UTC)  # 15:30 New York (summer time)
 PRODUCTION_FOCUS = [
     "gap_continuation_fade:15m",
-    "vwap_reclaim:short:5m",
-    "vwap_reclaim:short:10m",
-    "vwap_reclaim:short:15m",
+    "vwap_reclaim:short:15m",  # 5m and 10m stopped (operator 2026-12-19)
     "intraday_vwap_trend:short:15m",
 ]
 

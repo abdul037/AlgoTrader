@@ -405,6 +405,7 @@ class EtoroLiveMirrorService:
         from app.broker.etoro_live_paper_record import paper_record_blocker, read_paper_records
         from app.performance.strategy_evidence import (
             EDGE_BELOW_BAR,
+            STRATEGY_KEY_STOPPED,
             STRATEGY_RETIRED,
             VERDICTS_KEY,
             evidence_blocker,
@@ -488,7 +489,7 @@ class EtoroLiveMirrorService:
                 timeframe=str(timeframe),
                 min_expectancy_r=MIRROR_MIN_EXPECTANCY_R,
             ):
-                kept = evidence in {EDGE_BELOW_BAR, STRATEGY_RETIRED}
+                kept = evidence in {EDGE_BELOW_BAR, STRATEGY_RETIRED, STRATEGY_KEY_STOPPED}
                 reasons.append(evidence if kept else "strategy_lacks_oos_evidence")
             hours = passing_hours(
                 cached, strategy=str(order.strategy_name or ""), timeframe=str(timeframe)

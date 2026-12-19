@@ -360,6 +360,24 @@ def refresh_short_verdicts(db: Any, settings: Any, runtime_state: Any) -> dict[s
 
 EDGE_BELOW_BAR = "strategy_edge_below_bar"
 STRATEGY_RETIRED = "strategy_retired"  # app.strategies.RETIRED_STRATEGY_NAMES (operator)
+STRATEGY_KEY_STOPPED = "strategy_key_stopped"  # settings.paper_stopped_strategy_keys (operator)
+
+
+def stopped_keys(settings: Any) -> frozenset[str]:
+    """The operator's stopped keys (``<strategy>:<timeframe>``, a short
+    ``<strategy>:short:<timeframe>``), in lower case; absent: none."""
+
+    return frozenset(
+        str(item).strip().lower()
+        for item in (getattr(settings, "paper_stopped_strategy_keys", None) or [])
+        if str(item).strip()
+    )
+
+
+def key_stopped(settings: Any, key: str) -> bool:
+    """Whether the operator stopped ``key`` (matched in lower case)."""
+
+    return str(key or "").strip().lower() in stopped_keys(settings)
 
 
 def evidence_blocker(
@@ -384,13 +402,17 @@ def evidence_blocker(
     other caller, the eToro ones included, reads ``passed`` alone.
 
     A retired strategy is refused (``STRATEGY_RETIRED``) whatever its evidence, and whether or
-    not evidence is required: retiring is the operator's decision, not the backtests'.
+    not evidence is required: retiring is the operator's decision, not the backtests'. So is a
+    stopped key (``STRATEGY_KEY_STOPPED``, ``paper_stopped_strategy_keys``: one timeframe of a
+    strategy, still scanned and backtested). Neither is a reason the exploration lane bypasses.
     """
 
     from app.strategies import is_retired
 
     if is_retired(strategy):
         return STRATEGY_RETIRED
+    if key_stopped(settings, f"{strategy}:{str(timeframe or '').lower()}"):
+        return STRATEGY_KEY_STOPPED
     if not bool(getattr(settings, "require_strategy_oos_evidence", False)) or runtime_state is None:
         return None
     try:

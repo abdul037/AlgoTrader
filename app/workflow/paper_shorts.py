@@ -70,13 +70,17 @@ def short_evidence_blocker(
 
     from app.performance.strategy_evidence import (
         PAPER_OOS_PASSED_FIELD,
+        STRATEGY_KEY_STOPPED,
         STRATEGY_RETIRED,
         _stale,
+        key_stopped,
     )
     from app.strategies import is_retired
 
     if is_retired(strategy):
         return STRATEGY_RETIRED
+    if key_stopped(settings, short_verdict_key(strategy, timeframe)):
+        return STRATEGY_KEY_STOPPED
     try:
         cached = raw_verdicts if isinstance(raw_verdicts, dict) else json.loads(raw_verdicts or "{}")
     except (TypeError, ValueError):
