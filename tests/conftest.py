@@ -90,6 +90,9 @@ def make_settings(tmp_path: Path, **overrides) -> AppSettings:
         # every evidence-gate test expects; its own tests enable it
         # (tests/test_paper_exploration_lane.py).
         "paper_exploration_lane_enabled": False,
+        # The operator's stopped keys (2026-12-19) name strategies many gate tests use; their own
+        # tests set them (tests/test_stopped_strategy_keys.py).
+        "paper_stopped_strategy_keys": [],
     }
     defaults.update(overrides)
     return AppSettings(**defaults)

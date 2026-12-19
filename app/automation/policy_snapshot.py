@@ -82,6 +82,11 @@ def effective_execution_policy(settings: Any) -> dict[str, Any]:
         # The lane's focus and entries a pass (operator 2026-11-22; absent = no focus, none).
         "paper_exploration_lane_max_per_pass": int(_get("paper_exploration_lane_max_per_pass", 0) or 0),
         "paper_exploration_lane_focus": [str(key) for key in _get("paper_exploration_lane_focus", []) or []],
+        # Keys stopped by the operator (2026-12-19; absent = none): no paper entry in either lane.
+        # Named without "key", which the snapshot keeps for secrets.
+        "paper_stopped_strategies": [
+            str(key) for key in _get("paper_stopped_strategy_keys", []) or []
+        ],
         # Shorts step 3 (2026-11-16): paper short entries on Alpaca paper (absent = off; never
         # copied to eToro). app/workflow/paper_shorts.py.
         "paper_short_entries_enabled": bool(_get("paper_short_entries_enabled", False)),

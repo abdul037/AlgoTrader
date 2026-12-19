@@ -23,10 +23,11 @@ strategy's own normal paper trades -- ``strategy_inactive`` (strategy health), t
 (it drops the specs before the scan, so the lane never sees them; scanning them would cost scan
 time inside the 240 s cadence cap and bring back their alerts and tracked signals) and tier 3's
 ``strategy_expectancy_not_positive`` / ``strategy_profit_factor_below_auto_gate``; the operator's
-``strategy_retired``; the governance records (``strategy_not_production_approved``,
-``strategy_not_qualified_for_tier3_auto``); and every hard gate (spread, reward:risk, bracket,
-relative volume, regular hours, blacklist, sector/symbol/group caps, loss limits, heat, the
-auto-approval tier and its clean-lifecycle bootstrap). A candidate with any of those is refused
+``strategy_retired`` and stopped keys (``strategy_key_stopped``, 2026-12-19); the governance
+records (``strategy_not_production_approved``, ``strategy_not_qualified_for_tier3_auto``); and
+every hard gate (spread, reward:risk, bracket, relative volume, regular hours, blacklist,
+sector/symbol/group caps, loss limits, heat, the auto-approval tier and its clean-lifecycle
+bootstrap). A candidate with any of those is refused
 exactly as before. Only a candidate the evidence gate refused is considered at all, so an
 eToro-eligible entry never becomes an exploration one.
 
