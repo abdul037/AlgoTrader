@@ -12,6 +12,32 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-19 (Sat) — operator: stop the clearly losing strategies; deployed
+
+- **Daily safety check 04:41 UTC:** quiet (heartbeat and eToro value under a minute old,
+  reconciliation ok, no halt or trip, no error-level log line in 24 hours other than the known
+  eToro pnl 404). 12-18 15:49 UTC the practice JPM short (`momentum_breakout:short:1d`,
+  exploration) closed for -$255.42; five paper positions open. (The 12-18 16:52 hourly watch
+  called it a main-lane trade; it was an exploration one.)
+- **Operator, about 06:20 UTC: the summary and the roadmap** (ROADMAP "Where things stand,
+  2026-12-19" and "The plan from 2026-12-19"), then **"Stop losing strategies"**, the yes to the
+  12-18 proposal. The 06:09 UTC review read the same 28 keys clearly losing as on 12-18.
+- **Built (commit 175ff06 on the work branch, d40f4bd on the deploy branch, the change alone):**
+  `paper_stopped_strategy_keys`, default the 28 keys (`app/paper_keys.py`): `overnight_drift:1d`,
+  `pullback_trend:1d`, the 24 minute-bar long keys and `vwap_reclaim:short:5m` / `:10m`. The
+  evidence gate refuses a stopped key (`strategy_key_stopped`) whatever its evidence, long and
+  short alike, so neither paper lane enters it and the practice lane does not bypass it; other
+  timeframes and the other side of a key are untouched. Still scanned, backtested and reviewed.
+  The practice focus is now `gap_continuation_fade:15m`, `vwap_reclaim:short:15m` and
+  `intraday_vwap_trend:short:15m`. None of the five open positions is a stopped key. Tests:
+  2,342 passed on the deploy branch (11 new). Paper only; nothing loosened; no Railway variable
+  (none overrides the focus or the new list: variable names checked).
+- **Deployed:** pushed 06:42 UTC (Saturday, market shut); deployment `c6a6ff7c` served
+  `/version` d40f4bd from 06:47 UTC. 06:49 UTC: ready, worker running, 0 restarts, no error,
+  reconciliation ok, no halt or trip, eToro $9,733.11 unchanged. The first scans with the stops
+  are Monday's; the hourly watch's prompt now names the new focus and `strategy_key_stopped` as
+  expected, and an entry of a stopped key as a fault.
+
 ## 2026-12-18 (Fri) — the stage 2 reading put to the operator
 
 - **Daily safety check 04:41 UTC:** quiet (heartbeat and eToro value under a minute old,

@@ -170,7 +170,7 @@ searching to the end of February.
 - Evidence gate: no daily key passes. Nearest out-of-sample: `atr_donchian_trend_breakout`
   +0.034R (211 trades), `relative_strength_momentum` +0.024R (289), `momentum_breakout`
   +0.023R (202).
-- Stage 2: the 12-18 reading went to the operator (OPS_LOG 2026-12-18); not yet answered.
+- Stage 2: the 12-18 reading went to the operator (OPS_LOG 2026-12-18); answered 12-19 (below).
 - Leverage: the 12-16 comparison (OPS_LOG 2026-12-16) recommends a 2x index fund (SSO)
   bought at 1x over eToro CFD leverage; the proposal ($1,000 of AlgoBot's cash, a permanent
   stop at -$200) is not covered by the 11-10 leverage approval, so it waits for the
@@ -180,7 +180,7 @@ searching to the end of February.
 
 | When | What | Needs |
 |---|---|---|
-| Week of 12-21 | Stop paper entries for the clearly losing keys of the 12-18 reading; deploy outside US hours | The operator's yes |
+| Done 12-19 | Stopped paper entries for the 28 clearly losing keys of the 12-18 reading (operator: "Stop losing strategies"; deployed 06:47 UTC, OPS_LOG 2026-12-19) | — |
 | Week of 12-21 | If chosen: the SSO holding (buy $1,000 at 1x, permanent stop at -$200) | The operator's yes |
 | January | Stage 3, two or three last candidates that differ from the nine; and a forward paper test of the one lead (candidate 8's rule filled at the close), since the past years can no longer test it fairly | Nothing |
 | Fri 2027-02-26 | Checkpoint. Nothing passed: recommend stopping the search and keeping AlgoBot in SPY and cash. Something passed: stage 4 | The operator's decision |
