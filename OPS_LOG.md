@@ -12,6 +12,30 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-20 (Sun) — the weekly summary
+
+- **Daily safety check 04:41 UTC:** quiet (build `d40f4bd`, heartbeat and eToro value under a
+  minute old, worker running with no restart or error, reconciliation ok, no halt or trip, no
+  error-level log line in 24 hours other than the known eToro pnl 404).
+- **Weekly summary, week of 12-14 to 12-18 (from the hosted data, no database query):**
+  - REAL MONEY (eToro AlgoBot): no trade opened or closed. Value $9,591.84 at the 12-11 close
+    to $9,733.11 at the 12-18 close: +$141.27 (+1.5%). Since 10-04 ($10,000): -2.7%. The SPY
+    holding (7.891236 units, cost $5,975.24): about $5,566 to $5,740 (+$174), -$235 against its
+    cost; PYPL $1,003 against $993.30; cash $2,990.20.
+  - The operator's copy (10% of AlgoBot's trades since 11-04 19:20 UTC): about +$14 on the
+    week; eToro shows the exact figure.
+  - SPY held: 705.35 to 727.31, +3.1% on the week; -5.5% since the 10-02 close (769.65).
+    AlgoBot gained less than SPY this week and has lost less since 10-04: a third is cash.
+  - PAPER: two closes, -$509.75 (WMT long `ema_trend_stack:1d` -$254.33 on 12-17; JPM short
+    `momentum_breakout:short:1d`, exploration, opened 12-14, -$255.42 on 12-18). Paper equity
+    $97,864.24 to $98,311.50 (+0.5%): CSCO and META, open, gained more than the closes lost.
+  - Close to qualifying for eToro: nothing. No daily key passes; the best out-of-sample
+    readings are `atr_donchian_trend_breakout` +0.022R, `relative_strength_momentum` +0.020R
+    and `momentum_breakout` +0.017R, all under +0.03R and inside their noise.
+  - Went wrong: nothing; every safety check quiet. Built: stage 3 candidates 6 to 9 run, all
+    four failed (nine of nine now); the leverage comparison (12-16); the stage 2 reading
+    (12-18); the 28 clearly losing keys stopped on paper and deployed (12-19).
+
 ## 2026-12-19 (Sat) — operator: stop the clearly losing strategies; deployed
 
 - **Daily safety check 04:41 UTC:** quiet (heartbeat and eToro value under a minute old,
