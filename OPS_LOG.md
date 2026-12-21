@@ -12,6 +12,28 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-21 (Mon) — the stops at work; a paper META close the ledger never booked
+
+- **Daily safety check 04:41 UTC:** quiet. Hourly watch 14:52 UTC: the first scans with the
+  stops refused 5 candidates `strategy_key_stopped` (14 by 15:52, 15 by 16:52); no stopped key
+  entered.
+- **16:13 UTC: PAPER entry, META long, `atr_donchian_trend_breakout:1d`,** OOS-only paper-only
+  (main lane, not exploration), from the next-tick pass: 8 shares at $730.26, stop $674.04,
+  target $900.48; refused by the eToro copy (`etoro_live_paper_only`), as it should be.
+- **Found with it: the 12-11 META long (`momentum_breakout:1d`, 14 shares at $682.09) is not
+  held at Alpaca any more, but `paper_positions` still has it open.** Alpaca's equity minus cash
+  at 16:47 UTC ($15,152.39) matches the other four positions plus 8 META shares ($15,137.61 at
+  16:47 prices), not 22 ($25,324.43); reconciliation sees 5 positions. Its execution row has
+  `realized_pnl_usd` +$41.49 (an exit near $685, so most likely 12-11 late or 12-14 early: META
+  closed 687.34 on 12-11 and opened 687.56 on 12-14). The paper ledger closes a broker-backed
+  position only from an exit leg or a matched close-order snapshot (`app/paper/broker_ledger.py`,
+  `app/paper/service.py`), while reconciliation also books a standalone exit
+  (`app/automation/reconciliation.py`), so this exit reached the execution row and not the
+  ledger. So the scorecard, the hourly and daily checks and the 12-20 weekly summary showed META
+  open all week; the paper equity figures (from Alpaca) were right. What closed it is not known
+  yet: Railway logs keep 7 days, and the hosted data's event list holds eToro events only, so a
+  paper safety flatten or a max-hold close never shows there. Paper only; eToro untouched.
+
 ## 2026-12-20 (Sun) — the weekly summary
 
 - **Daily safety check 04:41 UTC:** quiet (build `d40f4bd`, heartbeat and eToro value under a
