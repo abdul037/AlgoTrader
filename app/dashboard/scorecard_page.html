@@ -435,7 +435,11 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     "'rows', v->'lanes'->'exploration', 'others', coalesce(v->'lanes'->'normal', '[]'::jsonb) || coalesce(v->'lanes'->'oos_only', '[]'::jsonb) || coalesce(v->'lanes'->'short', '[]'::jsonb)) from (select case when state_value like '{%' and state_value not like '%NaN%' and state_value not like '%Infinity%' then state_value::jsonb end as v " +
     "from runtime_state where state_key='paper_exploration:leaderboard') x where v is not null), " +
     "'exploration_open', (select count(*) from paper_positions where status = 'open' and coalesce(payload_json, '') like '%\"paper_only_reason\": \"exploration\"%'), " +
-    "'events', (select json_agg(e) from (select created_at, event_type, left(payload_json, 400) as payload from run_logs where event_type in ('etoro_live_mirror_submitted','etoro_live_scorecard_closed','etoro_live_backup_stop_closed','etoro_live_mirror_rejected','etoro_live_mirror_halted','etoro_live_test_order_closed','etoro_live_mirror_blocked') order by created_at desc limit 10) e)) as d;";
+    "'events', (select json_agg(e) from (select created_at, event_type, left(payload_json, 400) as payload from run_logs where event_type in ('etoro_live_mirror_submitted','etoro_live_scorecard_closed','etoro_live_backup_stop_closed','etoro_live_mirror_rejected','etoro_live_mirror_halted','etoro_live_test_order_closed','etoro_live_mirror_blocked') order by created_at desc limit 10) e), " +
+    "'paper_events', (select json_agg(e) from (select created_at, event_type, left(payload_json, 400) as payload from run_logs where event_type in ('kill_switch_emergency_stop','automation_state_changed','automation_auto_resumed','alpaca_reconciliation_failed'," +
+    "'unprotected_position_flattened','unprotected_position_flatten_failed','unprotected_position_flatten_deferred','max_hold_close_failed','max_hold_close_error','max_hold_close_deferred','paper_position_closed_max_hold'," +
+    "'intraday_flatten_failed','intraday_flatten_deferred','paper_position_closed','paper_broker_ledger_sync_failed','etoro_live_exit_copied','etoro_live_exit_copy_detached','etoro_live_spy_reserve_bought','etoro_live_spy_reserve_failed','etoro_live_spy_reserve_released') " +
+    "order by created_at desc limit 25) e)) as d;";
   const INPUT = { project_id: "lwnxmzonaxdrrkruxqiu", query: SQL };
 
   const $ = (id) => document.getElementById(id);
