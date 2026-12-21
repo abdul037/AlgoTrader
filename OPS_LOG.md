@@ -29,10 +29,30 @@ without explicit operator sign-off recorded here.
   position only from an exit leg or a matched close-order snapshot (`app/paper/broker_ledger.py`,
   `app/paper/service.py`), while reconciliation also books a standalone exit
   (`app/automation/reconciliation.py`), so this exit reached the execution row and not the
-  ledger. So the scorecard, the hourly and daily checks and the 12-20 weekly summary showed META
-  open all week; the paper equity figures (from Alpaca) were right. What closed it is not known
-  yet: Railway logs keep 7 days, and the hosted data's event list holds eToro events only, so a
-  paper safety flatten or a max-hold close never shows there. Paper only; eToro untouched.
+  ledger. What closed it was not known then: the hosted data's event list held eToro events
+  only, so a paper safety flatten or a max-hold close never showed there. (Corrected below: it
+  was sold today at 14:34 UTC, not on 12-11 or 12-14.) Paper only; eToro untouched.
+
+- **Deployed 21:12 UTC (after the close): the ledger fix and `paper_events`** (commit 8028110 on
+  the work branch, `eb528d9` on the deploy branch, cherry-picked alone; 2,345 tests passed there).
+  `/version` showed `eb528d9` from 21:17 UTC; ready, worker running with no restart or error,
+  reconciliation ok, no halt or trip, eToro $9,766.52.
+- **What the new data shows, correcting the entry above:** the 12-11 META long was open until
+  TODAY. **14:34:44 UTC: `unprotected_position_flattened`, META, quantity 10, reason
+  `bracket_legs_no_longer_live`** (a paper safety event: its bracket stop and target were no
+  longer live at Alpaca, so the bot sold at market at the open). The ledger fix then closed the
+  ledger row at 21:17 UTC with the exit reconciliation booked: filled 14:35:39 UTC at about
+  $723.58, **+$580.86 on the row's 14 shares**. Open questions: the sale was 10 shares while the
+  entry filled 14, and Alpaca held exactly the new 8 META shares at 16:47 UTC, so 4 shares left
+  some other way (when and at what price unknown); the execution row's +$41.49 is one share's
+  gain at that exit, so reconciliation's own figure is wrong too; and why the legs stopped being
+  live (the 12-12 breaker trips are a candidate, as the 11-07 emergency stop was). The 14:52 UTC
+  hourly watch could not see the flatten (no paper events in the hosted data until now); the
+  snapshot pairing missed the sale because its quantity (10) was not the entry's (14). Finding
+  out the rest needs one read-only database query (operator's yes). The 12-20 weekly summary
+  was right that META was open. Paper only; eToro never held META.
+- Not repeated: `paper_events` holds the newest 25 events, so it still lists the 12-12 Alpaca
+  outage's breaker trips (already reported on 12-14).
 
 ## 2026-12-20 (Sun) — the weekly summary
 
