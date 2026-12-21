@@ -480,6 +480,10 @@ class PaperTradingService:
                 filled_qty=filled_qty,
                 entry_side=side.lower(),
             )
+        if exit_leg is None and exit_snapshot is None and side.lower() in {"buy", "sell"}:
+            exit_snapshot = self._booked_exit(  # the close reconciliation booked on the row itself
+                execution, entry_side=side.lower(), parent_payload=payload, symbol_snapshots=symbol_snapshots
+            )
         exit_price = (
             exit_leg.filled_avg_price
             if exit_leg is not None
@@ -530,7 +534,13 @@ class PaperTradingService:
             payload={
                 "broker": (execution.response_payload or {}).get("broker"),
                 "request": request_payload,
-                "exit_source": "bracket_leg" if exit_leg is not None else ("separate_close_order" if exit_snapshot else None),
+                "exit_source": (
+                    "bracket_leg"
+                    if exit_leg is not None
+                    else (exit_snapshot or {}).get("exit_source", "separate_close_order")
+                    if exit_snapshot
+                    else None
+                ),
             },
         )
 
@@ -666,6 +676,54 @@ class PaperTradingService:
             if candidates
             else None
         )
+
+    @staticmethod
+    def _booked_exit(
+        execution: Any,
+        *,
+        entry_side: str,
+        parent_payload: dict[str, Any],
+        symbol_snapshots: dict[str, list[dict[str, Any]]],
+    ) -> dict[str, Any] | None:
+        """The exit reconciliation booked on the execution itself (a filled closing leg of its
+        broker payload, or the standalone close it paired, ``exit_fill``), when neither the legs
+        nor a close-order snapshot gave one; None when it booked none.
+
+        2026-12-21: the 12-11 META long was sold at Alpaca (reconciliation booked +$41.49 on the
+        row) while its ledger row stayed open for ten days, because no close-order snapshot met
+        the pairing rule. The booked close counts only between the entry's fill and the symbol's
+        next filled entry, the window the snapshot pairing uses, so a later position's close is
+        never taken for this one."""
+
+        payload = dict(getattr(execution, "response_payload", None) or {})
+        broker_execution = dict(payload.get("broker_execution") or {})
+        parent_time = PaperTradingService._parse_timestamp(
+            parent_payload.get("filled_at") or parent_payload.get("created_at")
+        )
+        if parent_time is None:
+            return None
+        symbol = str(parent_payload.get("symbol") or "").upper()
+        latest = PaperTradingService._next_entry_time(
+            symbol_snapshots.get(symbol, []),
+            after=parent_time,
+            parent_order_id=str(parent_payload.get("broker_order_id") or ""),
+            entry_side=entry_side,
+        )
+        exit_side = closing_side(entry_side)
+        for item in [*(broker_execution.get("legs") or []), dict(payload.get("exit_fill") or {})]:
+            item = dict(item or {})
+            price = PaperTradingService._optional_float(item.get("filled_avg_price"))
+            stamp = PaperTradingService._parse_timestamp(item.get("filled_at"))
+            if (
+                str(item.get("status") or "").lower() == "filled"
+                and str(item.get("side") or "").lower() == exit_side
+                and price is not None
+                and price > 0
+                and stamp is not None
+                and parent_time <= stamp < latest
+            ):
+                return {**item, "payload": {"filled_at": item.get("filled_at")}, "exit_source": "reconciliation"}
+        return None
 
     @staticmethod
     def _next_entry_time(

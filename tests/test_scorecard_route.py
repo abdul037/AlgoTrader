@@ -51,6 +51,18 @@ def test_the_sql_is_the_pages_own_query() -> None:
     assert "from runtime_state where state_key='etoro_live:scorecard'" in sql
     assert '\\"' not in sql and "like '%\"paper_only\": true%'" in sql  # JS escapes undone
     assert sql.rstrip().endswith("as d;")
+    # 2026-12-21: paper's safety events too (a paper close the ledger missed went unseen a week).
+    paper = sql[sql.index("'paper_events'"):]
+    for event in (
+        "kill_switch_emergency_stop",
+        "unprotected_position_flattened",
+        "unprotected_position_flatten_failed",
+        "max_hold_close_failed",
+        "paper_position_closed",
+        "etoro_live_exit_copy_detached",
+        "etoro_live_spy_reserve_failed",
+    ):
+        assert f"'{event}'" in paper
 
 
 class _Cursor:

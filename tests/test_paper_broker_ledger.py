@@ -251,3 +251,80 @@ def test_a_close_after_the_next_entry_is_never_paired_with_the_earlier_one(tmp_p
 
     assert service.sync_broker_backed_positions()["closed"] == 0
     assert len(service.positions.list(status="open")) == 1
+
+
+def _booked(execution: ExecutionRecord, *, price: float, filled_at: str, qty: float = 1.0) -> ExecutionRecord:
+    """The row as reconciliation leaves it after pairing a standalone close (``exit_fill``)."""
+
+    execution.realized_pnl_usd = round((price - 338.75) * qty, 2)
+    execution.response_payload["exit_fill"] = {
+        "broker_order_id": "close-googl",
+        "side": "sell",
+        "filled_qty": qty,
+        "filled_avg_price": price,
+        "filled_at": filled_at,
+        "legs": [],
+        "status": "filled",
+    }
+    return execution
+
+
+def test_a_close_reconciliation_booked_on_the_row_closes_the_ledger_row(tmp_path) -> None:
+    """2026-12-21: the 12-11 META long was sold at Alpaca and reconciliation booked +$41.49 on its
+    execution row, but no close-order snapshot met the pairing rule (here: none stored at all),
+    so its ledger row stayed open for ten days. The booked close now closes it."""
+
+    app = create_app(make_settings(tmp_path), broker=MockBroker())
+    service = app.state.paper_trading_service
+    service.executions.create(_googl_execution(exit_leg_status="canceled"))
+    service.sync_broker_backed_positions()
+    service.executions.update(
+        _booked(_googl_execution(exit_leg_status="canceled"), price=341.71, filled_at="2026-09-10T13:30:04+00:00")
+    )
+
+    result = service.sync_broker_backed_positions()
+
+    assert result["closed"] == 1
+    assert service.positions.list(status="open") == []
+    (trade,) = service.trades.list()
+    assert trade.exit_price == 341.71
+    assert trade.outcome == "broker_close"
+    assert trade.closed_at.startswith("2026-09-10T13:30:04")
+    assert trade.realized_pnl_usd == 2.96
+    (record,) = service.broker_executions(limit=10)
+    assert record.payload["exit_source"] == "reconciliation"
+    assert service.sync_broker_backed_positions()["closed"] == 0  # once only
+
+
+def test_a_booked_close_after_the_next_entry_is_never_taken_for_this_one(tmp_path) -> None:
+    app = create_app(make_settings(tmp_path), broker=MockBroker())
+    service = app.state.paper_trading_service
+    service.executions.create(_googl_execution(exit_leg_status="canceled"))
+    service.sync_broker_backed_positions()
+    service.broker_orders.upsert(  # a later entry in the same symbol...
+        broker_order_id="parent-googl-2", execution_id="exec_googl_2", client_order_id=None,
+        symbol="GOOGL", side="buy", order_class="bracket", status="filled", filled_qty=1.0,
+        filled_avg_price=340.0, parent_order_id=None,
+        payload={"filled_qty": 1.0, "filled_avg_price": 340.0, "filled_at": "2026-09-20T14:00:00+00:00"},
+    )
+    service.executions.update(  # ...and a booked sale after it: not this position's
+        _booked(_googl_execution(exit_leg_status="canceled"), price=351.10, filled_at="2026-09-29T13:30:05+00:00")
+    )
+
+    assert service.sync_broker_backed_positions()["closed"] == 0
+    assert len(service.positions.list(status="open")) == 1
+
+
+def test_a_booked_close_before_the_entry_or_on_the_wrong_side_is_ignored(tmp_path) -> None:
+    app = create_app(make_settings(tmp_path), broker=MockBroker())
+    service = app.state.paper_trading_service
+    service.executions.create(_googl_execution(exit_leg_status="canceled"))
+    service.sync_broker_backed_positions()
+    early = _booked(_googl_execution(exit_leg_status="canceled"), price=341.0, filled_at="2026-09-08T16:00:00+00:00")
+    service.executions.update(early)
+    assert service.sync_broker_backed_positions()["closed"] == 0
+    wrong = _booked(_googl_execution(exit_leg_status="canceled"), price=341.0, filled_at="2026-09-10T13:30:04+00:00")
+    wrong.response_payload["exit_fill"]["side"] = "buy"  # not a long's closing side
+    service.executions.update(wrong)
+    assert service.sync_broker_backed_positions()["closed"] == 0
+    assert len(service.positions.list(status="open")) == 1
