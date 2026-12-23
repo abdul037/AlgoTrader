@@ -82,9 +82,17 @@ def flatten_intraday_before_close(host: Any, *, now: datetime | None = None) -> 
         if symbol not in held:
             continue
         legs = dict(dict(execution.response_payload or {}).get("broker_execution") or {}).get("legs") or []
-        for leg in legs:
-            if str(leg.get("status") or "").lower() in {"new", "held", "accepted", "pending_new", "partially_filled"}:
-                alpaca.cancel_order(str(leg.get("broker_order_id") or ""))
+        try:
+            for leg in legs:
+                if str(leg.get("status") or "").lower() in {"new", "held", "accepted", "pending_new", "partially_filled"}:
+                    alpaca.cancel_order(str(leg.get("broker_order_id") or ""))
+        except Exception as exc:  # noqa: BLE001 - 2026-12-22: a leg already "pending cancel"
+            # A refused cancel (BAC, 20:50 UTC: Alpaca's 42210000 "order pending cancel") used to
+            # raise out of the cadence job, so that tick closed nothing else; this symbol is
+            # deferred instead and its close retried next tick, with its legs read afresh.
+            host.run_logs.log("intraday_flatten_deferred", {"symbol": symbol, "error": str(exc), "step": "cancel_legs"})
+            closed.append(symbol)
+            continue
         try:
             response = alpaca.close_position(symbol)
         except Exception as exc:  # noqa: BLE001 - legs still cancelling: retry next tick

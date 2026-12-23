@@ -147,9 +147,17 @@ def _close_due(host: Any, *, now: datetime | None) -> list[str]:
         if symbol not in held_symbols:
             continue
         legs = dict(dict(execution.response_payload or {}).get("broker_execution") or {}).get("legs") or []
-        for leg in legs:
-            if str(leg.get("status") or "").lower() in _OPEN_LEG_STATUSES:
-                alpaca.cancel_order(str(leg.get("broker_order_id") or ""))
+        try:
+            for leg in legs:
+                if str(leg.get("status") or "").lower() in _OPEN_LEG_STATUSES:
+                    alpaca.cancel_order(str(leg.get("broker_order_id") or ""))
+        except Exception as exc:  # noqa: BLE001 - a leg already cancelling (as intraday_exit, 12-22)
+            host.run_logs.log(
+                "max_hold_close_deferred",
+                {"symbol": symbol, "execution_id": execution.id, "error": str(exc), "step": "cancel_legs"},
+            )
+            closed.append(symbol)  # retried next tick; the other due positions still close now
+            continue
         try:
             response = alpaca.close_position(symbol)
         except Exception as exc:  # noqa: BLE001 - legs still cancelling: retry next tick
