@@ -107,3 +107,24 @@ def test_qty_still_held_by_cancelling_legs_is_deferred_to_next_tick() -> None:
 
     assert flatten_intraday_before_close(host) == ["CSCO"]
     assert host.run_logs.events[0][0] == "intraday_flatten_deferred"
+
+
+def test_a_refused_leg_cancel_defers_that_symbol_and_the_others_still_close() -> None:
+    """2026-12-22 20:50 UTC: cancelling BAC's leg raised Alpaca's "order pending cancel" out of the
+    cadence job; BAC closed on the next tick. Now that symbol is deferred and the rest close."""
+
+    class _Refusing(_Alpaca):
+        def cancel_order(self, order_id: str) -> bool:
+            if order_id.startswith("e1-"):
+                raise RuntimeError('{"code":42210000,"message":"order pending cancel"}')
+            return super().cancel_order(order_id)
+
+    alpaca = _Refusing(minutes_to_close=8, held=["BAC", "IWM"])
+    host = _host(alpaca, [_execution("e1", "BAC", "15m"), _execution("e2", "IWM", "15m")])
+
+    closed = flatten_intraday_before_close(host)
+
+    assert sorted(closed) == ["BAC", "IWM"]
+    assert alpaca.closed == ["IWM"]  # BAC is not sold while its leg is still cancelling
+    deferred = [payload for event, payload in host.run_logs.events if event == "intraday_flatten_deferred"]
+    assert deferred == [{"symbol": "BAC", "error": '{"code":42210000,"message":"order pending cancel"}', "step": "cancel_legs"}]

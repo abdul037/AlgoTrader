@@ -156,6 +156,21 @@ def test_qty_still_held_by_cancelling_legs_is_retried_next_tick() -> None:
     assert host.run_logs.events[0][0] == "max_hold_close_deferred"
 
 
+def test_a_refused_leg_cancel_defers_that_position_and_the_others_still_close() -> None:
+    class _Refusing(_Alpaca):
+        def cancel_order(self, order_id):
+            if order_id.startswith("e1-"):
+                raise RuntimeError('{"code":42210000,"message":"order pending cancel"}')
+            return super().cancel_order(order_id)
+
+    alpaca = _Refusing(["AAPL", "MSFT"])
+    host = _host(alpaca, [_execution("e1", "AAPL"), _execution("e2", "MSFT")])
+    assert sorted(close_held_past_max_hold(host, now=MON_OPEN)) == ["AAPL", "MSFT"]
+    assert alpaca.closed == ["MSFT"]  # AAPL is not sold while its leg is still cancelling
+    deferred = [payload for event, payload in host.run_logs.events if event == "max_hold_close_deferred"]
+    assert [(p["symbol"], p["step"]) for p in deferred] == [("AAPL", "cancel_legs")]
+
+
 def test_a_failure_never_escapes_the_scheduler_tick() -> None:
     def broken(limit=200):
         raise RuntimeError("database unavailable")
