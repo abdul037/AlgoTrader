@@ -12,6 +12,25 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
+
+- **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`
+  (exploration, a focus key), 214 shares at $46.66, buy-stop $47.05, target $45.71; closed
+  before the bell 20:54:57 UTC for +$12.84. 12-22 daily check 04:41 UTC quiet (one
+  `workflow_cadence` 240 s timeout 8 minutes after the 12-21 deploy, the known kind).
+- **Daily safety check 04:41 UTC:** one scheduler error, 12-22 20:50:55 UTC: `workflow_cadence`
+  failed with Alpaca's 42210000 "order pending cancel" (`alpaca_order_cancel_error`): the
+  end-of-day close of the BAC short tried to cancel a bracket leg Alpaca was already
+  cancelling, and the error left the job, so that tick closed nothing else; BAC closed on the
+  next tick. Otherwise quiet: no halt or trip, reconciliation ok, ledger and Alpaca agree (5
+  positions), eToro $9,721.79.
+- **Fixed and deployed 04:53 UTC (`ed593b3` on the work branch, `229701c` on the deploy
+  branch, alone; 2,347 tests passed there):** the intraday close and the max-hold close catch a
+  refused leg cancel, log their deferred event with `step: cancel_legs`, skip that symbol's
+  sale for the tick (retried with its legs read afresh) and go on with the others. `/version`
+  `229701c` from 04:57 UTC; ready, worker running, no restart or error, reconciliation ok.
+  Paper only; no rule changed.
+
 ## 2026-12-21 (Mon) — the stops at work; a paper META close the ledger never booked
 
 - **Daily safety check 04:41 UTC:** quiet. Hourly watch 14:52 UTC: the first scans with the
