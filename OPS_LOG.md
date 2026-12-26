@@ -402,6 +402,16 @@ without explicit operator sign-off recorded here.
   - The SEC's site answers our request with 403: it asks automated readers for a contact address. The
     operator's address is not to be used without their yes, and nothing was downloaded.
 
+- **Operator: "yes, add the sale fix too".** Held first: Sami (safety) found that the bot read eToro's
+  order status codes wrongly. eToro's reference, for sales and for buys: 1 received, 2 placed, 3 filled,
+  4 rejected, 5 partly filled, 6 pending cancel, 7 cancelled, 8 expired, 9 and 10 partly filled then
+  cancelled or rejected, 11 and 12 waiting. The bot had 2 as "rejected" and 4 as "cancelled", so with
+  the sale fix alone an accepted sale could have looked refused; and, live until now, a buy answered
+  with 2 was reported as "nothing opened" and lost its backup stop. No such case is known. Corrected
+  (`0504f13`) with a test of every code.
+- **Operator: "Keep a meeting between all of us for updates, keep names for each".** Names, votes and
+  notes in `docs/TEAM_MEETINGS.md`; weekly from 12-27 with the Sunday summary.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`
