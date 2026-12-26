@@ -131,6 +131,26 @@ without explicit operator sign-off recorded here.
      weak evidence, for 11 about three to one, and is to be read as such.
   - Correction to the entry above: 11 test functions then, not 12; 13 now, all passing.
 
+- **Candidates 10 and 11: the test period, run 21:17 UTC (01:17 Dubai), logged here before the
+  held-back period is run or read.** Code `274fe71` (clean); every price check passed, each listed
+  dividend taken out by its size; report `report_test.json`, SHA-256
+  `fefa620ae04f0d7f23d69ce57d10df27a70c5ccffa02cdd3c0ac973df9ecf3d9`. To 2023-11.
+
+  | | a year | per unit of risk | above SHY, per unit of risk | worst fall | $10,000 became |
+  |---|---:|---:|---:|---:|---:|
+  | 10, the permanent portfolio (2004-12 on) | 6.63% | 0.2594 | 0.2076 | -17.49% | $33,841.44 |
+  | SPY held, the same months | 9.39% | 0.1937 | 0.1589 | -50.78% | $55,071.50 |
+  | 10 without gold (shown) | 4.85% | 0.2612 | 0.1859 | -17.13% | $24,581.79 |
+  | 11, USMV held (2011-11 on) | 11.45% | 0.2881 | 0.2708 | -19.06% | $37,046.52 |
+  | SPY held, the same months | 13.63% | 0.2796 | 0.2646 | -23.93% | $46,819.98 |
+  | SHY held (shown) | 0.71% | 0.1571 | - | -5.36% | $10,889.49 |
+
+  - **Both meet all four parts of the test-period mark.** 10: about half of SPY's worst fall or
+    less, reset 5 times in 19 years, costs $40.43. 11: by a thin margin on
+    both risk measures (0.2881 against 0.2796; 0.2708 against 0.2646).
+  - **Both returned LESS than SPY**, by 2.76 and 2.18 points a year.
+  - Next: the held-back period, 2023-12 to 2026-11, run and read once.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`
