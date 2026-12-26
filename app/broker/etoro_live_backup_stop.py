@@ -19,6 +19,7 @@ from contextlib import nullcontext
 from datetime import timedelta
 from typing import Any
 
+from app.broker.etoro_live_copy import REAL_MONEY
 from app.broker.etoro_rate_limit import EToroRateLimitError
 from app.utils.time import utc_now
 
@@ -186,7 +187,8 @@ def _check(mirror: Any) -> list[dict[str, Any]] | None:
                 continue
         mirror.logs.log("etoro_live_backup_stop_closed", record)
         mirror._notify(
-            f"eToro LIVE backup stop: closed {symbol} at about {rate:,.2f} (stop {info['stop']:,.2f})."
+            f"{REAL_MONEY} the bot's backup stop closed {symbol} at about {rate:,.2f} "
+            f"(stop {info['stop']:,.2f})."
         )
         closed.append(record)
     # Merge, don't overwrite: another container (deploy overlap) or the execution thread may

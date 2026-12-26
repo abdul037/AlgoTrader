@@ -117,15 +117,33 @@ def test_report_content(tmp_path) -> None:
     mirror.state.set(HALTED_KEY, json.dumps({"reason": "open_failed:NVDA"}))
     text = build_report(mirror, since="2026-10-05T20:10:00+00:00", now=AFTER)
     assert "US session Tue 06 Oct (sent 00:12 Dubai)" in text
-    assert "AlgoBot (virtual) balance at cost $9,988 | free cash $6,990 | today -$2.00" in text
+    assert "Your real money: about $993 | today about -$0.20" in text
+    assert "(AlgoBot's virtual balance: $9,988 now, $9,988 at cost)" in text
     assert "1 opened, 1 closed" in text
-    assert "+ Opened AAPL $500 x2 (momentum_breakout)" in text
-    assert "- Closed AAPL +0.80R +$40.00 (paper exit), your copy +$4.00" in text
-    assert "* MSFT +0.31R +$8.54" in text  # fresh eToro rate 530.00
+    assert "+ Opened AAPL about $99 of yours at 2x (momentum_breakout)" in text
+    assert "- Closed AAPL +0.80R, yours +$3.98 (paper exit)" in text
+    assert "* MSFT +0.31R, yours +$0.85" in text  # fresh eToro rate 530.00
     assert "momentum_breakout:1d: 1 closed, live avg +0.80R, backtest +0.07R" in text
     assert "a leveraged trade was placed" in text and "1 paper exit(s) copied" in text
     assert "LIVE TRADING HALTED: open_failed:NVDA" in text
-    assert "Your copy = 10.0% of each AlgoBot trade" in text
+    assert "Yours = 9.9% of each AlgoBot trade, before eToro's fees." in text
+    assert "Trial:" not in text  # nothing of it has ever run
+
+
+def test_the_value_at_etoros_prices_comes_before_the_balance_at_cost(tmp_path) -> None:
+    mirror, _ = _setup(tmp_path)
+    history = {"day": "2026-10-06", "prev_close": 9_900.0, "points": [["t", 9_868.81]]}
+    mirror.state.set("etoro_live:value_history", json.dumps(history))
+    text = build_report(mirror, since="2026-10-05T20:10:00+00:00", now=AFTER)
+    assert "Your real money: about $981 | today about -$3.10" in text
+    assert "(AlgoBot's virtual balance: $9,869 now, $9,988 at cost)" in text
+
+
+def test_the_trials_line_is_in_the_operators_money(tmp_path) -> None:
+    mirror, _ = _setup(tmp_path)
+    mirror.state.set("etoro_live:trial_stopped", json.dumps({"result_usd": -200.0}))
+    text = build_report(mirror, since="2026-10-05T20:10:00+00:00", now=AFTER)
+    assert "Trial: stopped for good, 0 trades" in text and "(it stops for good at about -$19.88)" in text
 
 
 def test_preview_endpoint(tmp_path) -> None:

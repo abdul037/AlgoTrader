@@ -34,6 +34,7 @@ from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from app.broker.etoro_live_copy import REAL_MONEY, about
 from app.utils.time import utc_now
 
 RESERVE_SYMBOL = "SPY"
@@ -256,7 +257,9 @@ def _top_up(mirror: Any, reserve: dict[str, Any], day: str, now: datetime) -> di
     bought = {"amount_usd": amount, "rate": rate, "order_id": getattr(response, "order_id", None), "status": status, "at": now.isoformat()}
     _save(mirror.state, {**reserve, "last_buy": bought})
     mirror.logs.log("etoro_live_spy_reserve_bought", {**summary, **bought})
-    mirror._notify(f"eToro LIVE: bought ${amount:,.0f} of SPY with idle cash (held: ${held_cost + amount:,.0f}).")
+    mirror._notify(
+        f"{REAL_MONEY} bought SPY with idle cash. Your share: {about(amount)}, now {about(held_cost + amount)} in all."
+    )
     return {**summary, "bought": amount}
 
 

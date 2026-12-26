@@ -13,7 +13,7 @@ import pytest
 
 from app.broker.etoro_live_mirror import HARD_MAX_TRADES_PER_DAY, STATE_KEY
 from app.utils.time import utc_now
-from tests.test_etoro_live_mirror import _Client, _proposal, _run, _state
+from tests.test_etoro_live_mirror import _Client, _proposal, _run
 from tests.test_etoro_live_sizing import EQUITY, _account, _blocked, _mirror
 
 

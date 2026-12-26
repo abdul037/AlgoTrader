@@ -3,8 +3,8 @@
 Once per US trading day, 10 minutes after the close (16:10 New York time, so it follows
 daylight-saving changes), the guard thread sends one plain-text message:
 
-* balance at cost, free cash and the day's change;
-* trades opened and closed since the last report, with R, $ and the operator's copy share;
+* the operator's own copy first: its value now and the day's change; then AlgoBot's virtual balance;
+* trades opened and closed since the last report, with R and the operator's share in dollars;
 * open positions with R now (fresh eToro price) and their stop/target;
 * live-vs-backtest verdicts per strategy (from the scorecard);
 * events: a leveraged trade, paper exits copied, detached trades, backup-stop closes, a halt.
@@ -22,6 +22,7 @@ from datetime import datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from app.broker.etoro_live_copy import COPY_SHARE, about, yours
 from app.utils.time import utc_now
 
 REPORT_KEY = "etoro_live:daily_report"
@@ -30,9 +31,6 @@ RETRY_MINUTES = 15
 NEW_YORK = ZoneInfo("America/New_York")
 DUBAI = ZoneInfo("Asia/Dubai")
 SEND_AFTER_NY = time(16, 10)
-# The operator's real money copying AlgoBot, whose own $10,000 is virtual: $1,000 since 2026-11-04
-# ($500 before).
-COPY_INVESTED_USD = 1_000.0
 
 
 def maybe_send_daily_report(mirror: Any, *, now: datetime | None = None) -> bool:
@@ -72,6 +70,8 @@ def maybe_send_daily_report(mirror: Any, *, now: datetime | None = None) -> bool
 def build_report(mirror: Any, *, since: str, now: datetime | None = None) -> str:
     """The report text. Pure apart from fresh eToro price reads for open positions."""
 
+    from app.broker import etoro_live_trial
+    from app.broker.etoro_live_backup_stop import VALUE_KEY
     from app.broker.etoro_live_mirror import HALTED_KEY, STATE_KEY
     from app.broker.etoro_live_scorecard import SCORECARD_KEY, scorecard_report
 
@@ -80,17 +80,18 @@ def build_report(mirror: Any, *, since: str, now: datetime | None = None) -> str
     cards = _load(mirror.state, SCORECARD_KEY)
     eth = _load(mirror.state, "etoro_live:test_order")
     equity = _num(live.get("last_equity"))
-    share = COPY_INVESTED_USD / equity if equity else 0.0
 
     ny, dubai = now.astimezone(NEW_YORK), now.astimezone(DUBAI)
     lines = [f"eToro LIVE daily report - US session {ny:%a %d %b} (sent {dubai:%H:%M} Dubai)"]
-    start, cash = _num(live.get("day_start_equity")), _num(live.get("last_cash"))
-    money = f"AlgoBot (virtual) balance at cost {_usd(equity)}"
-    if cash is not None:
-        money += f" | free cash {_usd(cash)}"
-    if equity is not None and start is not None:
-        money += f" | today {_signed(equity - start)}"
-    lines.append(money)
+    value, change = _value_today(_load(mirror.state, VALUE_KEY), ny.date().isoformat())
+    if value is None:  # no reading at eToro's prices yet: at cost
+        start = _num(live.get("day_start_equity"))
+        value, change = equity, None if equity is None or start is None else equity - start
+    lines.append(
+        f"Your real money: {about(value)}"
+        + (f" | today {about(change, sign=True)}" if change is not None else "")
+    )
+    lines.append(f"(AlgoBot's virtual balance: {_usd(value)} now, {_usd(equity)} at cost)")
 
     trades = list(cards.values())
     opened = [t for t in trades if str(t.get("opened_at") or "") >= since]
@@ -99,15 +100,14 @@ def build_report(mirror: Any, *, since: str, now: datetime | None = None) -> str
     lines.append(f"Since the last report: {len(opened)} opened, {len(closed)} closed")
     for t in opened:
         lines.append(
-            f"+ Opened {t.get('symbol')} {_usd(t.get('amount_usd'))} x{t.get('leverage') or 1}"
+            f"+ Opened {t.get('symbol')} {about(_size(t))} of yours at {t.get('leverage') or 1}x"
             f" ({t.get('strategy_name')}), stop {_px(t.get('stop_loss'))}"
             f" / target {_px(t.get('take_profit'))}"
         )
     for t in closed:
-        pnl = _num(t.get("pnl_usd"))
         lines.append(
-            f"- Closed {t.get('symbol')} {_r(t.get('realized_r'))} {_signed(pnl)}"
-            f" ({_reason(t.get('exit_reason'))}), your copy {_signed(_mul(pnl, share))}"
+            f"- Closed {t.get('symbol')} {_r(t.get('realized_r'))}, yours"
+            f" {_signed(yours(t.get('pnl_usd')))} ({_reason(t.get('exit_reason'))})"
         )
 
     open_rows = [t for t in trades if t.get("status") in {"open", "pending_fill"}]
@@ -123,7 +123,7 @@ def build_report(mirror: Any, *, since: str, now: datetime | None = None) -> str
         note = " (before ~1% fee each way)" if t.get("strategy_name") == "ETH test" else ""
         detached = " [detached]" if t.get("exit_copy") == "detached" else ""
         lines.append(
-            f"* {t.get('symbol')}{detached} {_r(r_now)} {_signed(pnl)}{note}"
+            f"* {t.get('symbol')}{detached} {_r(r_now)}, yours {_signed(yours(pnl))}{note}"
             f" | stop {_px(t.get('stop_loss'))} / target {_px(t.get('take_profit'))}"
         )
 
@@ -157,7 +157,17 @@ def build_report(mirror: Any, *, since: str, now: datetime | None = None) -> str
         events.append(f"LIVE TRADING HALTED: {_halt_reason(halted)}")
     lines.append("")
     lines.append("Events: " + ("; ".join(events) if events else "none"))
-    lines.append(f"Your copy = {share * 100:.1f}% of each AlgoBot trade. P/L is the price move.")
+    trial = etoro_live_trial.summary(getattr(mirror, "settings", None), mirror.state)
+    if trial["leverage"] or trial["trades"] or trial["stopped"]:
+        state = "stopped for good" if trial["stopped"] else "on" if trial["leverage"] else "off"
+        lines.append(
+            f"Trial: {state}, {trial['trades']} trades, yours {about(trial['result_usd'], sign=True)}"
+            f" (it stops for good at {about(-trial['limit_usd'])})"
+        )
+    lines.append(
+        f"Yours = {COPY_SHARE * 100:.1f}% of each AlgoBot trade, before eToro's fees. "
+        "Only your copy is real money."
+    )
     return "\n".join(lines)
 
 
@@ -207,9 +217,23 @@ def _r_now(trade: dict[str, Any], rate: float | None) -> float | None:
     return (rate - open_rate) / (open_rate - stop)
 
 
+def _size(trade: dict[str, Any]) -> float | None:
+    return _num(trade.get("notional_usd")) or _num(trade.get("amount_usd"))
+
+
+def _value_today(history: dict[str, Any], today: str) -> tuple[float | None, float | None]:
+    """AlgoBot's value at eToro's prices and its change today, from the guard's record."""
+
+    points = history.get("points")
+    last = points[-1] if isinstance(points, list) and points else None
+    value = _num(last[1]) if isinstance(last, list) and len(last) > 1 else None
+    before = _num(history.get("prev_close")) if history.get("day") == today else None
+    return value, None if value is None or before is None else value - before
+
+
 def _pnl_now(trade: dict[str, Any], rate: float | None) -> float | None:
     open_rate = _num(trade.get("open_rate"))
-    notional = _num(trade.get("notional_usd")) or _num(trade.get("amount_usd"))
+    notional = _size(trade)
     if not (rate and open_rate and notional):
         return None
     return notional * (rate / open_rate - 1.0)
@@ -243,10 +267,6 @@ def _num(value: Any) -> float | None:
         return float(value)
     except (TypeError, ValueError):
         return None
-
-
-def _mul(a: float | None, b: float) -> float | None:
-    return None if a is None else a * b
 
 
 def _usd(value: Any) -> str:

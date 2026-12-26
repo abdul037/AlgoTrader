@@ -105,6 +105,7 @@ from contextlib import suppress
 from typing import Any
 
 from app.broker import etoro_live_trial as trial
+from app.broker.etoro_live_copy import REAL_MONEY, entry_line
 from app.utils.time import utc_now
 
 # Operator 2026-10-26 (equal-risk sizing): 10% / $1,000 -> 25% / $2,500, so a stop up to 2%
@@ -736,7 +737,7 @@ class EtoroLiveMirrorService:
                 "etoro_live_mirror_rejected",
                 {"symbol": symbol, "proposal_id": proposal.id, "status": response.status},
             )
-            self._notify(f"eToro LIVE order for {symbol} was {response.status}; nothing opened.")
+            self._notify(f"{REAL_MONEY} the order for {symbol} was {response.status}; nothing opened.")
             return None
         if trial_leverage:
             try:
@@ -772,8 +773,9 @@ class EtoroLiveMirrorService:
         except Exception as exc:  # noqa: BLE001
             self.logs.log("etoro_live_scorecard_error", {"symbol": symbol, "error": str(exc)})
         self._notify(
-            f"eToro LIVE {'trial' if trial_leverage else 'test'} order: BUY ${amount:.0f} {symbol} x{leverage} "
-            f"(stop {order.stop_loss}, target {order.take_profit}, {order.strategy_name})"
+            f"{REAL_MONEY} {'trial ' if trial_leverage else ''}order sent: buy {symbol} at {leverage}x. "
+            + entry_line(amount * leverage, order.proposed_price, order.stop_loss, order.take_profit)
+            + f" Strategy: {order.strategy_name}."
         )
         return record
 
@@ -880,7 +882,7 @@ class EtoroLiveMirrorService:
     def _halt(self, reason: str) -> None:
         self.state.set(HALTED_KEY, json.dumps({"reason": reason, "at": utc_now().isoformat()}))
         self.logs.log("etoro_live_mirror_halted", {"reason": reason})
-        self._notify(f"eToro LIVE mirror HALTED: {reason}")
+        self._notify(f"{REAL_MONEY} new trades are HALTED: {reason}")
 
     def _notify(self, text: str) -> None:
         if self.notifier is None:

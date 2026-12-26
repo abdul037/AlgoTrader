@@ -115,7 +115,7 @@ def scorecard_data(request: Request, key: str = "") -> JSONResponse:
         if _cache["body"] is not None and time.monotonic() - _cache["at"] < CACHE_SECONDS:
             return JSONResponse(_cache["body"], headers={"Cache-Control": "no-store"})
         try:
-            body = {"d": _run(db)}
+            body = {"d": _with_trial(_run(db), request)}
         except Exception as exc:  # noqa: BLE001 - the page shows "couldn't refresh" and retries
             return JSONResponse({"error": str(exc)[:200]}, status_code=502)
         _cache.update(at=time.monotonic(), body=body)
@@ -354,6 +354,22 @@ def _earnings_fetch(settings: Any) -> None:
         data["pending"] = [name for name in data["pending"] if name != symbol]
         time.sleep(EARNINGS_PAUSE_SECONDS)
     data.update(pending=pending, at=time.monotonic())
+
+
+def _with_trial(data: Any, request: Request) -> Any:
+    """The page's data plus the real-money trial's status; without it when it cannot be read."""
+
+    from app.broker.etoro_live_trial import summary
+    from app.storage.repositories import RuntimeStateRepository
+
+    if not isinstance(data, dict):
+        return data
+    try:
+        state = RuntimeStateRepository(request.app.state.db)
+        return {**data, "trial": summary(request.app.state.settings, state)}
+    except Exception:  # noqa: BLE001 - display only: the rest of the page still shows
+        logger.warning("the trial's status could not be read", exc_info=True)
+        return data
 
 
 def _run(db: Any) -> Any:

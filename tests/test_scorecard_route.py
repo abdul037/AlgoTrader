@@ -98,11 +98,23 @@ def test_postgres_runs_read_only_and_caches(tmp_path: Path) -> None:
     app.state.db = SimpleNamespace(is_sqlite=False, _engine=SimpleNamespace(connect=lambda: _Conn(calls, ('{"now": "t"}',))))
     client = TestClient(app)
     first = client.get("/scorecard/data", params={"key": "k"})
+    # the trial's status is added when the bot's state can be read; here it cannot
     assert first.status_code == 200 and first.json() == {"d": {"now": "t"}}
     assert calls[0] == "SET TRANSACTION READ ONLY" and calls[1].startswith("SET LOCAL statement_timeout")
     assert calls[2] == scorecard.scorecard_sql() and calls[-2:] == ["CLOSE", "ROLLBACK"]
     assert client.get("/scorecard/data", params={"key": "k"}).json() == {"d": {"now": "t"}}
     assert len(calls) == 5  # the second read came from the 10-second cache
+
+
+def test_the_trials_status_is_added_to_the_pages_data(tmp_path: Path) -> None:
+    app = create_app(settings=make_settings(tmp_path), enable_background_jobs=False)
+    request = SimpleNamespace(app=app)
+    data = scorecard._with_trial({"now": "t"}, request)
+    assert data == {
+        "now": "t",
+        "trial": {"leverage": 0, "stopped": False, "trades": 0, "result_usd": 0.0, "limit_usd": 200.0},
+    }
+    assert scorecard._with_trial(None, request) is None
 
 
 def test_the_repo_page_matches_the_published_one() -> None:

@@ -40,6 +40,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
+from app.broker.etoro_live_copy import REAL_MONEY, about, result_line
 from app.utils.time import utc_now
 
 TRIAL_KEYS = frozenset({"inside_bar_narrow_range_breakout:1d", "momentum_breakout:1d"})
@@ -163,6 +164,23 @@ def stake(book: Book, base: float | None, stop_pct: float | None) -> float | Non
     return amount if math.isfinite(amount) and amount >= MIN_TRADE_USD else None
 
 
+def summary(settings: Any, runtime_state: Any) -> dict[str, Any]:
+    """The trial's status for the page and the daily report (AlgoBot dollars; display only)."""
+
+    try:
+        trades = len(_ledger(runtime_state))
+    except (TypeError, ValueError):
+        trades = None
+    book = read_book(runtime_state)
+    return {
+        "leverage": leverage(settings),
+        "stopped": bool(runtime_state.get(STOPPED_KEY)),
+        "trades": trades,
+        "result_usd": None if book is None else round(book.realized + book.open_now, 2),
+        "limit_usd": LOSS_STOP_USD,
+    }
+
+
 def blockers(runtime_state: Any, book: Book | None) -> list[str]:
     """Why the trial may open nothing at all."""
 
@@ -233,8 +251,8 @@ def check_stop(mirror: Any) -> list[str]:
             )
             mirror.logs.log("etoro_live_trial_stopped", {"result_usd": total})
             mirror._notify(
-                f"eToro LIVE: the trial has lost ${-total:,.0f} on AlgoBot and has stopped for "
-                "good. Its open positions are being closed; it opens nothing more."
+                f"{REAL_MONEY} the trial has stopped for good: it reached its loss limit. Your share "
+                f"of the loss: {about(-total)}. Its open trades are being closed; it opens no more."
             )
         if client_problem(mirror.client) or not _open_cards(mirror) or not _market_open(mirror):
             return []
@@ -263,7 +281,9 @@ def _close_all(mirror: Any) -> list[str]:
         _save(mirror, cards)
         forget_stop(mirror, symbol)
         mirror.logs.log("etoro_live_trial_closed", {"symbol": symbol, "rate": rate})
-        mirror._notify(f"eToro LIVE: closed {symbol}, the trial's loss stop was reached.")
+        mirror._notify(
+            f"{REAL_MONEY} closed {symbol}: the trial reached its loss limit.{result_line(card)}"
+        )
         closed.append(symbol)
     return closed
 
