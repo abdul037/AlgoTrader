@@ -23,8 +23,9 @@ DIVIDENDS_IN_BELOW = 0.95
 RATIO_STEP = 1e-5
 
 
-def frame_from_chart(body: bytes) -> tuple[pd.DataFrame, int, float]:
-    """The bars, how many empty rows were dropped, and the first bar's adjclose over close."""
+def frame_from_chart(body: bytes, *, pays_dividends: bool = True) -> tuple[pd.DataFrame, int, float]:
+    """The bars, how many empty rows were dropped, and the first bar's adjclose over close.
+    ``pays_dividends`` false (GLD): the check is reversed, no dividend event and no difference."""
 
     result = json.loads(body)["chart"]["result"][0]
     if result["meta"].get("dataGranularity") != "1d":
@@ -50,7 +51,10 @@ def frame_from_chart(body: bytes) -> tuple[pd.DataFrame, int, float]:
     if stray:
         raise ValueError(f"adjclose over close changes on {len(stray)} days with no dividend: {', '.join(stray[:10])}")
     factor = float(scale.iloc[0])
-    if factor >= DIVIDENDS_IN_BELOW:
+    if not pays_dividends:
+        if ex_dates or (scale - 1.0).abs().max() > RATIO_STEP:
+            raise ValueError("a fund said to pay no dividend has one, or a close with dividends unlike its close")
+    elif factor >= DIVIDENDS_IN_BELOW:
         raise ValueError(f"the close with dividends is {factor:.3f} of the close on the first bar: no dividends in it")
     for column in ("open", "high", "low"):
         frame[column] = frame[column] * scale
