@@ -56,6 +56,49 @@ without explicit operator sign-off recorded here.
   +$41.49 to +$625.82 by itself; the six other trades compared did not change. Its closed ledger
   row still says +$580.86, as expected.
 
+- **Operator, about 21:00 UTC: "can we do any earlier?"** (than 01-31 or the 02-26 checkpoint).
+  Yes: the last two candidates are run now, both results before Monday's open (12-28 14:30 UTC).
+  Research on past prices only: no deploy, no setting, no real money.
+- **Candidates 10 and 11, written down here before any price is fetched. The last two.** The nine
+  before them asked WHEN to hold something or WHICH recent winners to hold; these two ask what to
+  hold all the time in place of SPY alone.
+  - **10, the permanent portfolio.** Source: Harry Browne (1981, "Inflation-Proofing Your
+    Investments"; 1999, "Fail-Safe Investing"): a quarter each in US stocks, long Treasury bonds,
+    gold and cash, put back to quarters when any part leaves 15% to 35%. Nothing in it is chosen
+    here: weights and bands are his. Funds: SPY, TLT, GLD and SHY (short Treasuries as the cash).
+    The bands are read at each month's last close; when one is broken all four are set back to a
+    quarter at the next session's close. Also shown, no mark: the same without gold (its quarter in
+    SHY).
+  - **11, low-volatility stocks.** Sources: Ang, Hodrick, Xing and Zhang (2006, Journal of
+    Finance); Baker, Bradley and Wurgler (2011, Financial Analysts Journal): calm stocks have
+    returned about as much as the market with less risk. Fund: USMV, the largest US
+    minimum-volatility fund, bought once and held. Also shown, no mark: SHY held.
+  - Costs: $1 plus 5 basis points of each trade. $10,000 from the first month-end at which every
+    fund has a close, bought at the next session's close; SPY beside it, bought the same day at the
+    same costs and held.
+  - Data and checks: candidate 9's (Yahoo's chart answer, dividends in, every exchange session
+    present, no bar on a shut day). GLD pays no dividend, so for it the check is reversed: its
+    close with dividends must equal its close, with no dividend event.
+  - Periods: complete months before 2023-12 (test: about 2004-12 on for 10, 2011-11 on for 11);
+    2023-12 to 2026-11 held back, run and read once after the test figures and the report's
+    SHA-256 are in this log.
+  - **Pass mark, one version each, in both periods: candidate 2's three parts** (return positive,
+    return per unit of risk above SPY's, worst month-end fall smaller than SPY's) **and a fourth:
+    the return ABOVE SHORT TREASURIES (SHY) per unit of its risk is above SPY's.** Why the fourth:
+    the three count interest as skill. SHY held alone would very likely meet them. The earlier
+    candidates kept their cash at 0%, so for them it did not matter; these hold funds that earn
+    interest. It only makes the mark harder.
+  - **What I already know, which could have tilted the choice:** gold rose steeply in 2024 and
+    2025, long Treasuries were weak from 2022, large technology stocks led SPY from 2023 and
+    low-volatility funds lagged it. So 10 may pass the held-back period on gold's rise alone, and 11
+    is more likely to fail it. The shown version of 10 without gold is there to say which. From
+    candidate 2's run the ten funds held in equal parts (TLT, IEF and GLD among them) were below
+    SPY per unit of risk in both periods.
+  - What a pass means: a steadier thing to hold than SPY alone, probably with a LOWER return; a
+    proposal to the operator for how AlgoBot holds its money (an explicit yes), not a trading edge
+    and nothing towards leverage. A pass of 10 resting on gold is weak evidence and will be said so.
+  - These are the tenth and eleventh reads of much the same years, which is why the search ends here.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`
