@@ -24,10 +24,12 @@ import json
 from datetime import timedelta
 from typing import Any
 
+from app.broker.etoro_live_copy import REAL_MONEY, result_line
 from app.broker.etoro_rate_limit import EToroRateLimitError
 from app.utils.time import utc_now
 
 FLAT_READS_TO_CLOSE = 2
+FAILURE_NOTICE_MINUTES = 60
 _GONE_MARKERS = ("not found", "does not exist", "already closed")
 # Paper safety flattens are NOT copied (operator 2026-10-06, "build the exception"): a
 # breaker trip / emergency stop or an unprotected-position close on paper is plumbing, not
@@ -146,7 +148,7 @@ def copy_paper_exits(mirror: Any, skip_symbols: set[str] | None = None) -> list[
                     "etoro_live_exit_copy_detached", {"symbol": symbol, "reason": reason}
                 )
                 mirror._notify(
-                    f"eToro LIVE: the paper bot closed {symbol} for safety ({reason}). The eToro "
+                    f"{REAL_MONEY} the paper bot closed {symbol} for safety ({reason}). The eToro "
                     "trade stays open on its own stop and target; close it in eToro if you want out."
                 )
                 continue
@@ -167,8 +169,9 @@ def copy_paper_exits(mirror: Any, skip_symbols: set[str] | None = None) -> list[
             record.update(rate=rate, realized_r=trade.get("realized_r"))
             mirror.logs.log("etoro_live_exit_copied", record)
             mirror._notify(
-                f"eToro LIVE: closed {symbol} because the paper bot exited it"
+                f"{REAL_MONEY} closed {symbol} because the paper bot exited it"
                 + (f" (about {rate:,.2f})." if rate else ".")
+                + result_line(trade)
             )
             closes.append(record)
         current = _load(mirror)
@@ -177,7 +180,9 @@ def copy_paper_exits(mirror: Any, skip_symbols: set[str] | None = None) -> list[
         return closes
 
 
-def _close(mirror: Any, trade: dict[str, Any], symbol: str) -> dict[str, Any] | None:
+def _close(
+    mirror: Any, trade: dict[str, Any], symbol: str, *, why: str = "after the paper exit"
+) -> dict[str, Any] | None:
     """Close every eToro position of the trade; None when it should be retried next tick."""
 
     instrument_id = int(trade.get("instrument_id") or 0)
@@ -199,10 +204,23 @@ def _close(mirror: Any, trade: dict[str, Any], symbol: str) -> dict[str, Any] | 
             event = "etoro_live_exit_copy_rate_limited"
             if not isinstance(exc, EToroRateLimitError):
                 event = "etoro_live_exit_copy_failed"
-                mirror._notify(
-                    f"eToro LIVE: couldn't close {symbol} after the paper exit ({exc}). "
-                    "Its eToro stop and target still protect it; retrying each minute."
-                )
+                if _first_failure(mirror, symbol):
+                    mirror._notify(
+                        f"{REAL_MONEY} couldn't close {symbol} {why} ({exc}). "
+                        "Its eToro stop and target still protect it; retrying each minute."
+                    )
             mirror.logs.log(event, {"symbol": symbol, "error": str(exc)})
             return None
     return record
+
+
+def _first_failure(mirror: Any, symbol: str) -> bool:
+    """Whether to tell the operator: once per ``FAILURE_NOTICE_MINUTES`` for a symbol, not at every
+    retry (in this process's memory)."""
+
+    told = mirror.__dict__.setdefault("_close_failures_told", {})
+    last, now = told.get(symbol), utc_now()
+    if last is not None and now - last < timedelta(minutes=FAILURE_NOTICE_MINUTES):
+        return False
+    told[symbol] = now
+    return True

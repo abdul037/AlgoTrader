@@ -2,7 +2,8 @@
 
 An entry the main paper gate admits ONLY through the paper OOS bar
 (``strategy_evidence.paper_oos_only``: its pooled OOS evidence passes, its holdout does not) is
-paper-only: the eToro live mirror refuses it (``etoro_live_paper_only``). Its proposal and
+paper-only: the eToro live mirror refuses it (``etoro_live_paper_only``; the one exception, off
+by default, is the operator's real-money trial, app/broker/etoro_live_trial.py). Its proposal and
 order carry ``PAPER_ONLY_FIELD`` and ``PAPER_ONLY_REASON_FIELD`` (app/workflow/paper_only.py);
 the order's metadata rides into the execution's request payload, and the paper ledger copies
 the tags into its position and closed trade (``paper_only_tags``).

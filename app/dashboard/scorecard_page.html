@@ -151,25 +151,25 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   <div id="notice" class="notice" hidden></div>
 
   <div class="strip" id="strip">
+    <div class="cell"><span class="label">Your copy ($1,000)</span><span class="v muted">—</span></div>
     <div class="cell"><span class="label">Bot backup stop</span><span class="v muted">—</span></div>
     <div class="cell"><span class="label">Live trading</span><span class="v muted">—</span></div>
-    <div class="cell"><span class="label">AlgoBot balance at cost</span><span class="v muted">—</span></div>
+    <div class="cell"><span class="label">AlgoBot (virtual) at cost</span><span class="v muted">—</span></div>
     <div class="cell"><span class="label">Trades today</span><span class="v muted">—</span></div>
     <div class="cell"><span class="label">eToro can copy</span><span class="v muted">—</span></div>
-    <div class="cell"><span class="label">AlgoBot open P/L</span><span class="v muted">—</span></div>
-    <div class="cell"><span class="label">AlgoBot closed P/L</span><span class="v muted">—</span></div>
-    <div class="cell"><span class="label">AlgoBot total P/L</span><span class="v muted">—</span></div>
-    <div class="cell"><span class="label">Your copy ($1,000)</span><span class="v muted">—</span></div>
+    <div class="cell"><span class="label">AlgoBot (virtual) open P/L</span><span class="v muted">—</span></div>
+    <div class="cell"><span class="label">AlgoBot (virtual) closed P/L</span><span class="v muted">—</span></div>
+    <div class="cell"><span class="label">AlgoBot (virtual) total P/L</span><span class="v muted">—</span></div>
   </div>
 
   <section>
-    <h2>Real money: AlgoBot on eToro, live</h2>
-    <div class="pm-sub">Only real money in this section and the closed trades below it: the AlgoBot eToro account and your copy. Paper (practice money) has its own section further down.</div>
+    <h2>Real money: your copy of AlgoBot on eToro</h2>
+    <div class="pm-sub">Your real money is the “Your copy” figures: the $1,000 you put in. AlgoBot's own $10,000 is a virtual balance that your copy follows at about a tenth. Paper (practice money) has its own section further down.</div>
     <div class="notice" id="real-summary" style="margin-bottom: 12px;"><span class="muted">The account value appears once the page reads the bot's data.</span></div>
     <div class="table-wrap">
       <table class="pl">
         <thead><tr><th>Stock</th><th class="n hide-sm">Units</th><th class="n hide-sm">Invested</th><th class="n hide-sm">eToro open</th><th class="n">eToro price</th><th class="n hide-sm">Fees</th><th class="n">eToro P/L</th><th class="n">Your copy</th></tr></thead>
-        <tbody id="openpl"><tr><td colspan="8" class="muted">The AlgoBot account's open eToro positions and their profit or loss right now.</td></tr></tbody>
+        <tbody id="openpl"><tr><td colspan="8" class="muted">AlgoBot's open eToro positions and your share of their profit or loss right now.</td></tr></tbody>
       </table>
     </div>
     <div class="muted small" id="openpl-note"></div>
@@ -177,7 +177,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   <section>
     <h2>Closed trades</h2>
-    <div class="pm-sub">Every trade the bot has closed on eToro, newest first. Your copy holds each trade at its share when the trade opened: 5% of AlgoBot's size ($500) until 4 Nov, 10% ($1,000) since. The last column is your share.</div>
+    <div class="pm-sub">Every trade the bot has closed on eToro, newest first. AlgoBot's figures are its virtual balance's; your real money is the last column. Your copy holds each trade at its share when the trade opened: 5% of AlgoBot's size ($500) until 4 Nov, 10% ($1,000) since. The last column is your share.</div>
     <div class="table-wrap">
       <table class="pl">
         <thead><tr><th>Stock</th><th class="hide-sm">Held</th><th class="n">Invested<div class="muted sub">AlgoBot · your copy</div></th><th class="n hide-sm">Result</th><th class="n">AlgoBot P/L</th><th class="n">Your copy</th></tr></thead>
@@ -213,7 +213,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   <section>
     <h2>Paper exploration: each strategy at 1x, 2x, 5x and 10x</h2>
-    <div class="pm-sub">Practice money only. Since 10 Nov the paper account also takes small trades (0.25% of the account at risk) from strategies that have not passed their backtests, so each one builds a live record; eToro never copies them. Every closed paper trade is replayed with the same money at 2x, 5x and 10x: its result times the leverage, less eToro's overnight fee on the bigger position, and closed out with the whole stake lost if the price ever moved that far against it.</div>
+    <div class="pm-sub">Practice money only. Since 10 Nov the paper account also takes small trades (0.25% of the account at risk) from strategies that have not passed their backtests, so each one builds a live record; eToro does not copy them, except for the small real-money trial when it is on. Every closed paper trade is replayed with the same money at 2x, 5x and 10x: its result times the leverage, less eToro's overnight fee on the bigger position, and closed out with the whole stake lost if the price ever moved that far against it.</div>
     <div class="notice" id="explore-summary" style="margin: 10px 0 12px;"><span class="muted">The exploration results appear once the bot has computed them (hourly).</span></div>
     <div class="table-wrap">
       <table class="cc lev">
@@ -344,7 +344,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     <div>Retired strategies never trade again: etf mega cap relative strength rotation was retired on 1 Nov after 0 of 4 paper trades won (−$1,557) and all three losing eToro copies came from it.</div>
     <div>Pre-market setups rank tradeable ones first: a full-strength signal from a strategy that passes the live evidence gate, on an allowed stock the bot doesn't already hold or have an order pending for. Then full-strength signals before weak ones, then by the backtest's expected R, then by reward to risk. At the open the bot's own checks and risk limits still decide every trade.</div>
     <div>Versus holding SPY uses SPY's daily closes saved by the bot every 6 hours (from 1 Nov). The 1 Nov research found that the strategies' October winners came mostly from a rising market, so this comparison is the fairest test of whether the bot adds anything.</div>
-    <div>"Your copy" is AlgoBot's actual eToro P/L scaled to your $500 (500 / 10,000 = 5% of every trade). The bot cannot read your own eToro account, so eToro's copy rounding and fees make the app differ slightly: on 1 Nov the app showed $496.13 and this page $495.57.</div>
+    <div>"Your copy" is AlgoBot's actual eToro P/L scaled to your $1,000 (1,000 / 10,000 = 10% of every trade opened since 4 Nov; 5% before, when it was $500). The bot cannot read your own eToro account, so eToro's copy rounding and fees make the app differ slightly: on 1 Nov the app showed $496.13 and this page $495.57.</div>
   </div>
 </div>
 
@@ -373,10 +373,10 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   }
   const MIN_CLOSED = 10;
   const REFRESH_MS = 15000;  // the bot saves eToro prices once a minute; asking eToro every second would hit its rate limit
-  const STARTING_BALANCE = 10000;  // the AlgoBot account was funded with $10,000
+  const STARTING_BALANCE = 10000;  // AlgoBot's virtual balance at the start
   const PAPER_START = 100000;  // the Alpaca paper account, 11 Jun 2026
   const PAPER_START_DATE = "2026-06-11";
-  const ALGOBOT_START_DATE = "2026-10-04";  // AlgoBot funded with $10,000 (a Saturday)
+  const ALGOBOT_START_DATE = "2026-10-04";  // AlgoBot started with a virtual $10,000 (a Saturday)
   const ETORO_MARK_MAX_AGE_MS = 15 * 60 * 1000;
   // The bot's copy rules (app/broker/etoro_live_mirror.py, app/broker/etoro_live_paper_record.py).
   const COPY_MIN_R = 0.03;
@@ -948,6 +948,15 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     etoro_live_paper_record_unknown: "paper record unreadable",
     etoro_live_stop_too_wide: "stop more than 8% away",
     etoro_live_planner_not_buy_now: "planner said wait",
+    etoro_live_trial_stopped: "the trial has stopped for good",
+    etoro_live_trial_result_unknown: "a trial result is not known yet",
+    etoro_live_trial_loss_room: "the trial's loss limit has no room",
+    etoro_live_trial_size_cap: "the trial's size is used up",
+    etoro_live_trial_earnings_due: "company results are due",
+    etoro_live_trial_earnings_unknown: "date of company results not known",
+    etoro_live_trial_price_unknown: "no eToro price",
+    etoro_live_trial_price_moved: "eToro's price had moved",
+    etoro_live_trial_not_spy: "SPY is held as idle cash",
     etoro_live_backtest_check_failed: "this setup's backtest failed",
     etoro_live_extended_rsi: "already overbought",
     etoro_live_extended_20d_rise: "already ran up",
@@ -982,10 +991,14 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   // The copy's P/L: closed trades at their own share, eToro charges not tied to a trade at 5%,
   // open positions at their share (openCopy); "now" adds the money put in.
-  function copyCell(realized, openTotal, closedTotals) {
-    if (realized == null) return el("span", { class: "v num muted", text: "—" });
+  function copyResult(realized, openTotal, closedTotals) {
+    if (realized == null) return null;
     const closed = closedTotals || { pnl: 0, copy: 0 };
-    const copy = (realized - closed.pnl) * shareAt("") + closed.copy + (openTotal == null ? 0 : openCopy);
+    return (realized - closed.pnl) * shareAt("") + closed.copy + (openTotal == null ? 0 : openCopy);
+  }
+
+  function copyCell(copy) {
+    if (copy == null) return el("span", { class: "v num muted", text: "—" });
     return el("span", { class: "v num strong " + cls(copy), text: `${signedMoney(copy)} · now ${money(COPY_USD + copy)}` });
   }
 
@@ -993,7 +1006,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     const hb = d.heartbeat ? new Date(d.heartbeat) : null;
     const age = hb && d.now ? (new Date(d.now) - hb) / 1000 : null;
     const live = d.live || {};
-    // Closed P/L = eToro balance at cost (cash + money in open trades) minus the $10,000 funded.
+    // Closed P/L = eToro balance at cost (cash + money in open trades) minus the virtual $10,000.
     const equity = num(live.last_equity);
     const realized = equity == null ? null : equity - STARTING_BALANCE;
     const total = realized == null || openTotal == null ? realized : realized + openTotal;
@@ -1001,16 +1014,21 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     const halted = d.halted && String(d.halted).trim() && String(d.halted).trim() !== "null";
     const paper = num(d.paper_equity);
     const paperChange = paper == null ? null : paper - PAPER_START;
+    const copy = copyResult(realized, openTotal, closedTotals);
+    document.getElementById("yours-now")?.remove();
+    if (copy != null) $("real-summary").prepend(el("div", { id: "yours-now" },
+      el("strong", { text: `Your real money is worth about ${money(COPY_USD + copy)} now` }), ": ",
+      el("strong", { class: cls(copy), text: signedMoney(copy) }), ` on the ${money(COPY_USD, 0)} you put in.`));
     const cells = [
+      [`Your copy (${money(COPY_USD, 0)})`, copyCell(copy)],
       ["Bot backup stop", age != null && age < 180 ? pill("ok", `Checking (${Math.round(age)}s ago)`) : pill("bad", age == null ? "No signal" : `Silent ${Math.round(age / 60)} min`)],
       ["Live trading", halted ? pill("bad", "Halted") : pill("ok", "Active")],
-      ["AlgoBot balance at cost", el("span", { class: "v num", text: money(num(live.last_equity), 0) })],
+      ["AlgoBot (virtual) at cost", el("span", { class: "v num", text: money(num(live.last_equity), 0) })],
       ["Trades today", el("span", { class: "v num", text: live.trades_today == null ? "—" : `${live.trades_today} of 3` })],
-      ["eToro can copy", copyable == null ? el("span", { class: "v muted", text: "—" }) : copyable ? pill("ok", `${copyable} strateg${copyable === 1 ? "y" : "ies"}`) : pill("wait", "None right now")],
-      ["AlgoBot open P/L", el("span", { class: "v num " + cls(openTotal), text: openTotal == null ? "—" : signedMoney(openTotal) })],
-      ["AlgoBot closed P/L", el("span", { class: "v num " + cls(realized), text: realized == null ? "—" : signedMoney(realized) })],
-      ["AlgoBot total P/L", el("span", { class: "v num strong " + cls(total), text: total == null ? "—" : signedMoney(total) + pct })],
-      [`Your copy (${money(COPY_USD, 0)})`, copyCell(realized, openTotal, closedTotals)],
+      ["eToro can copy", copyable == null ? el("span", { class: "v muted", text: "—" }) : copyable ? pill("ok", `${copyable} strateg${copyable === 1 ? "y" : "ies"}`) : pill("wait", d.trial && d.trial.leverage && !d.trial.stopped ? "The trial only" : "None right now")],
+      ["AlgoBot (virtual) open P/L", el("span", { class: "v num " + cls(openTotal), text: openTotal == null ? "—" : signedMoney(openTotal) })],
+      ["AlgoBot (virtual) closed P/L", el("span", { class: "v num " + cls(realized), text: realized == null ? "—" : signedMoney(realized) })],
+      ["AlgoBot (virtual) total P/L", el("span", { class: "v num strong " + cls(total), text: total == null ? "—" : signedMoney(total) + pct })],
     ];
     $("strip").replaceChildren(...cells.map(([l, v]) => el("div", { class: "cell" }, el("span", { class: "label", text: l }), v)));
     return total;
@@ -1079,9 +1097,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     if (cash != null) {
       const value = cash + positionsNow, change = value - STARTING_BALANCE;
       $("real-summary").replaceChildren(
-        el("div", {}, el("strong", { text: `AlgoBot is worth ${money(value)} now` }), ` (cash ${money(cash)} + positions ${money(positionsNow)} at eToro's prices).`),
+        el("div", { class: "small" }, `AlgoBot's virtual balance: ${money(value)}`, ` (cash ${money(cash)} + positions ${money(positionsNow)} at eToro's prices).`),
         el("div", { class: "small" }, "Since 4 Oct: ", el("strong", { class: cls(change), text: `${signedMoney(change)} (${change >= 0 ? "+" : "−"}${Math.abs(change / STARTING_BALANCE * 100).toFixed(2)}%)` }),
-          ` on the $10,000 funded. Prices from eToro, saved by the bot every minute; this page refreshes every 15 seconds.`),
+          ` on its virtual $10,000. Prices from eToro, saved by the bot every minute; this page refreshes every 15 seconds.`),
         ...valueToday(d.value_history));
     }
     body.append(el("tr", { class: "total" },
@@ -1178,7 +1196,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   const STATUS_LIVE = [
     "eToro copies a paper trade only when its strategy's backtest passes (+0.03R a trade or better, for 24 hours) and its paper record is 3+ closed trades in profit on the same timeframe (1 Nov).",
-    "Real-money limits: 1x only; a trade loses at most 0.5% of AlgoBot at its stop; at most 3 new trades a day and 9 open; a 5% daily loss stop.",
+    "Real-money limits: 1x only (the trial, when it is on, may use 2x); a trade loses at most 0.5% of AlgoBot at its stop; at most 3 new trades a day and 9 open; a 5% daily loss stop.",
     "Idle cash in SPY, version A (from 5 Nov): bought once a trading day after 09:45 New York, keeping $2,500 in cash; sold just enough when a copy needs the cash.",
     "eToro copying pauses only after 3 failed eToro account reads in a row (5 Nov; one slow read paused it on 4 Nov).",
     "Rotation strategy retired (1 Nov).",
@@ -1195,15 +1213,23 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   ];
   const STATUS_WAITING = [
     "Telegram alerts: set TELEGRAM_ENABLED=true, the bot token and the chat ID in Railway.",
-    "Railway connector: re-authorise it in claude.ai Settings → Connectors.",
-    "Not approved: short selling (steps 3-4), leverage above 1x, a higher risk per trade.",
+    "Real-money leverage up to 5x and real-money short selling: agreed in November, only for a strategy with 30 closed practice trades in profit. None has them yet.",
+    "Not approved: a higher risk per trade.",
   ];
+
+  const yours = (usd) => usd == null ? "—" : `about ${signedMoney(usd * COPY_SHARE)} of yours`;
+
+  function trialLine(t) {
+    if (!t || !(t.leverage || t.trades || t.stopped)) return null;
+    const state = t.stopped ? "stopped for good" : t.leverage ? `on at ${t.leverage}x` : "off";
+    return `Real-money trial: ${state}. ${t.trades ?? "—"} trades so far, ${yours(num(t.result_usd))}; it stops for good at ${yours(-t.limit_usd)}.`;
+  }
 
   function spyLine(r) {
     const buy = r && r.last_buy, sale = r && r.last_release;
     if (!buy) return r && r.last_error ? `Idle cash in SPY: the last purchase failed (${r.last_error}); it retries the next trading day.` : "Idle cash in SPY: the first purchase is made at the next 09:45 New York.";
     const sold = sale ? ` Last sale: ${money(num(sale.value_usd), 0)} on ${sessionDay(sale.at)} to fund a copy.` : "";
-    return `Idle cash in SPY: last bought ${money(num(buy.amount_usd), 0)} on ${sessionDay(buy.at)} at ${price(num(buy.rate))}.${sold}`;
+    return `Idle cash in SPY (AlgoBot's virtual dollars): last bought ${money(num(buy.amount_usd), 0)} on ${sessionDay(buy.at)} at ${price(num(buy.rate))}.${sold}`;
   }
 
   function renderStatus(d, copyable) {
@@ -1219,7 +1245,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     const market = clock.open ? "open until 16:00 New York" : clock.weekday && clock.mins < 570 ? "closed, opens 09:30 New York" : "closed";
     const todayItems = [
       `US market: ${market}.`,
-      `Real money (eToro): ${live.trades_today ?? 0} of 3 new copies today. Opened: ${list(etoroOpened.map((t) => t.symbol))}. Closed: ${list(etoroClosed.map((t) => `${t.symbol} ${signedMoney(num(t.etoro_net_profit_usd) ?? num(t.pnl_usd))}`))}.`,
+      `Real money (eToro): ${live.trades_today ?? 0} of 3 new copies today. Opened: ${list(etoroOpened.map((t) => t.symbol))}. Closed: ${list(etoroClosed.map((t) => `${t.symbol} ${yours(num(t.etoro_net_profit_usd) ?? num(t.pnl_usd))}`))}.`,
+      ...[trialLine(d.trial)].filter(Boolean),
       `Paper: opened ${list(paperOpened.map((p) => p.symbol + (p.side === "sell" ? " short" : "") + (p.paper_only ? " (paper-only)" : "")))}; closed ${list(paperClosed.map((p) => `${p.symbol} ${signedMoney(num(p.pnl))}`))}.`,
       `Today's setup scan: ${scan}.`,
       `Strategies eToro may copy now: ${copyable == null ? "—" : copyable || "none"}.`,
@@ -1245,7 +1272,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     svg.setAttribute("preserveAspectRatio", "none");
     svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", `AlgoBot value today, from ${money(values[0])} to ${money(last)}`);
+    svg.setAttribute("aria-label", `AlgoBot's virtual balance today, from ${money(values[0])} to ${money(last)}`);
     svg.style.cssText = "width: 100%; height: 70px; display: block; margin-top: 8px;";
     const add = (tag, a) => { const n = document.createElementNS(ns, tag); for (const k in a) n.setAttribute(k, a[k]); svg.append(n); return n; };
     add("line", { x1: 0, x2: W, y1: y(base), y2: y(base), stroke: "var(--line)", "stroke-width": 1, "stroke-dasharray": "4 4" });
@@ -1253,7 +1280,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       stroke: change >= 0 ? "var(--gain)" : "var(--loss)", "stroke-width": 2, "vector-effect": "non-scaling-stroke" });
     const since = num(h.prev_close) != null ? "since yesterday's close" : `since ${dubai(points[0][0]).split(" (")[0]}`;
     return [
-      el("div", { class: "small" }, "Today: ", el("strong", { class: cls(change), text: `${signedMoney(change)} (${change >= 0 ? "+" : "−"}${Math.abs(change / base * 100).toFixed(2)}%)` }), ` ${since}; your copy about ${signedMoney(change * COPY_SHARE)}.`),
+      el("div", { class: "small" }, "Your copy today: ", el("strong", { class: cls(change), text: `about ${signedMoney(change * COPY_SHARE)} (${change >= 0 ? "+" : "−"}${Math.abs(change / base * 100).toFixed(2)}%)` }), ` ${since}; AlgoBot's virtual balance ${signedMoney(change)}.`),
       svg,
       el("div", { class: "small muted", text: `${points.length} readings today, latest ${dubai(points[points.length - 1][0])}. Dashed line: ${num(h.prev_close) != null ? "yesterday's close" : "the first reading"}.` }),
     ];
@@ -1295,7 +1322,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     }
     if (closed.length) closedBody.append(el("tr", { class: "total" }, el("td", { text: `${closed.length} closed · ${wins} won` }), el("td", { class: "hide-sm" }),
       el("td", { class: "hide-sm" }), el("td", { class: "n " + cls(closedSum), text: signedMoney(closedSum) })));
-    $("paper-note").textContent = "Paper-only = a trade taken on paper on weaker evidence to build a record; eToro never copies it. Short = a paper short (sold first, bought back to close); every short is paper-only. Retired = the rotation strategy, retired on 1 Nov: its open paper trades run to their stop or target.";
+    $("paper-note").textContent = "Paper-only = a trade taken on paper on weaker evidence to build a record; eToro does not copy it, except for the small real-money trial when it is on. Short = a paper short (sold first, bought back to close); every short is paper-only. Retired = the rotation strategy, retired on 1 Nov: its open paper trades run to their stop or target.";
   }
 
   // Paper exploration (Phase 1, 10 Nov): the bot's hourly leaderboard (app/performance/leverage_sim.py).

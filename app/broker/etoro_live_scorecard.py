@@ -28,6 +28,7 @@ from contextlib import nullcontext
 from datetime import timedelta
 from typing import Any
 
+from app.broker.etoro_live_copy import REAL_MONEY, result_line
 from app.utils.time import utc_now
 
 SCORECARD_KEY = "etoro_live:scorecard"
@@ -39,7 +40,7 @@ REFINE_DAYS = 7
 REFINE_EVERY_MINUTES = 15
 HISTORY_PAGE_SIZE = 100
 HISTORY_MAX_PAGES = 5
-_BOT_EXITS = {"bot_backup_stop", "paper_exit"}  # the reason is known even when the price is not
+_BOT_EXITS = {"bot_backup_stop", "paper_exit", "trial_stop"}  # the reason is known even when the price is not
 _ESTIMATED_SOURCES = {"rate_when_seen_closed", *_BOT_EXITS}
 
 
@@ -97,7 +98,7 @@ def update_scorecard(mirror: Any, bot_closes: list[dict[str, Any]] | None = None
             return 0
         client = mirror.client
         history = _History(client, [*active.values(), *refinable.values()])
-        changed = 0
+        changed, notes = 0, []
         for trade in refinable.values():
             if _refine(trade, history.close(trade.get("position_ids"))):
                 changed += 1
@@ -142,10 +143,17 @@ def update_scorecard(mirror: Any, bot_closes: list[dict[str, Any]] | None = None
                 trade["history_checked_at"] = trade["closed_seen_at"]
             changed += 1
             mirror.logs.log("etoro_live_scorecard_closed", {**trade})
+            if bot is None:  # the backup stop has sent its own message
+                notes.append(
+                    f"{REAL_MONEY} {trade['symbol']} was closed at eToro at about {rate:,.2f}."
+                    + result_line(trade)
+                )
         if changed or refinable:  # a refinable card also carries its new check time
             current = _load(mirror)
             current.update({k: t for k, t in {**refinable, **active}.items() if k in current})
             _save(mirror, current)
+        for note in notes:  # after the save, so a failed save cannot send it twice
+            mirror._notify(note)
         return changed
 
 

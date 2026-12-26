@@ -38,14 +38,15 @@ def record_key(strategy: Any, timeframe: Any) -> str:
     return f"{str(strategy or '').strip().lower()}:{str(timeframe or '').strip().lower()}"
 
 
-def paper_records(trades: Iterable[Any]) -> Records:
-    """(closed trades, total realized P&L) per ``record_key``, paper-only trades left out. A P&L
-    that is not a finite number makes that key's total NaN (unknown)."""
+def paper_records(trades: Iterable[Any], *, include_paper_only: bool = False) -> Records:
+    """(closed trades, total realized P&L) per ``record_key``, paper-only trades left out (only
+    the real-money trial, app/broker/etoro_live_trial.py, counts them). A P&L that is not a
+    finite number makes that key's total NaN (unknown)."""
 
     from app.performance.paper_only import without_paper_only
 
     records: Records = {}
-    for trade in without_paper_only(trades):
+    for trade in trades if include_paper_only else without_paper_only(trades):
         if not str(getattr(trade, "strategy_name", "") or "").strip():
             continue
         key = record_key(trade.strategy_name, getattr(trade, "timeframe", None))

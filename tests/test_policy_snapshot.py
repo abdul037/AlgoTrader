@@ -140,6 +140,7 @@ def test_snapshot_shows_the_effective_etoro_copy_sizing(tmp_path) -> None:
         "etoro_live_hard_max_risk_pct": 0.5,
         "etoro_live_hard_max_exposure_pct": 100.0,
         "etoro_live_hard_max_trades_per_day": 3,
+        "etoro_live_trial_leverage": 0,  # the real-money trial is off unless set to 1 or 2
     }
     snapshot = effective_execution_policy(make_settings(tmp_path))
     assert {k: snapshot[k] for k in expected} == expected

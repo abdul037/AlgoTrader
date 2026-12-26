@@ -19,6 +19,7 @@ from contextlib import nullcontext
 from datetime import timedelta
 from typing import Any
 
+from app.broker.etoro_live_copy import REAL_MONEY
 from app.broker.etoro_rate_limit import EToroRateLimitError
 from app.utils.time import utc_now
 
@@ -186,7 +187,8 @@ def _check(mirror: Any) -> list[dict[str, Any]] | None:
                 continue
         mirror.logs.log("etoro_live_backup_stop_closed", record)
         mirror._notify(
-            f"eToro LIVE backup stop: closed {symbol} at about {rate:,.2f} (stop {info['stop']:,.2f})."
+            f"{REAL_MONEY} the bot's backup stop closed {symbol} at about {rate:,.2f} "
+            f"(stop {info['stop']:,.2f})."
         )
         closed.append(record)
     # Merge, don't overwrite: another container (deploy overlap) or the execution thread may
@@ -240,7 +242,13 @@ def _save_value(
                 continue
             mark = marks.get(by_id.get(_instrument(position), ""))
             units, amount = float(position.get("units") or 0.0), float(position.get("amount") or 0.0)
-            value += units * float(mark["rate"]) if mark and units > 0 else amount
+            leveraged, opened = float(position.get("leverage") or 1) > 1, float(position.get("openRate") or 0.0)
+            if not mark or units <= 0 or (leveraged and opened <= 0):
+                value += amount
+            elif leveraged:  # eToro's amount is the margin: units x price would add the loan
+                value += amount + units * (float(mark["rate"]) - opened)
+            else:
+                value += units * float(mark["rate"])
         now = utc_now()
         day = now.astimezone(ZoneInfo("America/New_York")).date().isoformat()
         try:

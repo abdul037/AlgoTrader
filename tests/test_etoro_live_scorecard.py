@@ -68,7 +68,14 @@ def test_fill_then_target_close_measured_in_r(tmp_path) -> None:
     assert trade["status"] == "open" and trade["open_rate"] == 100.5
     assert trade["entry_slippage_bps"] == 50.0  # filled 0.5% above the signal price
     client.positions, client.rates = [], {"AAPL": 110.2}
+    sent: list[str] = []
+    mirror._notify = sent.append
     assert update_scorecard(mirror) == 1
+    # eToro's own stop or target closed it: until 2026-12-26 nothing told the operator.
+    assert sent == [
+        "REAL MONEY (eToro): AAPL was closed at eToro at about 110.20. "
+        "Your share: about +$9.59, before fees."
+    ]
     trade = _cards(mirror)["e1"]
     assert (
         trade["exit_reason"] == "target" and trade["close_rate_source"] == "rate_when_seen_closed"
@@ -83,7 +90,10 @@ def test_bot_backup_stop_close_uses_the_bot_price(tmp_path) -> None:
     mirror, _ = _setup(tmp_path, client)
     update_scorecard(mirror)
     remember_stop(mirror, "AAPL", 95.0, 1001)
+    sent: list[str] = []
+    mirror._notify = sent.append
     run_live_checks(mirror, None)  # backup stop closes at 94.0, the scorecard books it
+    assert [text for text in sent if "AAPL" in text] == sent and len(sent) == 1  # one message
     trade = _cards(mirror)["e1"]
     assert trade["exit_reason"] == "bot_backup_stop" and trade["close_rate"] == 94.0
     assert trade["realized_r"] == -1.2

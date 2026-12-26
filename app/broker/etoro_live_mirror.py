@@ -52,7 +52,9 @@ Real money. The mirror only acts when ALL of these hold:
   short CFDs are Phase B), refused as ``etoro_live_short_not_enabled`` before anything else is
   read, tagged or not, and re-checked in ``mirror()`` before anything is sent;
 * the order is not tagged paper-only (operator option B, 2026-10-21: admitted on paper's
-  OOS bar alone; app/performance/paper_only.py), refused as ``etoro_live_paper_only``;
+  OOS bar alone; app/performance/paper_only.py), refused as ``etoro_live_paper_only``. The one
+  exception is the real-money trial (app/broker/etoro_live_trial.py), off unless the operator
+  sets ``ETORO_LIVE_TRIAL_LEVERAGE``: it lists the rules it sets aside and its own limits;
 * the mirror is not halted.
 
 Hard caps are code constants, not settings: at most
@@ -102,6 +104,8 @@ import threading
 from contextlib import suppress
 from typing import Any
 
+from app.broker import etoro_live_trial as trial
+from app.broker.etoro_live_copy import REAL_MONEY, entry_line
 from app.utils.time import utc_now
 
 # Operator 2026-10-26 (equal-risk sizing): 10% / $1,000 -> 25% / $2,500, so a stop up to 2%
@@ -240,6 +244,7 @@ def sizing_policy(settings: Any) -> dict[str, float | int]:
         "etoro_live_hard_max_risk_pct": HARD_MAX_RISK_PCT_OF_EQUITY,
         "etoro_live_hard_max_exposure_pct": HARD_MAX_EXPOSURE_PCT_OF_EQUITY,
         "etoro_live_hard_max_trades_per_day": HARD_MAX_TRADES_PER_DAY,
+        "etoro_live_trial_leverage": trial.leverage(settings),
     }
 
 
@@ -400,7 +405,12 @@ class EtoroLiveMirrorService:
         self.lock = threading.RLock()
 
     # -- gates -----------------------------------------------------------------
-    def blockers(self, proposal: Any, primary_broker: str) -> list[str]:
+    def blockers(
+        self, proposal: Any, primary_broker: str, *, trial_leverage: int = 0
+    ) -> list[str]:
+        """Why this order is not copied. ``trial_leverage`` (from ``mirror`` alone, never the
+        room check) judges it as a trade of the real-money trial (etoro_live_trial.py)."""
+
         from app.automation.service import LIVE_OPERATOR_ACKNOWLEDGEMENT
         from app.broker.etoro_live_paper_record import paper_record_blocker, read_paper_records
         from app.performance.strategy_evidence import (
@@ -429,7 +439,7 @@ class EtoroLiveMirrorService:
         # Option B (2026-10-21): an entry admitted on paper's OOS bar alone is never copied,
         # whatever the other checks would say, so they are not read. Not a room reason:
         # room_verdict is None for it and paper's own room rules decide it.
-        if is_paper_only(getattr(proposal.order, "metadata", None)):
+        if is_paper_only(getattr(proposal.order, "metadata", None)) and not trial_leverage:
             return [PAPER_ONLY_REASON]
         reasons: list[str] = []
         problem = client_problem(self.client)
@@ -490,22 +500,25 @@ class EtoroLiveMirrorService:
                 min_expectancy_r=MIRROR_MIN_EXPECTANCY_R,
             ):
                 kept = evidence in {EDGE_BELOW_BAR, STRATEGY_RETIRED, STRATEGY_KEY_STOPPED}
-                reasons.append(evidence if kept else "strategy_lacks_oos_evidence")
+                if not trial_leverage or evidence in {STRATEGY_RETIRED, STRATEGY_KEY_STOPPED}:
+                    reasons.append(evidence if kept else "strategy_lacks_oos_evidence")
             hours = passing_hours(
                 cached, strategy=str(order.strategy_name or ""), timeframe=str(timeframe)
             )
-            if streak := evidence_streak_blocker(hours):
+            if (streak := evidence_streak_blocker(hours)) and not trial_leverage:
                 reasons.append(streak)
         # Operator 2026-11-01: only a strategy paper has shown making money on this timeframe
         # (3+ closed trades, positive total; app/broker/etoro_live_paper_record.py).
-        records = read_paper_records(self.paper_trades)
+        read_records = trial.practice_records if trial_leverage else read_paper_records
+        records = read_records(self.paper_trades)
         if record := paper_record_blocker(records, order.strategy_name, timeframe):
             reasons.append(record)
         # Rules 1, 2 and 4 read the scan's metadata (the order's own wins over the signal's).
         copy_inputs = {**metadata, **(getattr(order, "metadata", None) or {})}
-        for blocker in (planner_blocker(copy_inputs), backtest_check_blocker(copy_inputs)):
-            if blocker:
-                reasons.append(blocker)
+        if (blocker := planner_blocker(copy_inputs)) and not trial_leverage:
+            reasons.append(blocker)
+        if (blocker := backtest_check_blocker(copy_inputs)) and not trial_leverage:
+            reasons.append(blocker)
         reasons.extend(extension_blockers(copy_inputs.get(EXTENSION_FIELD), timeframe))
         state = self._state()
         count = state.get("trades_today")  # the code writes ints; anything else is unreadable
@@ -535,16 +548,26 @@ class EtoroLiveMirrorService:
             reasons.append("etoro_live_unsized")  # e.g. a NaN or zero share setting
         if amount is not None and amount < MIN_TRADE_USD:
             reasons.append("etoro_live_trade_below_minimum")
-        reasons.extend(self._copy_amount(state, amount)[1])  # exposure and cash room
+        if trial_leverage:
+            book = trial.read_book(self.state)
+            reasons.extend(trial.blockers(self.state, book, order.symbol))
+            sized = trial.stake(book, amount, stop_pct, trial_leverage) if book is not None else None
+            if sized is None and amount is not None and book is not None:
+                reasons.append(trial.NO_LOSS_ROOM)
+            amount = sized
+        # exposure and cash room
+        reasons.extend(self._copy_amount(state, amount, trial_leverage=trial_leverage)[1])
         return reasons
 
     def _copy_amount(
-        self, state: dict[str, Any], stake: float | None
+        self, state: dict[str, Any], stake: float | None, *, trial_leverage: int = 0
     ) -> tuple[float | None, list[str]]:
         """The stake fitted to eToro's room (operator 2026-10-26): open notional + this copy
         within HARD_MAX_EXPOSURE_PCT_OF_EQUITY of equity, and the free cash less the reserve
         (unchecked while the cash was never read, as before). (amount, room reasons); an
-        unsized or sub-minimum stake is refused by the checks above and reads (None, [])."""
+        unsized or sub-minimum stake is refused by the checks above and reads (None, []).
+        A trial trade fits its own size cap too and is paid from free cash alone: no SPY is sold
+        for it, an unread cash refuses it, and at 2x it needs half its size (the margin)."""
 
         equity = _finite(state.get("last_equity"))
         if stake is None or stake < MIN_TRADE_USD or equity is None or equity <= 0:
@@ -555,17 +578,27 @@ class EtoroLiveMirrorService:
         exposure = open_exposure_usd(self.state, state)
         if exposure is None or _finite(exposure) is None:  # an unreadable position: no copy
             return None, ["etoro_live_exposure_unknown"]
-        spare = sellable_usd(self.settings, state)  # SPY the copy may sell first (2026-11-04)
-        rooms = {
-            "etoro_live_exposure_cap": equity * HARD_MAX_EXPOSURE_PCT_OF_EQUITY / 100.0
-            - exposure
-            + spare
-        }
+        # SPY the copy may sell first (2026-11-04)
+        spare = 0.0 if trial_leverage else sellable_usd(self.settings, state)
         cash = state.get("last_cash")
+        room = equity * HARD_MAX_EXPOSURE_PCT_OF_EQUITY / 100.0 - exposure
+        # With a 2x trial position open, cash and positions add up to more than the equity, and a
+        # copy sells only the SPY its cash lacks. Past that sum SPY makes no room (2026-12-26).
+        free_now = None if cash is None else _finite(cash)
+        borrowed = trial.has_open(self.state) and (free_now is None or free_now - CASH_RESERVE_USD > room)
+        rooms = {"etoro_live_exposure_cap": room + (0.0 if borrowed else spare)}
         if cash is not None:  # only trade with money left; a NaN or infinite cash refuses
             finite = _finite(cash)
             rooms["etoro_live_insufficient_cash"] = (
                 math.nan if finite is None else finite - CASH_RESERVE_USD + spare
+            )
+        if trial_leverage:
+            book, free = trial.read_book(self.state), _finite(cash)
+            rooms[trial.SIZE_CAP] = (
+                math.nan if book is None else trial.MAX_POSITIONS_USD - book.positions_usd
+            )
+            rooms["etoro_live_insufficient_cash"] = (
+                math.nan if free is None else (free - CASH_RESERVE_USD) * trial_leverage
             )
         return fit_to_room(stake, rooms)
 
@@ -587,8 +620,10 @@ class EtoroLiveMirrorService:
     def mirror(
         self, *, proposal: Any, primary_execution: Any, primary_broker: str
     ) -> dict[str, Any] | None:
+        trial_leverage = 0
         try:
-            reasons = self.blockers(proposal, primary_broker)
+            trial_leverage = trial.order_leverage(self.settings, proposal.order)
+            reasons = self.blockers(proposal, primary_broker, trial_leverage=trial_leverage)
         except Exception as exc:  # noqa: BLE001 - never disturb the paper bot
             reasons = [f"etoro_live_gate_error:{exc}"]
         if reasons == ["etoro_live_mirror_disabled"]:
@@ -610,7 +645,7 @@ class EtoroLiveMirrorService:
             self.logs.log(event, {"symbol": symbol, "proposal_id": proposal.id, "reasons": reasons})
             return None
         state = self._state()
-        leverage = (
+        leverage = trial_leverage or (
             2
             if (
                 LEVERAGE_TEST_ENABLED
@@ -621,17 +656,29 @@ class EtoroLiveMirrorService:
         )
         order = proposal.order
         stake = self._trade_amount(state, stop_distance_pct(order.proposed_price, order.stop_loss))
-        amount, _ = self._copy_amount(state, stake)  # the same room blockers() just checked
+        if trial_leverage:
+            book = trial.read_book(self.state)
+            stop_pct = stop_distance_pct(order.proposed_price, order.stop_loss)
+            stake = trial.stake(book, stake, stop_pct, trial_leverage) if book is not None else None
+        # the same room blockers() just checked
+        amount, _ = self._copy_amount(state, stake, trial_leverage=trial_leverage)
         if not amount:  # backstop: blockers() already refuses an order it cannot size
             self.logs.log(
                 "etoro_live_mirror_blocked",
                 {"symbol": symbol, "proposal_id": proposal.id, "reasons": ["etoro_live_unsized"]},
             )
             return None
+        if trial_leverage and (reason := trial.price_blocker(self, order)):
+            self.logs.log(
+                "etoro_live_mirror_blocked",
+                {"symbol": symbol, "proposal_id": proposal.id, "reasons": [reason]},
+            )
+            return None
         from app.broker.etoro_live_spy_reserve import release_for_copy
 
         try:  # sell the SPY reserve's shortfall first (operator 2026-11-04); no-op with cash
-            state = release_for_copy(self, state, float(amount))
+            if not trial_leverage:  # the trial is paid from free cash alone
+                state = release_for_copy(self, state, float(amount))
         except Exception as exc:  # noqa: BLE001 - this copy is refused; nothing halts
             self.logs.log(
                 "etoro_live_mirror_blocked",
@@ -642,6 +689,7 @@ class EtoroLiveMirrorService:
                 },
             )
             return None
+        position_usd = float(amount)
         if leverage > 1:
             amount = round(amount / leverage, 2)  # Amount is margin: keep the 1x exposure
         order = proposal.order.model_copy(update={"amount_usd": amount, "leverage": leverage})
@@ -658,12 +706,19 @@ class EtoroLiveMirrorService:
         notional = dict(notional) if isinstance(notional, dict) else {}
         notional[symbol] = {"cost_usd": round(float(amount) * leverage, 2)}
         state["open_notional"] = notional
-        if leverage == 2:
+        if leverage == 2 and not trial_leverage:
             state["leverage_2x_done"] = True
         if state.get("last_cash") is not None:  # spent until the next reconcile re-reads it
             state["last_cash"] = round(float(state["last_cash"]) - float(amount or 0.0), 2)
-        self._save(state)
-        remember_stop(self, symbol, order.stop_loss, None)  # instrument id resolved at check
+        if trial_leverage:
+            trial.record_intent(self, proposal, position_usd, trial_leverage)
+        try:
+            self._save(state)
+            remember_stop(self, symbol, order.stop_loss, None)  # instrument id resolved at check
+        except Exception:  # nothing was sent, so it is no trade
+            if trial_leverage:
+                trial.drop_intent(self, proposal)
+            raise
         try:
             response = self.client.open_market_order_by_amount(
                 order, client_order_id=f"etoro-live:{proposal.id}"
@@ -674,24 +729,39 @@ class EtoroLiveMirrorService:
             if isinstance(exc, EToroRateLimitError) or "with status 4" in str(exc):
                 self._save(before)  # refused or never sent: nothing was opened
                 forget_stop(self, symbol)
+                if trial_leverage:
+                    trial.drop_intent(self, proposal)
             if isinstance(exc, EToroRateLimitError):
                 self.logs.log(
                     "etoro_live_mirror_rate_limited", {"symbol": symbol, "error": str(exc)}
                 )
                 note_copy_failed(self, symbol, "rate_limited")
                 return None
+            if trial_leverage and "with status 4" in str(exc):
+                # eToro refused the trial's own order: that says nothing about ordinary copies.
+                self.logs.log("etoro_live_trial_refused", {"symbol": symbol, "error": str(exc)})
+                self._notify(f"{REAL_MONEY} eToro refused the trial's order for {symbol}; nothing opened.")
+                note_copy_failed(self, symbol, "refused")
+                return None
             self._halt(f"open_failed:{symbol}:{exc}")
             return None
         if str(getattr(response, "status", "") or "").lower() in {"rejected", "cancelled"}:
             self._save(before)  # a rejected order is not a trade and not a successful 1x
             forget_stop(self, symbol)
+            if trial_leverage:
+                trial.drop_intent(self, proposal)
             note_copy_failed(self, symbol, str(response.status))
             self.logs.log(
                 "etoro_live_mirror_rejected",
                 {"symbol": symbol, "proposal_id": proposal.id, "status": response.status},
             )
-            self._notify(f"eToro LIVE order for {symbol} was {response.status}; nothing opened.")
+            self._notify(f"{REAL_MONEY} the order for {symbol} was {response.status}; nothing opened.")
             return None
+        if trial_leverage:
+            try:
+                trial.attach_order(self, proposal, response.order_id)
+            except Exception as exc:  # noqa: BLE001 - it then counts as lost at its stop
+                self.logs.log("etoro_live_trial_error", {"symbol": symbol, "error": str(exc)})
         if leverage == 1:
             state["successful_1x"] += 1
             self._save(state)
@@ -707,6 +777,7 @@ class EtoroLiveMirrorService:
             "stop_loss": order.stop_loss,
             "take_profit": order.take_profit,
             "strategy_name": order.strategy_name,
+            "trial": bool(trial_leverage),
         }
         self.logs.log("etoro_live_mirror_submitted", record)
         try:  # live-vs-backtest scorecard; bookkeeping only, never blocks the trade
@@ -720,8 +791,9 @@ class EtoroLiveMirrorService:
         except Exception as exc:  # noqa: BLE001
             self.logs.log("etoro_live_scorecard_error", {"symbol": symbol, "error": str(exc)})
         self._notify(
-            f"eToro LIVE test order: BUY ${amount:.0f} {symbol} x{leverage} "
-            f"(stop {order.stop_loss}, target {order.take_profit}, {order.strategy_name})"
+            f"{REAL_MONEY} {'trial ' if trial_leverage else ''}order sent: buy {symbol} at {leverage}x. "
+            + entry_line(amount * leverage, order.proposed_price, order.stop_loss, order.take_profit)
+            + f" Strategy: {order.strategy_name}."
         )
         return record
 
@@ -828,7 +900,7 @@ class EtoroLiveMirrorService:
     def _halt(self, reason: str) -> None:
         self.state.set(HALTED_KEY, json.dumps({"reason": reason, "at": utc_now().isoformat()}))
         self.logs.log("etoro_live_mirror_halted", {"reason": reason})
-        self._notify(f"eToro LIVE mirror HALTED: {reason}")
+        self._notify(f"{REAL_MONEY} new trades are HALTED: {reason}")
 
     def _notify(self, text: str) -> None:
         if self.notifier is None:
