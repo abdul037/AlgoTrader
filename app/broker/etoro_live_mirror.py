@@ -848,6 +848,7 @@ class EtoroLiveMirrorService:
         by_position = {p.position_id: position_symbol(p, spy_id) for p in portfolio.positions}
         state["open_notional"] = open_notional(raw, by_position)
         closed: list[str] = []
+        from app.broker.etoro_live_backup_stop import raise_if_refused
         from app.broker.etoro_live_spy_reserve import is_reserve_symbol
 
         for item in (raw.get("clientPortfolio", {}) or {}).get("positions", []) or []:
@@ -857,8 +858,10 @@ class EtoroLiveMirrorService:
             if not symbol or is_reserve_symbol(self.settings, symbol):
                 continue  # the SPY reserve has no stop by design (operator 2026-11-04, version A)
             try:
-                self.client.close_position_by_id(
-                    int(item["positionID"]), int(item.get("instrumentID") or 0)
+                raise_if_refused(
+                    self.client.close_position_by_id(
+                        int(item["positionID"]), int(item.get("instrumentID") or 0)
+                    )
                 )
                 closed.append(symbol)
             except Exception as exc:  # noqa: BLE001

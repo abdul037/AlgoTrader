@@ -268,7 +268,7 @@ def release_for_copy(mirror: Any, state: dict[str, Any], amount: float) -> dict[
     """Sell SPY worth the copy's cash shortfall before it is placed and return the mirror state
     to carry on with. No-op when off, when the free cash suffices or was never read."""
 
-    from app.broker.etoro_live_backup_stop import fresh_rate
+    from app.broker.etoro_live_backup_stop import fresh_rate, raise_if_refused
     from app.broker.etoro_live_mirror import CASH_RESERVE_USD
 
     if not enabled(mirror.settings):
@@ -297,8 +297,10 @@ def release_for_copy(mirror: Any, state: dict[str, Any], amount: float) -> dict[
             break
         take = min(units, need_units)
         whole = (units - take) * rate < MIN_LEFT_USD
-        client.close_position_by_id(
-            int(position["positionID"]), instrument_id, units_to_deduct=None if whole else round(take, 6)
+        raise_if_refused(
+            client.close_position_by_id(
+                int(position["positionID"]), instrument_id, units_to_deduct=None if whole else round(take, 6)
+            )
         )
         sold.append({"position_id": position["positionID"], "units": units if whole else round(take, 6), "whole": whole})
         need_units -= units if whole else take
