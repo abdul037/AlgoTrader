@@ -19,7 +19,7 @@ from app.models.paper import (
     PaperTradeRecord,
 )
 from app.paper.broker_ledger import is_broker_backed, sync_broker_backed_positions
-from app.risk.short_side import closing_side, signed_pnl
+from app.risk.short_side import closing_side, partial_leg_exit, signed_pnl
 from app.utils.time import utc_now
 
 
@@ -472,12 +472,15 @@ class PaperTradingService:
             None,
         )
         exit_snapshot = None
+        # Shares a since-cancelled leg had sold: the separate close is then for the rest only.
+        part_qty, part_price = partial_leg_exit(legs, side) if exit_leg is None else (0.0, 0.0)
+        part_qty = min(part_qty, filled_qty)
         if exit_leg is None and side.lower() in {"buy", "sell"} and filled_qty > 0 and entry_price is not None:
             exit_snapshot = self._nearest_exit_snapshot(
                 symbol=symbol,
                 parent_payload=payload,
                 symbol_snapshots=symbol_snapshots,
-                filled_qty=filled_qty,
+                filled_qty=filled_qty - part_qty,
                 entry_side=side.lower(),
             )
         if exit_leg is None and exit_snapshot is None and side.lower() in {"buy", "sell"}:
@@ -489,6 +492,8 @@ class PaperTradingService:
             if exit_leg is not None
             else self._optional_float((exit_snapshot or {}).get("filled_avg_price"))
         )
+        if part_qty > 0 and exit_price is not None:  # the average over every share sold
+            exit_price = (part_qty * part_price + (filled_qty - part_qty) * exit_price) / filled_qty
         exit_filled_at = (
             (str(exit_leg.filled_at) if exit_leg.filled_at else None)
             if exit_leg is not None

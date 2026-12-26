@@ -14,7 +14,7 @@ from app.models.institutional import (
     BrokerCapability,
     BrokerReconciliationResult,
 )
-from app.risk.short_side import closing_side, signed_pnl
+from app.risk.short_side import closing_side, partial_leg_exit, signed_pnl
 from app.utils.time import utc_now
 
 _LIVE_LEG_STATUSES = {
@@ -543,10 +543,15 @@ class AlpacaReconciliationService:
         exit_fill = None if execution.realized_pnl_usd else AlpacaReconciliationService._standalone_exit(payload, exit_orders)
         if exit_fill is not None:
             entry_qty = float(payload.get("filled_qty") or 0.0)
-            exit_qty = min(entry_qty, float(exit_fill.get("filled_qty") or 0.0))
+            # Shares a since-cancelled leg had sold already (a target filled in part) count too.
+            part_qty, part_price = partial_leg_exit(payload.get("legs"), payload.get("side"))
+            part_qty = min(part_qty, entry_qty)
+            exit_qty = min(entry_qty - part_qty, float(exit_fill.get("filled_qty") or 0.0))
             entry_price = float(payload.get("filled_avg_price") or 0.0)
             execution.realized_pnl_usd = round(
-                signed_pnl(payload.get("side"), entry_price, float(exit_fill["filled_avg_price"]), exit_qty), 2
+                signed_pnl(payload.get("side"), entry_price, float(exit_fill["filled_avg_price"]), exit_qty)
+                + signed_pnl(payload.get("side"), entry_price, part_price, part_qty),
+                2,
             )
             execution.response_payload["exit_fill"] = {**exit_fill, "legs": [], "status": "filled"}
         execution.updated_at = utc_now().isoformat()
