@@ -422,6 +422,12 @@ without explicit operator sign-off recorded here.
   reserve switched off, SPY is sold lot by lot in profit, no longer at any price. The two lots cost
   $767.96 and $730.66 a share, the same for AlgoBot's first lot and the copy's; at 740.29 only the
   second could be sold.
+  Sami's review found three gaps, closed in `8cd82e9`: a small sale must also earn back eToro's $1
+  minimum fee each way; SPY is never copied as a trade while it is the reserve (its backup stop would
+  close every SPY lot; paper's own SPY trade is refused with it, as it already was while SPY is held);
+  with the reserve off, SPY is sold in market hours only. Left: a market sale can slip in the seconds
+  after the check; do not switch the reserve on while a SPY copy is open. 2,451 tests passed; pushed
+  to the live branch 22:56 UTC, market shut.
 - **Operator: "Set me an actual zoom or teams meeting tomorrow morning, 10 am".** No Zoom or Teams
   connection exists; a Google Meet event is in the operator's own calendar for Sun 12-27 10:00 Dubai.
   The weekly summary moved from 10:17 to 09:41 Dubai so the team's updates are ready before it.
