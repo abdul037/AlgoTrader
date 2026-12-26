@@ -601,13 +601,18 @@ def test_a_key_passes_only_when_it_met_the_test_mark_and_meets_the_held_back_one
 
 
 def test_nothing_the_bot_runs_imports_the_study() -> None:
-    users = [
-        path.relative_to(ROOT).as_posix()
-        for folder in ("app", "scripts")
-        for path in (ROOT / folder).rglob("*.py")
-        if "wide_universe" in path.read_text() and path.name != "wide_universe.py"
-    ]
-    assert users == ["scripts/research_wide_universe.py"]
+    def users(module: str) -> set[str]:
+        return {
+            path.relative_to(ROOT).as_posix()
+            for folder in ("app", "scripts")
+            for path in (ROOT / folder).rglob("*.py")
+            if module in path.read_text() and path.name != f"{module}.py"
+        }
+
+    # Candidate 12 reads the same stock list through the same loader; nothing else uses it either.
+    candidate_12 = {"app/research/weekly_losers.py", "scripts/research_weekly_losers.py"}
+    assert users("wide_universe") == {"scripts/research_wide_universe.py", *candidate_12}
+    assert users("weekly_losers") == {"scripts/research_weekly_losers.py"}
 
 
 def test_the_study_reads_only_the_engine_the_strategies_and_the_stock_list() -> None:
