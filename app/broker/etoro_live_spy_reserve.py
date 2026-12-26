@@ -16,9 +16,10 @@ position, always held, and sell just enough of it whenever a copy needs the cash
   be left), then waits up to ``RELEASE_WAIT_SECONDS`` for eToro's cash to show it. A failed sale
   refuses that copy only (no halt); the paper trade is never touched.
 * Never at a loss (operator 2026-12-26: "skip the trade, never sell SPY at a loss"): only a lot whose
-  price is ``NO_LOSS_MARGIN_PCT`` above its own purchase price may be sold. A copy that would need
-  more than those lots is skipped and the operator is told; paper trades it as usual. A price that
-  cannot be read counts as a loss.
+  price is ``NO_LOSS_MARGIN_PCT`` above its own purchase price may be sold, and more on a small sale,
+  where eToro's smallest fee weighs more. A copy that would need more than those lots is skipped and
+  the operator is told; paper trades it as usual. A price that cannot be read counts as a loss. SPY
+  itself is never copied as a trade, whose stop would sell these lots too.
 * The holding has no stop or target (version A: always held), so reconcile's close of a
   position without a stop skips SPY. It counts toward neither the 9-position cap nor the group
   cap, but it does count toward the 100%-of-equity exposure cap, where a copy's room is credited
@@ -26,7 +27,8 @@ position, always held, and sell just enough of it whenever a copy needs the cash
 * Your copy follows: eToro copies AlgoBot's SPY buys and sales in proportion (5% of AlgoBot).
 
 ``etoro_live_spy_reserve_enabled`` off stops top-ups and sales and gives SPY back to reconcile's
-unprotected-position close, which sells each lot once it is in profit and keeps it until then
+unprotected-position close, which sells each lot in market hours once it is in profit and keeps it
+until then
 (operator 2026-12-26: "leave SPY as it is and sell for profit only").
 """
 
@@ -51,6 +53,7 @@ SELLABLE_HAIRCUT = 0.9
 RELEASE_MARGIN_PCT = 1.0
 MIN_LEFT_USD = 20.0
 NO_LOSS_MARGIN_PCT = 0.35  # both commissions (0.15% each way) and the spread
+MIN_FEE_USD = 1.0  # eToro's smallest commission, each way
 AT_A_LOSS = "etoro_live_spy_would_sell_at_a_loss"  # not a room reason: paper decides for itself
 RELEASE_WAIT_SECONDS = 15.0
 RELEASE_POLL_SECONDS = 3.0
@@ -99,25 +102,32 @@ def counted_symbols(settings: Any, held: list[str]) -> list[str]:
     return [s for s in held if not is_reserve_symbol(settings, s)]
 
 
-def in_profit(position: Any, rate: float | None) -> bool:
-    """Whether selling this SPY lot at ``rate`` leaves a gain after its costs."""
+def in_profit(position: Any, rate: float | None, units: float | None = None) -> bool:
+    """Whether selling this SPY lot, or ``units`` of it, at ``rate`` leaves a gain after its costs."""
 
     opened = _num(position.get("openRate")) if isinstance(position, dict) else None
-    if opened is None or opened <= 0 or rate is None:
+    units = _num(position.get("units")) if units is None and isinstance(position, dict) else units
+    if opened is None or opened <= 0 or rate is None or not units or units <= 0:
         return False
-    return rate >= opened * (1 + NO_LOSS_MARGIN_PCT / 100.0)
+    if rate < opened * (1 + NO_LOSS_MARGIN_PCT / 100.0):
+        return False
+    return units * (rate - opened) >= 2 * MIN_FEE_USD  # bought and sold
 
 
 def keeps_at_a_loss(mirror: Any, position: Any, symbol: str) -> bool:
     """Whether this position is a SPY lot that would sell at a loss now, by its name or the id the
-    reserve looked up, reserve on or off. A price that cannot be read keeps it."""
+    reserve looked up, reserve on or off. A price that cannot be read keeps it, and so does a shut
+    market: that sale would fill at the next open, wherever it is."""
 
     from app.broker.etoro_live_backup_stop import fresh_rate
 
     spy_id = _num(load(mirror.state).get("instrument_id"))
     if symbol != RESERVE_SYMBOL and (spy_id is None or _num(position.get("instrumentID")) != spy_id):
         return False
+    market_open = getattr(mirror, "market_open", None)
     try:
+        if market_open is None or not market_open():
+            return True
         return not in_profit(position, _num(fresh_rate(mirror.client, RESERVE_SYMBOL)))
     except Exception:  # noqa: BLE001 - unknown is never sold
         return True
@@ -348,25 +358,27 @@ def release_for_copy(mirror: Any, state: dict[str, Any], amount: float) -> dict[
     if not held or not rate or rate <= 0:
         raise ReserveError("spy_not_held" if not held else "spy_rate_unknown")
     need_units = short * (1 + RELEASE_MARGIN_PCT / 100.0) / rate
-    held = [position for position in held if in_profit(position, rate)]
-    if sum(_num(position.get("units")) or 0.0 for position in held) < need_units - 1e-9:
-        raise ReserveError(AT_A_LOSS)  # nothing was sold
-    sold: list[dict[str, Any]] = []
+    sales: list[tuple[dict[str, Any], float, bool]] = []  # planned whole before anything is sold
     for position in held:
         units = _num(position.get("units")) or 0.0
-        if need_units <= 0 or units <= 0:
+        if need_units <= 1e-9:
             break
         take = min(units, need_units)
         whole = (units - take) * rate < MIN_LEFT_USD
+        take = units if whole else take
+        if in_profit(position, rate, take):
+            sales.append((position, take, whole))
+            need_units -= take
+    if need_units > 1e-9:
+        raise ReserveError(AT_A_LOSS)  # nothing was sold
+    sold: list[dict[str, Any]] = []
+    for position, take, whole in sales:
         raise_if_refused(
             client.close_position_by_id(
                 int(position["positionID"]), instrument_id, units_to_deduct=None if whole else round(take, 6)
             )
         )
-        sold.append({"position_id": position["positionID"], "units": units if whole else round(take, 6), "whole": whole})
-        need_units -= units if whole else take
-    if need_units > 1e-9:
-        raise ReserveError("spy_holding_too_small")
+        sold.append({"position_id": position["positionID"], "units": take if whole else round(take, 6), "whole": whole})
     before_credit = _credit(raw)
     confirmed = None
     deadline = time.monotonic() + RELEASE_WAIT_SECONDS

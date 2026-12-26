@@ -526,11 +526,11 @@ class EtoroLiveMirrorService:
         if trades_today is None or trades_today >= HARD_MAX_TRADES_PER_DAY:
             reasons.append("etoro_live_daily_trade_cap")  # an unreadable count is a full day
         from app.broker.etoro_live_room import bucket_blockers, effective_open_symbols
-        from app.broker.etoro_live_spy_reserve import counted_symbols
+        from app.broker.etoro_live_spy_reserve import counted_symbols, is_reserve_symbol
 
         held = effective_open_symbols(self.state, state)  # ids mapped, unfilled orders kept
-        if order.symbol.upper() in held:
-            reasons.append("etoro_live_symbol_already_open")
+        if order.symbol.upper() in held or is_reserve_symbol(settings, order.symbol):
+            reasons.append("etoro_live_symbol_already_open")  # SPY: its stop would sell the reserve
         trades = counted_symbols(settings, held)  # the SPY reserve is idle cash, not a trade
         if len(trades) >= HARD_MAX_OPEN_POSITIONS:
             reasons.append("etoro_live_open_position_cap")

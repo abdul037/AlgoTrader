@@ -190,6 +190,11 @@ def test_off_sells_spy_for_a_profit_only(tmp_path, monkeypatch, name) -> None:
     client.close_position_by_id = lambda position_id, *_a, **_k: sold.append(position_id)
     service = _mirror(tmp_path, client, etoro_live_spy_reserve_enabled=False)
     service.state.set(reserve.RESERVE_KEY, json.dumps({"instrument_id": SPY_ID}))
+    for shut in (lambda: False, None):  # a sale now would fill at the next open, wherever it is
+        service.market_open = shut
+        service.reconcile()
+        assert sold == []
+    service.market_open = lambda: True
     service.reconcile()
     assert sold == [8] and not service.state.get(HALTED_KEY)  # the losing lot stays
 
@@ -271,7 +276,7 @@ def test_spy_is_never_sold_at_a_loss_and_the_operator_is_told(tmp_path) -> None:
 
     from app.broker.etoro_live_room import room_verdict
 
-    for opened, sold in ((RATE * 1.05, False), (RATE, False), (RATE * 0.998, False), (RATE * 0.996, True)):
+    for opened, sold in ((RATE * 1.05, False), (RATE, False), (RATE * 0.998, False), (RATE * 0.97, True)):
         client = _Etoro(credit=1000.0, positions=[_spy(6000.0, opened=opened)])
         service = _mirror(tmp_path, client)
         _copy_state(service, cash=1000.0)
@@ -294,6 +299,32 @@ def test_a_copy_the_cash_covers_is_taken_while_spy_is_at_a_loss(tmp_path) -> Non
     _copy_state(service, cash=1100.0, spy_cost=9_500.0)
     assert service.blockers(_proposal(), "alpaca") == []
     assert _copy(service)["symbol"] == "AAPL" and client.closes == []
+
+
+def test_a_small_sale_must_earn_its_fees_back(tmp_path) -> None:
+    """eToro takes at least $1 each way: $101 of SPY has to have gained $2, not 0.35%."""
+
+    lot = {"units": 12.0, "openRate": 100.0}
+    assert reserve.in_profit(lot, 100.36) and not reserve.in_profit(lot, 100.34)
+    assert not reserve.in_profit(lot, 100.36, 5.0) and reserve.in_profit(lot, 100.5, 5.0)
+    for opened, sold in ((RATE / 1.015, False), (RATE / 1.025, True)):
+        client = _Etoro(credit=1000.0, positions=[_spy(6000.0, opened=opened)])
+        service = _mirror(tmp_path, client)
+        _copy_state(service, cash=1000.0)
+        sent = _messages(service)
+        assert (_copy(service) is not None) is sold and bool(client.closes) is sold
+        assert bool(sent and "SPY at a loss" in sent[0]) is not sold
+
+
+def test_spy_is_never_copied_as_a_trade(tmp_path) -> None:
+    """Its backup stop would close every SPY position, the reserve's too (Sami, 2026-12-26)."""
+
+    service = _mirror(tmp_path, _Etoro(credit=9000.0, positions=[]))
+    state = json.loads(service.state.get(STATE_KEY))
+    state.update(last_cash=9000.0, open_symbols=[], open_notional={})
+    service.state.set(STATE_KEY, json.dumps(state))
+    assert "etoro_live_symbol_already_open" in service.blockers(_proposal(symbol="SPY"), "alpaca")
+    assert "etoro_live_symbol_already_open" not in service.blockers(_proposal(), "alpaca")
 
 
 def test_only_the_lot_in_profit_pays_for_a_copy(tmp_path) -> None:
