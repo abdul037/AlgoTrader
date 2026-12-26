@@ -228,6 +228,19 @@ without explicit operator sign-off recorded here.
   manifest SHA-256 `918a8a0d9198f4467a6fee030eab37bf8fa9cd260ac5692e098ac3e1d39f3d31`.
   14 tests on made-up prices pass. An independent review is running; the test period after it.
 
+- **Operator, about 21:47 UTC: "for real money, and 2x at least leverage, plan for that"; and whether
+  there is unallocated cash.** Yes: $2,991.98 of AlgoBot's money is free ($100 of it kept for fees).
+  The plan put to them, for a final yes before anything is switched on:
+  - 2x, at most $1,000 of cash as margin, so at most $2,000 in positions; with SPY and PYPL that
+    stays under the account's own value, so `HARD_MAX_EXPOSURE_PCT_OF_EQUITY` is not touched. At
+    most 0.5% of equity (about $49) lost at a trade's stop. Permanent stop at -$200.
+  - Only `inside_bar_narrow_range_breakout:1d` and `momentum_breakout:1d`, long only.
+  - What it sets aside, for these trades only: a strategy must pass first; and leverage 1.
+  - eToro's quote for $1,000 of MSFT: $0.29 a night at 2x, nothing at 1x, the same $1.50 to open.
+    So the same $2,000 bought at 1x from the free cash gains and loses the same without that fee;
+    said to the operator. 5x keeps the 11-10 rule (30 closed trades of one key, up overall).
+  - Built on the work branch switched off; not deployed.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`
