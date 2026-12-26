@@ -208,6 +208,21 @@ without explicit operator sign-off recorded here.
     a pass. This one ranks stocks against each other, which those did not.
   - A pass earns a practice-money trial and nothing else.
 
+- **Operator, about 21:40 UTC: wants real money from Monday 12-28, "even with leverage 5x or 10x".**
+  Nothing changed; put back to them with figures for a clear yes or no, since no strategy passes and
+  the 11-10 leverage approval asks for 30 closed practice trades of one key first.
+  - The 66 closed practice trades: -$2,886 at 1x, -$16,759 at 5x, -$31,441 at 10x (simulated, costs
+    in, on the practice account's sizes).
+  - eToro's own answers (read only): SPY and stocks 1x, 2x or 5x; 10x only on the SPX500 index.
+    $1,000 at 5x in SPY: $1.44 a night (about 10.5% a year of the whole $5,000) and $7.44 to
+    open. $1,000 at 10x in SPX500: $2.38 a night, $7.35 spread.
+  - SPY since 2006, bought on any day: 4% lower within 21 sessions in 29.5% of cases, 2% lower
+    in 52.8%. At 5x and 10x on $1,000 those are the whole $200 of the permanent stop.
+  - Offered: a small real-money trial at 1x, at most $1,000 in positions, permanent stop at -$200,
+    copying the two daily keys nearest to passing (`inside_bar_narrow_range_breakout:1d`, -0.003R
+    over 276 past trades; `momentum_breakout:1d`, -0.036R over 197). It would set aside the rule
+    that a strategy must pass first, for this trial only. Not built, not approved.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`
