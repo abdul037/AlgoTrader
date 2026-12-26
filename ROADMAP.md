@@ -186,6 +186,10 @@ The past-price test becomes a filter that decides what gets practice money; the 
 decide the rest. The rules for real money, shorts and leverage are unchanged. News mood is not
 taken up: over 3,248 past trades it did not separate good trades from bad (OPS_LOG, news research).
 
+**Whose money (operator, 12-26):** AlgoBot's $10,000 on eToro is a virtual balance. The operator's
+real money is a $1,000 copy that follows it at about a tenth. Dollar limits below are AlgoBot's: divide
+by ten for the operator's money ($1,000 is about $100, -$200 is about -$20).
+
 **The goal, as put to the operator on 12-26:** find one strategy that makes money after costs and
 does better than holding SPY, prove it on practice money, then use it with real money in small
 steps, leverage last.

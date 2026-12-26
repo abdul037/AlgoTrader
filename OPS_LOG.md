@@ -241,6 +241,18 @@ without explicit operator sign-off recorded here.
     said to the operator. 5x keeps the 11-10 rule (30 closed trades of one key, up overall).
   - Built on the work branch switched off; not deployed.
 
+- **Operator's correction (the second; the first was on 11-01): "I have put only $1,000 in AlgoBot,
+  how does it have $2,998 in free cash?"** They are right. eToro lists AlgoBot as an agent portfolio
+  with a VIRTUAL balance of $10,000 (`agentPortfolioVirtualBalance`). The operator's real money is
+  the $1,000 copy of it, which follows at about a tenth. AlgoBot's own figures ($9,868.81, $2,991.98
+  free) had been given to them as their real money today and in earlier reports.
+  - **Rule from here: every figure called REAL MONEY is the operator's copy (about a tenth), first
+    and by itself; AlgoBot's $10,000 is named as virtual if it is shown at all.**
+  - The limits written for leverage and for the trial are in AlgoBot's units. In the operator's
+    money: $1,000 of margin is about $100, $2,000 of positions about $200, $49 at a stop about $5,
+    the permanent stop of -$200 about -$20.
+  - The 2x trial's plan is put to them again in their own money; still no yes, nothing switched on.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`
