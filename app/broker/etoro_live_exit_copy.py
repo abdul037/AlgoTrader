@@ -29,6 +29,7 @@ from app.broker.etoro_rate_limit import EToroRateLimitError
 from app.utils.time import utc_now
 
 FLAT_READS_TO_CLOSE = 2
+FAILURE_NOTICE_MINUTES = 60
 _GONE_MARKERS = ("not found", "does not exist", "already closed")
 # Paper safety flattens are NOT copied (operator 2026-10-06, "build the exception"): a
 # breaker trip / emergency stop or an unprotected-position close on paper is plumbing, not
@@ -192,7 +193,10 @@ def _close(
     }
     for position_id in trade.get("position_ids") or []:
         try:
-            mirror.client.close_position_by_id(int(position_id), instrument_id)
+            answer = mirror.client.close_position_by_id(int(position_id), instrument_id)
+            status = str(getattr(answer, "status", "") or "").lower()
+            if status in {"rejected", "cancelled"}:  # it is still open: tried again next tick
+                raise RuntimeError(f"eToro answered {status}")
             record["position_ids"].append(position_id)
         except Exception as exc:  # noqa: BLE001
             message = str(exc).lower()
@@ -203,10 +207,23 @@ def _close(
             event = "etoro_live_exit_copy_rate_limited"
             if not isinstance(exc, EToroRateLimitError):
                 event = "etoro_live_exit_copy_failed"
-                mirror._notify(
-                    f"{REAL_MONEY} couldn't close {symbol} {why} ({exc}). "
-                    "Its eToro stop and target still protect it; retrying each minute."
-                )
+                if _first_failure(mirror, symbol):
+                    mirror._notify(
+                        f"{REAL_MONEY} couldn't close {symbol} {why} ({exc}). "
+                        "Its eToro stop and target still protect it; retrying each minute."
+                    )
             mirror.logs.log(event, {"symbol": symbol, "error": str(exc)})
             return None
     return record
+
+
+def _first_failure(mirror: Any, symbol: str) -> bool:
+    """Whether to tell the operator: once per ``FAILURE_NOTICE_MINUTES`` for a symbol, not at every
+    retry (in this process's memory)."""
+
+    told = mirror.__dict__.setdefault("_close_failures_told", {})
+    last, now = told.get(symbol), utc_now()
+    if last is not None and now - last < timedelta(minutes=FAILURE_NOTICE_MINUTES):
+        return False
+    told[symbol] = now
+    return True

@@ -321,6 +321,29 @@ without explicit operator sign-off recorded here.
   - **Not covered:** the scan's score, the bot's own 22 stocks (picked with hindsight), an entry later
     than the next open, earnings dates.
 
+- **The team's review of the trial, and the fixes (operator: "fix what the team found while the test
+  runs").** Five reviewers (product, trading, finance, quant, safety) on 12-26; none would switch it on
+  as built. The switch stays OFF and nothing is deployed. On the work branch:
+  - The permanent stop counts final results alone (eToro's own, or an estimate 30 minutes old) and
+    prices of the current session; a price that could not be read, or an order that timed out, still
+    shrinks the next trade but no longer ends the trial. With nothing open and under $5 of the budget
+    left, the trial is over and says so, instead of standing still.
+  - Beside an open 2x position an ordinary copy can no longer take the account past 100% of its equity.
+  - A trade is matched to its card by eToro's order id, else by the proposal; the stop's message names
+    any order eToro never confirmed. A refusal of the trial's own order no longer halts every copy.
+    eToro's instrument and price are read before anything is written: no price, or more than 1% above
+    the plan, means no trade. A close that eToro rejects is a failure and is tried again (all exit
+    copies), and a failing close is told once an hour, not every minute.
+  - One stock at most $1,000 (AlgoBot's units; it was $2,000). The 0.5% at the stop now includes the
+    costs. Commissions (0.15% each way, at least $1) count in every result. SPY is refused.
+  - No entry when earnings are due within 10 sessions, or when the date is not known. This is for the
+    trial's orders only; on paper earnings still block nothing.
+  - The planner's "buy now" label is set aside for the trial's orders: with it the trial would never
+    trade. **The operator has not said yes to that, nor to setting aside a signal's own backtest
+    check: a yes to the trial must name both.**
+  - Not changed: the backup stop's use of thin quotes outside the session (an existing safety rule, the
+    operator's decision); dropping the momentum key or the weak signals (waits for the test).
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`

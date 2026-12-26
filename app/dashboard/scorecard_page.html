@@ -213,7 +213,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   <section>
     <h2>Paper exploration: each strategy at 1x, 2x, 5x and 10x</h2>
-    <div class="pm-sub">Practice money only. Since 10 Nov the paper account also takes small trades (0.25% of the account at risk) from strategies that have not passed their backtests, so each one builds a live record; eToro never copies them. Every closed paper trade is replayed with the same money at 2x, 5x and 10x: its result times the leverage, less eToro's overnight fee on the bigger position, and closed out with the whole stake lost if the price ever moved that far against it.</div>
+    <div class="pm-sub">Practice money only. Since 10 Nov the paper account also takes small trades (0.25% of the account at risk) from strategies that have not passed their backtests, so each one builds a live record; eToro does not copy them, except for the small real-money trial when it is on. Every closed paper trade is replayed with the same money at 2x, 5x and 10x: its result times the leverage, less eToro's overnight fee on the bigger position, and closed out with the whole stake lost if the price ever moved that far against it.</div>
     <div class="notice" id="explore-summary" style="margin: 10px 0 12px;"><span class="muted">The exploration results appear once the bot has computed them (hourly).</span></div>
     <div class="table-wrap">
       <table class="cc lev">
@@ -948,6 +948,15 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     etoro_live_paper_record_unknown: "paper record unreadable",
     etoro_live_stop_too_wide: "stop more than 8% away",
     etoro_live_planner_not_buy_now: "planner said wait",
+    etoro_live_trial_stopped: "the trial has stopped for good",
+    etoro_live_trial_result_unknown: "a trial result is not known yet",
+    etoro_live_trial_loss_room: "the trial's loss limit has no room",
+    etoro_live_trial_size_cap: "the trial's size is used up",
+    etoro_live_trial_earnings_due: "company results are due",
+    etoro_live_trial_earnings_unknown: "date of company results not known",
+    etoro_live_trial_price_unknown: "no eToro price",
+    etoro_live_trial_price_moved: "eToro's price had moved",
+    etoro_live_trial_not_spy: "SPY is held as idle cash",
     etoro_live_backtest_check_failed: "this setup's backtest failed",
     etoro_live_extended_rsi: "already overbought",
     etoro_live_extended_20d_rise: "already ran up",
@@ -1313,7 +1322,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     }
     if (closed.length) closedBody.append(el("tr", { class: "total" }, el("td", { text: `${closed.length} closed · ${wins} won` }), el("td", { class: "hide-sm" }),
       el("td", { class: "hide-sm" }), el("td", { class: "n " + cls(closedSum), text: signedMoney(closedSum) })));
-    $("paper-note").textContent = "Paper-only = a trade taken on paper on weaker evidence to build a record; eToro never copies it. Short = a paper short (sold first, bought back to close); every short is paper-only. Retired = the rotation strategy, retired on 1 Nov: its open paper trades run to their stop or target.";
+    $("paper-note").textContent = "Paper-only = a trade taken on paper on weaker evidence to build a record; eToro does not copy it, except for the small real-money trial when it is on. Short = a paper short (sold first, bought back to close); every short is paper-only. Retired = the rotation strategy, retired on 1 Nov: its open paper trades run to their stop or target.";
   }
 
   // Paper exploration (Phase 1, 10 Nov): the bot's hourly leaderboard (app/performance/leverage_sim.py).

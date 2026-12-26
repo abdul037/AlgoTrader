@@ -299,6 +299,7 @@ class PaperAutoTradingService:
             },
         )
         self._announce_auto_trading_started(processed)
+        from app.broker.etoro_live_trial import paper_only_note
         from app.performance.paper_only import is_paper_only
 
         paper_only = is_paper_only(getattr(getattr(approved, "order", None), "metadata", None))
@@ -306,7 +307,7 @@ class PaperAutoTradingService:
             "\n".join(
                 [
                     "Paper auto execution",
-                    *(["Paper-only (not copied to eToro)"] if paper_only else []),
+                    *([f"Paper-only ({paper_only_note(self.settings)})"] if paper_only else []),
                     f"Symbol: {processed.symbol}",
                     f"Proposal: {approved.id}",
                     f"Queue: {processed.id}",

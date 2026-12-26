@@ -424,17 +424,20 @@ class PaperOnlyPass:
     def notice(self, candidate: Any) -> list[str]:
         """The proposal notice's extra line for a paper-only candidate, else []."""
 
+        from app.broker.etoro_live_trial import paper_only_note
+
         short = self.shorts.applies(candidate)
+        note = "not copied to eToro" if short else paper_only_note(self.auto.settings)
         if self.exploration.admitted(candidate) is not None:
             return [
-                "Paper-only exploration" + (" SHORT (sell to open)" if short else "") + " (not copied to eToro)",
+                "Paper-only exploration" + (" SHORT (sell to open)" if short else "") + f" ({note})",
                 "Automatic only: /approve is refused for it",
             ]
         if not self.is_paper_only(candidate):
             return []
         if short:
             return ["Paper-only SHORT (sell to open; not copied to eToro)", "Automatic only: /approve is refused for it"]
-        return ["Paper-only (not copied to eToro)", "Automatic only: /approve is refused for it"]
+        return [f"Paper-only ({note})", "Automatic only: /approve is refused for it"]
 
     def record_blocked(
         self, service: Any, funnel: Any, candidate: Any, *, origin: str, blockers: list[str]
