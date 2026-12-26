@@ -5,6 +5,7 @@ Research only, offline. Steps and guards as for candidates 10 and 11:
 * ``fetch``: SPY's and the stocks' daily histories from Yahoo's chart answer, kept as they came,
   and a manifest of their SHA-256 (no price printed). It can be resumed until every stock is in or
   has failed ``MAX_TRIES`` times; then it is finished and refused;
+* ``check``: whether every period's prices can be read, before the test; counts and dates only;
 * ``test``: refused unless the manifest is finished, its SHA-256 is in OPS_LOG and the code is
   committed; prints the saved report's SHA-256, which goes into OPS_LOG with the figures;
 * ``held-back``: refused until that SHA-256 is in OPS_LOG, unless the prices and the study's code
@@ -115,17 +116,21 @@ def _payloads(directory: Path) -> dict[str, dict]:
 def _save(directory: Path, name: str, result: dict) -> None:
     path = directory / name
     path.write_text(json.dumps(result, indent=1, sort_keys=True, default=str))
-    print(json.dumps(result, indent=1, default=str))
+    shown = {k: {a: b for a, b in v.items() if a != "every_trade_pct"} if isinstance(v, dict) else v for k, v in result.items()}
+    print(json.dumps(shown, indent=1, default=str))  # the trades are in the file
     print(f"sha256 of the saved report: {_sha(path)}")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("step", choices=["fetch", "test", "held-back"])
+    parser.add_argument("step", choices=["fetch", "check", "test", "held-back"])
     parser.add_argument("--dir", required=True, type=Path)
     args = parser.parse_args()
     if args.step == "fetch":
         return fetch(args.dir)
+    if args.step == "check":
+        print(json.dumps(weekly_losers.check(_payloads(args.dir), now=datetime.now(UTC)), indent=1))
+        return 0
     prices, code = _sha(args.dir / MANIFEST), code_state()
     if not code["clean"]:
         print("refused: the study's code has changes not committed")

@@ -253,6 +253,51 @@ without explicit operator sign-off recorded here.
     the permanent stop of -$200 about -$20.
   - The 2x trial's plan is put to them again in their own money; still no yes, nothing switched on.
 
+- **Candidate 12 reviewed (independent, made-up prices only) and corrected before any price is read or
+  run.** Nothing serious: no look-ahead, periods, costs and errors as written. Changed, all before the
+  test, none a change to the rule's picks, costs, haircut, periods or mark:
+  - A stock with no later open at all is left out of that week on both sides and named, instead of
+    counting as a whole loss: every stock on the list was trading in 2026, so it is a gap in the data.
+    Every sale that had to wait is named with the sessions waited, for unpicked stocks too.
+  - Named for a check by hand: trades whose open-to-open and close-to-close results differ by more
+    than 15 points. All trades are kept in the report file, in percent.
+  - Shown with no mark: the lead before costs of the five HIGHEST of the week beside the five lowest
+    (if both lead alike it is the 2026 list, not a rebound), and SPY's average week.
+  - The account stops at zero; the mark is read on figures that are not rounded; the "filled at closes"
+    figure is compared with the average at closes.
+  - Known and kept: a stock with a bar on a day the exchange was shut is left out whole, and named.
+  - What to expect (reviewer's made-up markets): no edge passes in 0 of 2,100; a real edge of 0.4
+    points a week before costs almost never passes, 0.6 about one time in four, 0.8 about nine in ten.
+    A fail does not show that a smaller edge is absent.
+  - **Correction to the plan:** nine weeks of practice trades cannot prove a weekly edge by 02-26 (error
+    about 0.9 points a week against a likely 0.2 to 0.4). They can only check fills and costs.
+  - It runs from its own work tree and branch (`claude/wip-candidate-12`), so the real-money trial's
+    changes under `app/` cannot trip the same-code guard.
+
+- **Candidate 12 fails its test period** (run once, 22:02 UTC; report SHA-256
+  `9f9e3e017c90835c80817469fad5a1420db1b583b9a2dd537812868028a5c6be`; code `9168877`). A check of the
+  prices first (counts and dates only): 176 stocks, no gap in either period.
+
+  | 2006-01-03 to 2023-11-27, 934 weeks, 4,670 trades | |
+  |---|---:|
+  | Mean trade, after costs and the 0.25 points | +0.12% |
+  | Lead over the average stock, a week | **-0.19 points** (error 0.11) |
+  | The same without the 0.25 points | +0.06 points |
+  | The same before any cost | +0.26 points |
+  | $10,000 at the end, after costs and the 0.25 points | **$4,459** |
+  | $10,000 in SPY held | $51,102 |
+
+  - Of its three parts only "mean trade above zero" is met. A rebound is there before costs, and the
+    five highest of the week do not have it (-0.08), but trading it every week costs about as much as
+    it gives. The fail does not rest on the 0.25 points: without them the lead is half an error.
+  - The $179,477 "without the 0.25 points" is not a result to use: the average stock of a list made in
+    2026 did almost as well (+0.32% a week against SPY's +0.21%), which is the list, not the rule.
+  - No sale waited and no order went unfilled. One-day moves past 45% listed: 11, most of them real
+    (MS and C in 2008, PCG in 2019); no trade they touch could turn the result.
+  - **The held-back years are NOT read.** Both periods must pass, so they cannot change the answer, and
+    left unread they stay clean for a later idea.
+  - Twelve ideas tested, none passed.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`
