@@ -344,6 +344,33 @@ without explicit operator sign-off recorded here.
   - Not changed: the backup stop's use of thin quotes outside the session (an existing safety rule, the
     operator's decision); dropping the momentum key or the weak signals (waits for the test).
 
+- **The trial's trades FAIL on past prices** (run once, finished 22:28 UTC; report SHA-256
+  `c1d69d6f9d75a83a5f66b336327277777527cf7ea53de39949dbe1390b021936`; code `b4a9558`).
+
+  | 2006-01-04 to 2023-11-30, both keys pooled, 29,451 trades, 174 stocks, 72 quarters | mean | error |
+  |---|---:|---:|
+  | A trade at 1x, after costs (mark: at least +0.03R) | **-0.008R** | 0.033 |
+  | The same at 2x | **-0.129R** | 0.032 |
+  | Lead over the same stock's own drift (mark: above zero by 2 errors) | **-0.195R** | 0.031 |
+  | Before any cost | +0.127R | 0.033 |
+  | SPY over the same days, no costs | +0.111R | |
+
+  - Enough trades and quarters; both result parts missed. The miss on the lead is six errors wide:
+    holding the same stock for the same time did better than the signal.
+  - Shown, not judged: inside-bar full +0.015R and weak -0.020R, momentum full +0.028R (error
+    0.053) and weak -0.096R; all four are under the mark, lose at 2x (-0.11R to -0.17R) and trail their
+    own stocks (-0.17R to -0.22R). Without the copy's no-chase rules -0.023R. Of 18 years, 10 were up at 1x and 3 at 2x. 38% of trades gained. No part is worth
+    keeping, so dropping one key or the weak signals does not rescue it.
+  - In the operator's own money, with the trial's sizes (about $97 a position): +$3 per 100 trades at
+    1x, which is nothing beside its error, and **-$29 per 100 trades at 2x**.
+  - Check of the harness against candidate 5: 18,177 trades at -0.0177R (published 18,180 at -0.0164R)
+    and 14,939 at -0.0513R (14,941 at -0.0535R). Near, not exact. The cause was not traced; the prices
+    were gathered again since. The gap, at most 0.0022R, is far too small to change the answer.
+  - Two of the 176 stocks (CEG, GEHC) gave no run in the period: too little history.
+  - **The held-back years are NOT read:** the rule was to read them only after a pass.
+  - **By the rule written before the run: no real money on these two keys.** The trial stays switched
+    off. The practice lane goes on as it is.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`

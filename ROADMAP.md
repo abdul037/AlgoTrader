@@ -199,7 +199,7 @@ steps, leverage last.
 | When | Step | Goes on only if |
 |---|---|---|
 | Done 12-26 | Candidate 12, past-price test: **failed** (costs ate the gain) | - |
-| Mon 12-28, only after the operator's yes | Small real-money trial of two unproven daily strategies, 1x or 2x (`app/broker/etoro_live_trial.py`, built, the team's findings fixed, switched off): their own money about $200 of stocks, at most about $100 in one, stop for good at about -$20 | the trades pass on past prices (running), the safety re-check, and the operator's yes |
+| Done 12-26 | Past-price test of the real-money trial's own trades (two unproven daily strategies): **failed**, -0.008R a trade at 1x and -0.129R at 2x after costs. No real money on them; the trial (`app/broker/etoro_live_trial.py`, built, the team's findings fixed) stays switched off | - |
 | To about 01-15 | Up to two more ideas, one at a time; a later start cannot reach 30 trades by 02-26 | an idea passes |
 | From a pass, about 01-04 on | Practice money only | the closed trades are up overall |
 | Late January at the earliest | Real money at 1x, inside the eToro mirror's existing rules and limits | the operator's yes |
