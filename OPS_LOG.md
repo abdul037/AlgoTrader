@@ -179,6 +179,35 @@ without explicit operator sign-off recorded here.
   must trade often enough for practice money to judge it within weeks. Candidate 12 next, not
   yet written down. No setting, trading rule or real money changes.
 
+- **Candidate 12, sharp weekly falls in large stocks, written down here before any price is
+  fetched.** Sources: Jegadeesh (1990, Journal of Finance); Lehmann (1990, Quarterly Journal of
+  Economics); Nagel (2012, Review of Financial Studies): stocks that fell most against the others
+  over a week did better than the others over the next one.
+  - **Stocks:** candidate 5's list outside the bot's own 22 (`wide_universe.outside_stocks`), read
+    and screened by its loader. A stock can be picked once it has 250 bars.
+  - **Rule:** at the last close of each week, rank the stocks by their return over the last 5
+    sessions and take the 5 lowest. Buy each at the next session's open, sell at the open after
+    the next week's last close. One version, nothing tuned: 5 stocks because five trades a week is
+    what practice money needs to judge it by 02-26 (about 22 a month).
+  - **Costs:** $1 plus 5 basis points on each buy and each sale, $2,000 a trade (a fifth of
+    $10,000), so about 0.2% a trade there and back. A stock picked two weeks running pays again.
+  - **Compared with** (a) the plain average of all the stocks that could be picked, over the same
+    opens, no costs; (b) SPY bought once at the same costs and held.
+  - **Survivorship.** The list was made in 2026: companies that fell and never came back are not on
+    it, and this rule would have bought exactly those. So 0.25 points are taken off EVERY trade (as
+    if one trade in a hundred lost a further 25%). The figure is a judgement, set before any price.
+  - **Periods:** weeks from 2006-01 whose sale is before 2023-12 (test); 2023-12 to 2026-11 held
+    back, read once after the test figures and the report's SHA-256 are in this log.
+  - **Pass mark, after costs and the 0.25 points, in both periods:** the mean trade above zero; its
+    mean lead over (a) above zero, and in the test period by at least 2 standard errors of the
+    weekly means; and the $10,000 in the five trades each week ending above SPY held. The mean
+    trade and lead without the 0.25 points are shown, no mark.
+  - **What I already know:** the bot's own dip rules (`connors_rsi2_reversion`,
+    `mean_reversion`) did worse than holding on these same stocks (candidate 5), and the effect
+    is reported to have shrunk in large stocks since the 1990s. Both make a fail more likely than
+    a pass. This one ranks stocks against each other, which those did not.
+  - A pass earns a practice-money trial and nothing else.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`
