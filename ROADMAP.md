@@ -184,8 +184,8 @@ searching to the end of February.
 |---|---|---|
 | Done 12-19 | Stopped paper entries for the 28 clearly losing keys of the 12-18 reading (operator: "Stop losing strategies"; deployed 06:47 UTC, OPS_LOG 2026-12-19) | — |
 | Closed 12-26 | The SSO holding ($1,000 at 1x, permanent stop at -$200): the operator said "Skip SSO". Not built, nothing bought; not to be asked again unless the operator raises it | — |
-| January | Stage 3, two or three last candidates that differ from the nine; and a forward paper test of the one lead (candidate 8's rule filled at the close), since the past years can no longer test it fairly | Nothing |
-| Fri 2027-02-26 | Checkpoint. Nothing passed: recommend stopping the search and keeping AlgoBot in SPY and cash. Something passed: stage 4 | The operator's decision |
+| 12-26 to 12-28 | Stage 3, the last two candidates (10, the permanent portfolio; 11, low-volatility stocks), brought forward at the operator's wish ("can we do any earlier?"); both results before Monday's open. The forward paper test of the dip rule is dropped as a help to the decision: it trades 8 to 11 times a year, so it would take three to four years to reach 30 trades | Nothing |
+| When both results are in (was Fri 2027-02-26) | Checkpoint. Nothing passed: recommend stopping the search and keeping AlgoBot in SPY and cash. Something passed: stage 4 | The operator's decision |
 | From a pass | Stage 4 paper proof, then stage 5 in steps (1x, shorts, leverage) under the limits above | The operator's yes at each step |
 
 Smaller items, not scheduled: count sector-cap refusals as safety blocks in the scan funnel;

@@ -99,6 +99,15 @@ without explicit operator sign-off recorded here.
     and nothing towards leverage. A pass of 10 resting on gold is weak evidence and will be said so.
   - These are the tenth and eleventh reads of much the same years, which is why the search ends here.
 
+- **Candidates 10 and 11 built, not run:** `app/research/held_mixes.py`, the runner
+  `scripts/research_held_mixes.py` (candidate 9's guards), 12 tests on made-up prices (the purchase
+  and a reset by hand, the bands, whole runs against a separate re-computation, no look-ahead, a
+  fund that only earns interest failing the fourth part). Prices fetched 21:06 UTC, not read: SPY
+  8,535 rows, TLT and SHY 6,142 from 2002-07-30, GLD 5,560 from 2004-11-18, USMV 3,817 from
+  2011-10-20, all to 2026-12-24, none dropped; manifest SHA-256
+  `e15a19ca5614af304ac232e83243a12903b2adc972d0c50074a388b83ee6d9c1`. An independent review next,
+  then the run.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`
