@@ -43,12 +43,18 @@ without explicit operator sign-off recorded here.
     share alone) and, since the 12-21 fix, the ledger +$580.86 (all 14 at that share's price).
   - Wrong in the 12-21 entry: no 4 shares went missing, and the 12-12 breaker trips cancelled
     nothing (no `kill_switch_emergency_stop` since 12-11).
-- **Fix built, NOT deployed:** `partial_leg_exit` (`app/risk/short_side.py`) counts what a
+- **Fix built (deployed later the same day, next entry):** `partial_leg_exit` (`app/risk/short_side.py`) counts what a
   since-cancelled leg had sold, in reconciliation's P/L and in the ledger's pairing and price; 3
   new tests with META's own numbers. 2,349 tests passed on a copy of the live branch with only
   this change. The push to the live branch was refused by the session's permission check, so
   the live build is still `229701c`. Once deployed, META's execution row corrects itself; its
   closed ledger row stays $44.96 low (that would need a database write). Paper only.
+- **Deployed on the operator's word ("deploy the fix to the live bot"), 19:46 UTC, Saturday, market
+  shut:** `ab3d2e2`, one commit on top of `229701c`, the version the 2,349 tests had passed on.
+  Live from 19:51 UTC: ready, worker running, no restart or error, reconciliation ok (4
+  positions), no error-level log line, eToro unchanged ($9,868.81). META's execution row went from
+  +$41.49 to +$625.82 by itself; the six other trades compared did not change. Its closed ledger
+  row still says +$580.86, as expected.
 
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
