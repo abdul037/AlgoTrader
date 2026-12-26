@@ -298,6 +298,29 @@ without explicit operator sign-off recorded here.
     left unread they stay clean for a later idea.
   - Twelve ideas tested, none passed.
 
+- **The trial's own trades on past prices: the rule, written before any result (operator: "run the
+  free test on past prices first").** Code `app/research/trial_trades.py`,
+  `scripts/research_trial_trades.py`. Why: candidate 5 tested the trial's two keys with their full
+  signals only; the practice lane, and so the trial, also takes their weak signals, which no backtest
+  had switched on, and the copy refuses chased moves.
+  - **Trades:** both keys as the bot builds them, weak signals on; no-chase rules and the 8% stop
+    limit by the mirror's own functions; one position a stock, the inside-bar key first; bought at the
+    next open, closed at the stop or the target. The planner's "buy now" label is left out: with it
+    the trial would hardly trade (0 of the 50 plans on the live page have it).
+  - **Prices:** candidate 12's gathering (manifest SHA-256 above), 176 stocks the bot does not trade.
+  - **Costs:** eToro's quotes of 12-26, 0.165% of the position each way; at 2x also 0.029% a night.
+  - **Mark, test period (2006 to 2023-11), all the trial's trades pooled, at 1x:** at least 200 trades
+    in 20 quarters; mean at least +0.03R; and the mean lead over the same stock's own average drift
+    above zero by 2 standard errors (clustered by quarter). It is candidate 5's mark with 2 errors in
+    place of 3, because one set is judged and not 17.
+  - **Held back (2023-12 on):** read once, and only if the test period passes; both means above zero.
+  - **If it fails, no real money on these two keys.** If it passes, a small trial at 1x goes to the
+    operator again, with the team's fixes. Shown, never judged: each key and signal kind, 2x, the
+    trades without the copy rules, SPY over the same days, and candidate 5's published figures
+    worked out again as a check of the harness (18,180 trades at -0.0164R; 14,941 at -0.0535R).
+  - **Not covered:** the scan's score, the bot's own 22 stocks (picked with hindsight), an entry later
+    than the next open, earnings dates.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`
