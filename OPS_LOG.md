@@ -31,6 +31,25 @@ without explicit operator sign-off recorded here.
   AlgoBot's cash stays as it is. The 11-10 leverage approval (a strategy proven on paper first,
   30 closed trades of one key) is unchanged.
 
+- **The META lookup (operator, 12-26: "Run the META lookup"; one read-only query of
+  `broker_order_snapshots`, `executions`, `paper_positions` and `run_logs`).** The 12-11 long
+  reached its target, and nothing had gone wrong with its orders:
+  - 12-21 14:31:31 UTC Alpaca cancelled the stop (652.19), about when the target limit (720.19)
+    began to fill. The target sold 13 of the 14 shares, average 727.04, the last at 14:34:22.
+  - 14:34:43 the bot's sweep found a META position with no live stop, cancelled what was left of
+    the target and sold the last share, filled 14:35:39 at 723.58. Its event says quantity 10:
+    that was the position when it was read; the target sold more before the sale went in.
+  - **The gain was +$625.82** (13 x 44.95 + 1 x 41.49). The execution row had +$41.49 (the last
+    share alone) and, since the 12-21 fix, the ledger +$580.86 (all 14 at that share's price).
+  - Wrong in the 12-21 entry: no 4 shares went missing, and the 12-12 breaker trips cancelled
+    nothing (no `kill_switch_emergency_stop` since 12-11).
+- **Fix built, NOT deployed:** `partial_leg_exit` (`app/risk/short_side.py`) counts what a
+  since-cancelled leg had sold, in reconciliation's P/L and in the ledger's pairing and price; 3
+  new tests with META's own numbers. 2,349 tests passed on a copy of the live branch with only
+  this change. The push to the live branch was refused by the session's permission check, so
+  the live build is still `229701c`. Once deployed, META's execution row corrects itself; its
+  closed ledger row stays $44.96 low (that would need a database write). Paper only.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`
