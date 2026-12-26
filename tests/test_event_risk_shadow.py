@@ -906,7 +906,11 @@ def test_nothing_that_decides_a_trade_reads_the_flag() -> None:
     for path in app_root.rglob("*.py"):
         rel = path.relative_to(app_root).as_posix()
         text = path.read_text()
-        if rel.startswith(deciding) and rel != "automation/policy_snapshot.py":  # boot log
+        # The boot log, and the real-money trial's own orders (2026-12-26): it is off by default, and
+        # tests/test_etoro_live_trial.py shows that no other order reaches its earnings check.
+        if rel in {"automation/policy_snapshot.py", "broker/etoro_live_trial.py"}:
+            continue
+        if rel.startswith(deciding):
             assert "event_risk" not in text and "earnings_calendar" not in text, rel
     scan = Path(app_root / "workflow" / "premarket_deep_scan.py").read_text()
     rank = scan[scan.index("def rank_key") : scan.index("def run_premarket_deep_scan")]

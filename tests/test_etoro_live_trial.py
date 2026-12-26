@@ -496,6 +496,24 @@ def test_no_entry_before_earnings_or_with_the_date_unknown(tmp_path, record, rea
     assert trial.earnings_blocker(state, "AAPL") == trial.EARNINGS_UNKNOWN
 
 
+def test_no_other_order_reaches_the_earnings_and_price_checks(tmp_path, monkeypatch) -> None:
+    """Earnings dates decide nothing outside the trial (tests/test_event_risk_shadow.py)."""
+
+    def never(*_a, **_k):
+        raise AssertionError("read for an ordinary order")
+
+    for name in ("earnings_blocker", "price_blocker"):
+        monkeypatch.setattr(trial, name, never)
+    for leverage in (0, 1, 2):  # an ordinary copy, whatever the trial's setting
+        client = _TrialClient()
+        state = _account(passing=("momentum_breakout:1d",))
+        service, _ = _service(tmp_path, leverage=leverage, client=client, state=state)
+        assert _run(service, _proposal()) is not None and len(client.orders) == 1
+    client = _TrialClient()  # a paper-only order with the trial off
+    service, logs = _service(tmp_path, leverage=0, client=client, state=_account())
+    assert _run(service, _order()) is None and _reasons(logs) == [PAPER_ONLY_REASON]
+
+
 @pytest.mark.parametrize(
     ("rate", "reason"),
     [(101.1, trial.PRICE_MOVED), (100.9, None), (95.0, trial.PRICE_MOVED), (0.0, trial.PRICE_UNKNOWN)],

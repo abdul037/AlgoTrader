@@ -611,7 +611,10 @@ def test_nothing_the_bot_runs_imports_the_study() -> None:
 
     # Candidate 12 reads the same stock list through the same loader; nothing else uses it either.
     candidate_12 = {"app/research/weekly_losers.py", "scripts/research_weekly_losers.py"}
-    assert users("wide_universe") == {"scripts/research_wide_universe.py", *candidate_12}
+    # So does the test of the real-money trial's own trades.
+    trial_trades = {"app/research/trial_trades.py", "scripts/research_trial_trades.py"}
+    assert users("wide_universe") == {"scripts/research_wide_universe.py", *candidate_12, *trial_trades}
+    assert users("trial_trades") == {"scripts/research_trial_trades.py"}
     assert users("weekly_losers") == {"scripts/research_weekly_losers.py"}
 
 
