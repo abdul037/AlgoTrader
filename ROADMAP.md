@@ -168,8 +168,26 @@ fall -8.31% against -7.58%). 11, USMV held: met them in 2011-11 to 2023-11, fail
 (0.3621 per unit of risk against 0.4341). Both returned less than SPY in both periods
 (OPS_LOG 2026-12-26).
 
-**Stage 3 is finished (2026-12-26): eleven candidates, none passed.** The checkpoint is now: the
-recommendation is to stop the search and keep AlgoBot in SPY and cash; the operator decides.
+**After eleven candidates (2026-12-26): none passed.** The recommendation was to stop and keep
+AlgoBot in SPY and cash. **The operator, 2026-12-26: "Keep searching".** The search goes on to the
+checkpoint they chose on 12-15, the end of February (Fri 2027-02-26).
+
+**How it goes on, and why it changes.** Eleven reads of much the same index-fund years leave a pass
+there worth little. From here an idea is taken up only if:
+
+1. it trades often, at least about 8 times a month, so practice money gives NEW evidence within
+   weeks (30 closed trades of one key by the checkpoint), not after years;
+2. its usual gain a trade can be several times its cost on eToro ($1 plus about 5 basis points each
+   way): that leaves out most trades held for minutes in index funds;
+3. it uses something not looked at yet, and is written down with its mark before any price is read.
+
+The past-price test becomes a filter that decides what gets practice money; the practice trades
+decide the rest. The rules for real money, shorts and leverage are unchanged. News mood is not
+taken up: over 3,248 past trades it did not separate good trades from bad (OPS_LOG, news research).
+
+First: candidate 12, large US stocks that fell sharply against the market over a week, held for a few
+days (short-term reversal: Jegadeesh 1990; Lehmann 1990; Nagel 2012). Its known weak spot is
+survivorship: a list of stocks alive today leaves out the ones that never came back.
 
 ### Where things stand, 2026-12-19 (figures from `/scorecard/data`, 06:20 UTC)
 

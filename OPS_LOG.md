@@ -174,6 +174,11 @@ without explicit operator sign-off recorded here.
   - **Stage 3 is finished: eleven candidates, none passed.** The recommendation set on 12-06 for
     this case goes to the operator: stop the search, AlgoBot stays in SPY and cash.
 
+- **Operator, 12-26, on "stop the search?": "Keep searching".** It goes on to the end of February,
+  with the rules for choosing an idea changed (ROADMAP, "How it goes on, and why it changes"): it
+  must trade often enough for practice money to judge it within weeks. Candidate 12 next, not
+  yet written down. No setting, trading rule or real money changes.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`
