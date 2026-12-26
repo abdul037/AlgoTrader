@@ -7,7 +7,7 @@ daylight-saving changes), the guard thread sends one plain-text message:
 * trades opened and closed since the last report, with R, $ and the operator's copy share;
 * open positions with R now (fresh eToro price) and their stop/target;
 * live-vs-backtest verdicts per strategy (from the scorecard);
-* events: the 2x test, paper exits copied, detached trades, backup-stop closes, a halt.
+* events: a leveraged trade, paper exits copied, detached trades, backup-stop closes, a halt.
 
 It sends at most once per New York date and never raises into the guard. A failed send is
 retried every ``RETRY_MINUTES``; with Telegram disabled it skips before building the report
@@ -30,7 +30,9 @@ RETRY_MINUTES = 15
 NEW_YORK = ZoneInfo("America/New_York")
 DUBAI = ZoneInfo("Asia/Dubai")
 SEND_AFTER_NY = time(16, 10)
-COPY_INVESTED_USD = 500.0  # the operator's real money copying the AlgoBot account
+# The operator's real money copying AlgoBot, whose own $10,000 is virtual: $1,000 since 2026-11-04
+# ($500 before).
+COPY_INVESTED_USD = 1_000.0
 
 
 def maybe_send_daily_report(mirror: Any, *, now: datetime | None = None) -> bool:
@@ -83,7 +85,7 @@ def build_report(mirror: Any, *, since: str, now: datetime | None = None) -> str
     ny, dubai = now.astimezone(NEW_YORK), now.astimezone(DUBAI)
     lines = [f"eToro LIVE daily report - US session {ny:%a %d %b} (sent {dubai:%H:%M} Dubai)"]
     start, cash = _num(live.get("day_start_equity")), _num(live.get("last_cash"))
-    money = f"Balance at cost {_usd(equity)}"
+    money = f"AlgoBot (virtual) balance at cost {_usd(equity)}"
     if cash is not None:
         money += f" | free cash {_usd(cash)}"
     if equity is not None and start is not None:
@@ -139,7 +141,7 @@ def build_report(mirror: Any, *, since: str, now: datetime | None = None) -> str
 
     events = []
     if any(int(t.get("leverage") or 1) > 1 for t in opened):
-        events.append("2x leverage test placed")
+        events.append("a leveraged trade was placed")
     copies = sum(1 for t in closed if t.get("exit_reason") == "paper_exit")
     backups = sum(1 for t in closed if t.get("exit_reason") == "bot_backup_stop")
     detached_now = [t for t in trades if str(t.get("detached_at") or "") >= since]

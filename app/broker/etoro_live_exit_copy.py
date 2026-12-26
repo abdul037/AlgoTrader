@@ -177,7 +177,9 @@ def copy_paper_exits(mirror: Any, skip_symbols: set[str] | None = None) -> list[
         return closes
 
 
-def _close(mirror: Any, trade: dict[str, Any], symbol: str) -> dict[str, Any] | None:
+def _close(
+    mirror: Any, trade: dict[str, Any], symbol: str, *, why: str = "after the paper exit"
+) -> dict[str, Any] | None:
     """Close every eToro position of the trade; None when it should be retried next tick."""
 
     instrument_id = int(trade.get("instrument_id") or 0)
@@ -200,7 +202,7 @@ def _close(mirror: Any, trade: dict[str, Any], symbol: str) -> dict[str, Any] | 
             if not isinstance(exc, EToroRateLimitError):
                 event = "etoro_live_exit_copy_failed"
                 mirror._notify(
-                    f"eToro LIVE: couldn't close {symbol} after the paper exit ({exc}). "
+                    f"eToro LIVE: couldn't close {symbol} {why} ({exc}). "
                     "Its eToro stop and target still protect it; retrying each minute."
                 )
             mirror.logs.log(event, {"symbol": symbol, "error": str(exc)})

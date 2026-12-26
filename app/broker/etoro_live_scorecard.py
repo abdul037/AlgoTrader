@@ -39,7 +39,7 @@ REFINE_DAYS = 7
 REFINE_EVERY_MINUTES = 15
 HISTORY_PAGE_SIZE = 100
 HISTORY_MAX_PAGES = 5
-_BOT_EXITS = {"bot_backup_stop", "paper_exit"}  # the reason is known even when the price is not
+_BOT_EXITS = {"bot_backup_stop", "paper_exit", "trial_stop"}  # the reason is known even when the price is not
 _ESTIMATED_SOURCES = {"rate_when_seen_closed", *_BOT_EXITS}
 
 

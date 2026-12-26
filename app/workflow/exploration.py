@@ -94,7 +94,8 @@ order, each read once a pass and shared with the OOS-only paper-only entries' ru
    bypassed (``EXPLORATION_BYPASSED_FIELD``).
 
 How real money is kept out: the tag. The eToro live mirror refuses any paper-only order before it
-reads anything else (``etoro_live_paper_only``; also not a room reason, so paper's own room rules
+reads anything else (two daily keys excepted while the operator's real-money trial is on, off by
+default: app/broker/etoro_live_trial.py) (``etoro_live_paper_only``; also not a room reason, so paper's own room rules
 decide it; an exploration refusal is logged as ``etoro_live_exploration_not_copied``, so up to 12
 a day never crowd the copy rules' refusals out of the scorecard's lists), the coordinator
 re-checks the eToro symbol just before the order, the parallel eToro

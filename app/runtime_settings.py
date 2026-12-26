@@ -692,6 +692,7 @@ class AppSettings(BaseSettings):
     # need cash (app/broker/etoro_live_spy_reserve.py). Off: no buys or sales, and reconcile then
     # closes the stop-less SPY like any unprotected position.
     etoro_live_spy_reserve_enabled: bool = True
+    etoro_live_trial_leverage: int = 0  # 1 or 2: the real-money trial (etoro_live_trial.py); 0 off
     # Operator 2026-11-07: the Live Scorecard served by the bot at /scorecard?key=<token>
     # (app/dashboard/scorecard.py). Empty: the page and its data answer 404 (off).
     scorecard_token: str = ""

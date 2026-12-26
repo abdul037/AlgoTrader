@@ -240,7 +240,13 @@ def _save_value(
                 continue
             mark = marks.get(by_id.get(_instrument(position), ""))
             units, amount = float(position.get("units") or 0.0), float(position.get("amount") or 0.0)
-            value += units * float(mark["rate"]) if mark and units > 0 else amount
+            leveraged, opened = float(position.get("leverage") or 1) > 1, float(position.get("openRate") or 0.0)
+            if not mark or units <= 0 or (leveraged and opened <= 0):
+                value += amount
+            elif leveraged:  # eToro's amount is the margin: units x price would add the loan
+                value += amount + units * (float(mark["rate"]) - opened)
+            else:
+                value += units * float(mark["rate"])
         now = utc_now()
         day = now.astimezone(ZoneInfo("America/New_York")).date().isoformat()
         try:
