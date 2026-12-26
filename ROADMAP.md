@@ -175,9 +175,8 @@ checkpoint they chose on 12-15, the end of February (Fri 2027-02-26).
 **How it goes on, and why it changes.** Eleven reads of much the same index-fund years leave a pass
 there worth little. From here an idea is taken up only if:
 
-1. it trades often, at least about 4 or 5 times a WEEK, so practice money gives NEW evidence
-   within weeks: 30 closed trades of one key from early January to 02-26 need about 4 a week.
-   (Corrected the same day: this said 8 a month, which would take nearly four months.);
+1. it can gain about 1% a trade over the market before costs. (Until 12-26 this asked for 4 or 5
+   trades a week; the team dropped it, because it favours short holds, where costs win.);
 2. its usual gain a trade can be several times its cost on eToro ($1 plus about 5 basis points each
    way): that leaves out most trades held for minutes in index funds;
 3. it uses something not looked at yet, and is written down with its mark before any price is read.
@@ -196,15 +195,26 @@ by ten for the operator's money ($1,000 is about $100, -$200 is about -$20).
 does better than holding SPY, prove it on practice money, then use it with real money in small
 steps, leverage last.
 
+#### The plan from 2026-12-26 (the whole team's answer to "what's the next plan?")
+
 | When | Step | Goes on only if |
 |---|---|---|
-| Done 12-26 | Candidate 12, past-price test: **failed** (costs ate the gain) | - |
-| Done 12-26 | Past-price test of the real-money trial's own trades (two unproven daily strategies): **failed**, -0.008R a trade at 1x and -0.129R at 2x after costs. No real money on them; the trial (`app/broker/etoro_live_trial.py`, built, the team's findings fixed) stays switched off | - |
-| To about 01-15 | Up to two more ideas, one at a time; a later start cannot reach 30 trades by 02-26 | an idea passes |
-| From a pass, about 01-04 on | Practice money only | the closed trades are up overall |
-| Late January at the earliest | Real money at 1x, inside the eToro mirror's existing rules and limits | the operator's yes |
-| Fri 02-26 | Checkpoint: 30 closed practice trades of the key, up overall, or not | the operator decides |
-| March at the earliest | Leverage: at most 5x, $1,000, permanent stop after -$200 | 30 trades up overall, and the operator's yes |
+| Done 12-26 | Candidate 12, and the trades of the small real-money trial: both **failed** on past prices | - |
+| Until 02-26 | The operator's $1,000 copy stays as it is: about $580 SPY, $100 PYPL, $300 cash | - |
+| By Mon 01-04 | Idea 13, insider buying (two or more of a company's managers buy its shares; held one to two months): count the events and the missing prices, WITHOUT looking at any result | enough events for a fair test, and at most 10% without prices (companies since delisted) |
+| By Fri 01-08 | Rule and mark written down, reviewed, then the test. Mark: at least +0.33% a trade over the average eligible stock after costs, 2.7 errors above zero, and above zero in the held-back years | it passes both |
+| By Fri 01-15 | The same for idea 14: activist stakes (a fund with several earlier Schedule 13D filings files a new one) | it passes both |
+| From a pass | Practice money: shows fills, costs and faults, not an edge | orders fill at the prices the test assumed |
+| Fri 01-29 at the earliest | Real money at 1x: about $100 of the operator's money a trade, two at a time, about $5 lost at a stop, permanent stop at about -$20 | the items below, and the operator's yes |
+| Fri 02-26 | Checkpoint: one proven strategy, or a plain "none" and a decision on the idle cash | the operator decides |
+| After 30 closed practice trades, so after 02-26 with holds of a month | Leverage: at most 5x, $1,000 (AlgoBot's units), permanent stop after -$200 | up overall, and the operator's yes |
+
+Before any real money: a sale that eToro rejects counts as failed (`7171589`, not live yet); real
+closes are checked against eToro's positions; alerts are seen to reach the operator; and the operator
+decides whether a copy may sell SPY at a loss to pay for itself. A future strategy goes the ordinary
+copy path at 1x; the separate trial is retired.
+
+Stopped: both breakout strategies for real money, new price patterns, timing of index funds, paid data.
 
 Candidate 12 (large US stocks that fell sharply against the others over a week, bought for a week)
 failed on 12-26: it beat the average stock by 0.26 points a week before costs and by 0.06 after them,

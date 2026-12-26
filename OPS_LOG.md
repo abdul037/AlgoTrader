@@ -371,6 +371,37 @@ without explicit operator sign-off recorded here.
   - **By the rule written before the run: no real money on these two keys.** The trial stays switched
     off. The practice lane goes on as it is.
 
+- **The safety re-check of the fixes.** Eight of the ten findings closed, two in part; both leftovers
+  are fixed (a gain not final yet now counts against the permanent stop; an order never sent leaves no
+  trade behind when the backup stop's save fails). With the trial off, 20 random 12-day runs gave the
+  same orders, cash, state and logs as the live code. `TRIAL_KEYS` is now empty, so the switch alone can
+  buy nothing. Full suite on `fd688db`: 2,669 passed, 7 skipped, 2 failed, both guards on which file may
+  read which (earnings dates; the wide stock list). The trial's file is now excepted from the first by
+  name, with a new test that no other order reaches its earnings check.
+  - **An older fault, live today:** the backup stop took any answer to a sale for a close. On "rejected"
+    it announced the position as closed and deleted its stop, with the position still open. No such case
+    is known on the live account. Fixed on the work branch (`7171589`) for the backup stop, the exit
+    copy, an unprotected position and the SPY sold for a copy. It changes how real positions are
+    handled, so it waits for the operator's yes.
+- **Operator: "yes, deploy the wording once checks pass".** The set for the live branch: the wording, and
+  the trial with its switch off and no strategies. The rejected-sale fix is NOT in it.
+- **"What's the next plan", asked of all five reviewers.** In ROADMAP ("The plan from 2026-12-26").
+  - All five: no leverage and no real money on failed strategies. Four of them: no more price patterns.
+  - Two chose the same next idea without seeing each other's answer: shares bought by several of a
+    company's own managers. Their own chances of a pass: 8% and 15%.
+  - They differ on the second idea (earnings-day jumps 5%, activist stakes 8%). Activist stakes go
+    first: earnings jumps resemble candidate 3, which failed.
+  - **The rule of 4 to 5 trades a week is dropped** (quant and trading): it favours short holds, where
+    costs win. In its place: about 1% a trade over the market before costs.
+  - **The leverage gate is weak evidence** (quant): of 30-trade samples from tonight's list, 49% end up
+    with no edge and 66% with a true +0.2R. The gate stands as the operator approved it; the past-price
+    test must carry the proof.
+  - **For the operator, before any copy trade:** a copy short of cash sells SPY, at a loss too (approved
+    2026-11-04). It can conflict with their later wish to sell nothing at a loss. Nothing can trigger it
+    while no strategy passes.
+  - The SEC's site answers our request with 403: it asks automated readers for a contact address. The
+    operator's address is not to be used without their yes, and nothing was downloaded.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`
