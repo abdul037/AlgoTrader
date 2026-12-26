@@ -175,8 +175,9 @@ checkpoint they chose on 12-15, the end of February (Fri 2027-02-26).
 **How it goes on, and why it changes.** Eleven reads of much the same index-fund years leave a pass
 there worth little. From here an idea is taken up only if:
 
-1. it trades often, at least about 8 times a month, so practice money gives NEW evidence within
-   weeks (30 closed trades of one key by the checkpoint), not after years;
+1. it trades often, at least about 4 or 5 times a WEEK, so practice money gives NEW evidence
+   within weeks: 30 closed trades of one key from early January to 02-26 need about 4 a week.
+   (Corrected the same day: this said 8 a month, which would take nearly four months.);
 2. its usual gain a trade can be several times its cost on eToro ($1 plus about 5 basis points each
    way): that leaves out most trades held for minutes in index funds;
 3. it uses something not looked at yet, and is written down with its mark before any price is read.
@@ -184,6 +185,19 @@ there worth little. From here an idea is taken up only if:
 The past-price test becomes a filter that decides what gets practice money; the practice trades
 decide the rest. The rules for real money, shorts and leverage are unchanged. News mood is not
 taken up: over 3,248 past trades it did not separate good trades from bad (OPS_LOG, news research).
+
+**The goal, as put to the operator on 12-26:** find one strategy that makes money after costs and
+does better than holding SPY, prove it on practice money, then use it with real money in small
+steps, leverage last.
+
+| When | Step | Goes on only if |
+|---|---|---|
+| By Mon 12-28, 14:30 UTC | Candidate 12, past-price test | it passes its mark |
+| To about 01-15 | Up to two more ideas, one at a time; a later start cannot reach 30 trades by 02-26 | an idea passes |
+| From a pass, about 01-04 on | Practice money only | the closed trades are up overall |
+| Late January at the earliest | Real money at 1x, inside the eToro mirror's existing rules and limits | the operator's yes |
+| Fri 02-26 | Checkpoint: 30 closed practice trades of the key, up overall, or not | the operator decides |
+| March at the earliest | Leverage: at most 5x, $1,000, permanent stop after -$200 | 30 trades up overall, and the operator's yes |
 
 First: candidate 12, large US stocks that fell sharply against the market over a week, held for a few
 days (short-term reversal: Jegadeesh 1990; Lehmann 1990; Nagel 2012). Its known weak spot is
