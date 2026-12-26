@@ -151,6 +151,29 @@ without explicit operator sign-off recorded here.
   - **Both returned LESS than SPY**, by 2.76 and 2.18 points a year.
   - Next: the held-back period, 2023-12 to 2026-11, run and read once.
 
+- **Candidates 10 and 11: the held-back period, run and read once after the entry above was
+  pushed.** Report `report_held_back.json`, SHA-256
+  `9b95efa31be3215ee7828788ba38a5d779e666ac92828f31c1d8b60f2257b1bf`; the test figures in it
+  identical to the logged ones. 2023-12 to 2026-11 (36 months).
+
+  | | a year | per unit of risk | above SHY, per unit of risk | worst fall |
+  |---|---:|---:|---:|---:|
+  | 10, the permanent portfolio | 12.64% | 0.4538 | 0.3490 | -8.31% |
+  | 10 without gold (shown) | 7.37% | 0.3794 | 0.2153 | -2.81% |
+  | 11, USMV held | 12.00% | 0.3621 | 0.2705 | -5.66% |
+  | SPY held | 18.53% | 0.4341 | 0.3466 | -7.58% |
+  | SHY held (shown) | 3.79% | - | - | -0.62% |
+
+  - **Both candidates fail** (`passed: false`). 10 meets three parts, two of them barely, and misses
+    the fourth: its worst fall was 0.7 points larger than SPY's. 11 is below SPY on both risk
+    measures.
+  - 10 is a near miss and stays a fail; the mark was fixed first. What it did have here came
+    from gold: without it, it is below SPY per unit of risk. It returned 5.9 points a year less
+    than SPY in these years and 2.8 less before them. What it bought was a far smaller fall in 2008
+    (-17% against -51%).
+  - **Stage 3 is finished: eleven candidates, none passed.** The recommendation set on 12-06 for
+    this case goes to the operator: stop the search, AlgoBot stays in SPY and cash.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`

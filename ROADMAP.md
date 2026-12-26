@@ -160,6 +160,17 @@ points of slippage a fill takes most of what the dips give. The SPY lead does no
 **Stage 3 after nine items (2026-12-15):** nothing has passed; the operator chose to keep
 searching to the end of February.
 
+**Stage 3, candidates 10 and 11 (2026-12-26): failed.** What to hold in place of SPY alone, against
+the old mark and a fourth part (return above short Treasuries per unit of risk). 10, the permanent
+portfolio (a quarter each in SPY, TLT, GLD and SHY): met all four parts in 2004-12 to 2023-11
+(6.63% a year against SPY's 9.39%, worst fall -17.5% against -50.8%), missed one held back (worst
+fall -8.31% against -7.58%). 11, USMV held: met them in 2011-11 to 2023-11, failed held back
+(0.3621 per unit of risk against 0.4341). Both returned less than SPY in both periods
+(OPS_LOG 2026-12-26).
+
+**Stage 3 is finished (2026-12-26): eleven candidates, none passed.** The checkpoint is now: the
+recommendation is to stop the search and keep AlgoBot in SPY and cash; the operator decides.
+
 ### Where things stand, 2026-12-19 (figures from `/scorecard/data`, 06:20 UTC)
 
 - eToro AlgoBot (real money): $9,733.11, of it SPY about $5,740 (7.89 units), PYPL about
