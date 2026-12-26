@@ -160,16 +160,71 @@ def test_no_later_price_changes_a_choice_or_an_earlier_trade() -> None:
     assert at_the_cut[0] == at_the_cut[1] and len(at_the_cut[0]) == 5
 
 
-def test_a_stock_with_no_price_again_is_a_whole_loss_and_a_late_open_waits() -> None:
+def test_a_late_open_waits_and_no_open_again_is_no_trade() -> None:
     opens, _ = _prices(6)
     prices = opens[STOCKS].to_numpy().copy()
     prices[20:, 0] = np.nan
     prices[20:22, 1] = np.nan
     prices[15, 2] = np.nan
-    assert weekly_losers._gross(prices, 0, 15, 20) == (0.0, True)
-    assert weekly_losers._gross(prices, 1, 15, 20) == (pytest.approx(prices[22, 1] / prices[15, 1]), True)
+    assert weekly_losers._gross(prices, 0, 15, 20) is None
+    assert weekly_losers._gross(prices, 1, 15, 20) == (pytest.approx(prices[22, 1] / prices[15, 1]), 2)
     assert weekly_losers._gross(prices, 2, 15, 20) is None
-    assert weekly_losers._gross(prices, 3, 15, 20) == (pytest.approx(prices[20, 3] / prices[15, 3]), False)
+    assert weekly_losers._gross(prices, 3, 15, 20) == (pytest.approx(prices[20, 3] / prices[15, 3]), 0)
+
+
+def test_gaps_are_named_for_every_stock_and_never_read_as_a_loss() -> None:
+    opens, closes = _prices(6)
+    first, end = date(2021, 3, 1), date(2023, 6, 1)
+    base = run(opens, closes, first, end)
+    assert base["waits"] == base["no_sale"] == []
+    last = pd.Timestamp(base["to"])  # the last selling day, from which no open comes for two stocks
+    held = [t["stock"] for t in base["trades"] if t["sold"] == base["to"]]
+    other = next(s for s in STOCKS if s not in held)
+    opens = opens.copy()
+    opens.loc[opens.index >= last, [held[0], other]] = np.nan
+    opens.loc["2022-05-02", "S005"] = np.nan  # a Monday: S005 is sold a day late, picked or not
+    result = run(opens, closes, first, end)
+    bought = base["trades"][-1]["bought"]
+    assert sorted(result["no_sale"]) == sorted(f"{s} {bought}" for s in (held[0], other))
+    assert "S005 2022-05-02 +1" in result["waits"] and min(t["gross"] for t in result["trades"]) > -0.5
+    assert len([t for t in result["trades"] if t["sold"] == base["to"]]) == 4
+
+
+def test_an_odd_open_and_the_other_end_of_the_ranking_are_shown() -> None:
+    opens, closes = _prices(6)
+    result = run(opens, closes, date(2021, 3, 1), date(2023, 6, 1))
+    assert figures(result)["shown_no_mark"]["opens_and_closes_differ"] == []
+    trade = result["trades"][100]
+    odd = opens.copy()
+    odd.loc[trade["bought"], trade["stock"]] *= 0.75  # one wrong open: a rebound that never was
+    shown = figures(run(odd, closes, date(2021, 3, 1), date(2023, 6, 1)))
+    assert [x.split()[:2] for x in shown["shown_no_mark"]["opens_and_closes_differ"]] == [[trade["stock"], trade["bought"]]]
+    assert len(shown["every_trade_pct"]) == shown["trades"]
+    able = [s for s in STOCKS]
+    week = result["weeks"][10]
+    buy = closes.index.get_loc(pd.Timestamp(week["bought"]))
+    sale = closes.index.get_loc(pd.Timestamp(result["weeks"][11]["bought"]))
+    falls = (closes[able].iloc[buy - 1] / closes[able].iloc[buy - 6]).sort_values()
+    gains = opens[able].iloc[sale] / opens[able].iloc[buy] - 1
+    assert week["highest_lead_before_costs"] == pytest.approx(gains[falls.index[-5:]].mean() - gains.mean())
+    assert week["lead_before_costs"] == pytest.approx(gains[falls.index[:5]].mean() - gains.mean())
+    assert week["spy"] == pytest.approx(opens["SPY"].iloc[sale] / opens["SPY"].iloc[buy] - 1)
+
+
+def test_an_account_at_nothing_trades_no_more() -> None:
+    opens, closes = _prices(6)
+    fall = pd.Series(0.55 ** np.arange(len(opens)), opens.index)
+    lost = [c for c in closes if c != "SPY"]
+    opens, closes = opens.copy(), closes.copy()
+    opens[lost], closes[lost] = opens[lost].mul(fall, axis=0), closes[lost].mul(fall, axis=0)
+    assert run(opens, closes, date(2021, 3, 1), date(2023, 6, 1))["values"]["with_haircut"] == 0.0
+
+
+def test_the_mark_is_read_on_figures_that_are_not_rounded() -> None:
+    weeks = [{"lead": x} for x in (0.0, 1.0)]
+    result = {"weeks": weeks, "trades": [{"net": 0.01}], "values": {"with_haircut": 2.0}, "spy_end": 1.0}
+    assert weekly_losers.exact(result)["lead_in_errors"] == pytest.approx(1.0)
+    assert not _mark({**weekly_losers.exact(result), "lead_in_errors": 1.9951}, test=True)["passed"]
 
 
 def test_the_mark_needs_every_part() -> None:
@@ -210,6 +265,9 @@ def test_the_loader_reads_the_adjusted_prices_and_the_test_sees_no_later_bar(pay
     assert np.allclose(got_opens.to_numpy(), opens.loc[:"2023-11-30"].to_numpy())
     bad = {**payloads, "S001": {"chart": {"result": None}}}
     assert list(read(bad, today=NOW.date(), until=date(2023, 12, 1))[2]["left_out"]) == ["S001"]
+    looked = weekly_losers.check(bad, now=NOW)
+    assert (looked["test"]["to"], looked["whole"]["to"]) == ("2023-11-30", "2026-11-30")
+    assert list(looked["whole"]["left_out"]) == ["S001"] and looked["whole"]["no_open_on_the_last_day"] == []
 
 
 def test_the_held_back_period_is_hidden_until_asked(monkeypatch, payloads) -> None:

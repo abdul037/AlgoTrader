@@ -253,6 +253,27 @@ without explicit operator sign-off recorded here.
     the permanent stop of -$200 about -$20.
   - The 2x trial's plan is put to them again in their own money; still no yes, nothing switched on.
 
+- **Candidate 12 reviewed (independent, made-up prices only) and corrected before any price is read or
+  run.** Nothing serious: no look-ahead, periods, costs and errors as written. Changed, all before the
+  test, none a change to the rule's picks, costs, haircut, periods or mark:
+  - A stock with no later open at all is left out of that week on both sides and named, instead of
+    counting as a whole loss: every stock on the list was trading in 2026, so it is a gap in the data.
+    Every sale that had to wait is named with the sessions waited, for unpicked stocks too.
+  - Named for a check by hand: trades whose open-to-open and close-to-close results differ by more
+    than 15 points. All trades are kept in the report file, in percent.
+  - Shown with no mark: the lead before costs of the five HIGHEST of the week beside the five lowest
+    (if both lead alike it is the 2026 list, not a rebound), and SPY's average week.
+  - The account stops at zero; the mark is read on figures that are not rounded; the "filled at closes"
+    figure is compared with the average at closes.
+  - Known and kept: a stock with a bar on a day the exchange was shut is left out whole, and named.
+  - What to expect (reviewer's made-up markets): no edge passes in 0 of 2,100; a real edge of 0.4
+    points a week before costs almost never passes, 0.6 about one time in four, 0.8 about nine in ten.
+    A fail does not show that a smaller edge is absent.
+  - **Correction to the plan:** nine weeks of practice trades cannot prove a weekly edge by 02-26 (error
+    about 0.9 points a week against a likely 0.2 to 0.4). They can only check fills and costs.
+  - It runs from its own work tree and branch (`claude/wip-candidate-12`), so the real-money trial's
+    changes under `app/` cannot trip the same-code guard.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`
