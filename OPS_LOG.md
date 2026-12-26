@@ -412,6 +412,20 @@ without explicit operator sign-off recorded here.
 - **Operator: "Keep a meeting between all of us for updates, keep names for each".** Names, votes and
   notes in `docs/TEAM_MEETINGS.md`; weekly from 12-27 with the Sunday summary.
 
+- **Deployed `3a3fb09`** (pushed 22:47 UTC, market shut; 2,436 tests passed, Sami: yes): the wording
+  with the operator's own share first, the rejected-sale fix and the corrected status codes. The trial
+  code is in it, switched off and without strategies.
+- **Operator: "yes, skip the trade, never sell SPY at a loss", then "We should leave SPY as it is and
+  sell for profit only".** Built (`1103598`): a copy may sell only SPY lots priced 0.35% above their
+  own purchase price (both commissions and the spread); one that would need more is skipped with a
+  message, and paper trades it as usual. A copy the free cash covers is taken as before. With the
+  reserve switched off, SPY is sold lot by lot in profit, no longer at any price. The two lots cost
+  $767.96 and $730.66 a share, the same for AlgoBot's first lot and the copy's; at 740.29 only the
+  second could be sold.
+- **Operator: "Set me an actual zoom or teams meeting tomorrow morning, 10 am".** No Zoom or Teams
+  connection exists; a Google Meet event is in the operator's own calendar for Sun 12-27 10:00 Dubai.
+  The weekly summary moved from 10:17 to 09:41 Dubai so the team's updates are ready before it.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`
