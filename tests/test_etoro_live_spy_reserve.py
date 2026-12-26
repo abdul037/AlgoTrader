@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -61,9 +61,11 @@ class _Etoro:
         position["units"] -= units
 
 
-def _spy(amount=4000.0, pid=7):
+def _spy(amount=4000.0, pid=7, opened=RATE * 0.9):
+    """A SPY lot of ``amount`` at today's price, bought 10% lower unless told otherwise."""
+
     return {"positionID": pid, "instrumentID": SPY_ID, "amount": amount, "units": amount / RATE,
-            "isBuy": True, "isNoStopLoss": True}
+            "openRate": opened, "isBuy": True, "isNoStopLoss": True}
 
 
 def _trade(amount=2985.07, pid=1):
@@ -172,7 +174,32 @@ def test_reconcile_keeps_the_stopless_spy_but_closes_other_unprotected_positions
     assert client.closed == ["MSFT"]
     off = _Client(positions=positions, raw_positions=raw)
     _mirror(tmp_path, off, etoro_live_spy_reserve_enabled=False).reconcile()
-    assert off.closed == ["SPY", "MSFT"]  # off means out of SPY
+    assert off.closed == ["MSFT"]  # its purchase price is unknown: kept
+
+
+@pytest.mark.parametrize("name", ["SPY", str(SPY_ID)])
+def test_off_sells_spy_for_a_profit_only(tmp_path, monkeypatch, name) -> None:
+    """Operator 2026-12-26: "leave SPY as it is and sell for profit only"."""
+
+    from tests.test_etoro_live_mirror import _Client
+
+    lots = [{**_spy(4300.0, pid=7, opened=RATE * 1.04), "stopLossRate": 0.0001}, _spy(1600.0, pid=8, opened=RATE * 0.98)]
+    positions = [SimpleNamespace(symbol=name, position_id=pid, instrument_id=SPY_ID) for pid in (7, 8)]
+    client = _Client(positions=positions, raw_positions=lots)
+    sold: list[int] = []
+    client.close_position_by_id = lambda position_id, *_a, **_k: sold.append(position_id)
+    service = _mirror(tmp_path, client, etoro_live_spy_reserve_enabled=False)
+    service.state.set(reserve.RESERVE_KEY, json.dumps({"instrument_id": SPY_ID}))
+    service.reconcile()
+    assert sold == [8] and not service.state.get(HALTED_KEY)  # the losing lot stays
+
+    def no_price(client, symbol):
+        raise RuntimeError("no price")
+
+    sold.clear()
+    monkeypatch.setattr(backup_stop, "fresh_rate", no_price)
+    service.reconcile()
+    assert sold == [] and not service.state.get(HALTED_KEY)
 
 
 def test_reconcile_knows_spy_by_its_id_when_the_name_lookup_failed(tmp_path) -> None:
@@ -187,7 +214,17 @@ def test_reconcile_knows_spy_by_its_id_when_the_name_lookup_failed(tmp_path) -> 
     assert json.loads(service.state.get(STATE_KEY))["open_notional"]["SPY"]["cost_usd"] == 4000.0
 
 
+def _priced(service, *, rate=RATE, at=None):
+    """What the guard saves each minute: eToro's positions and the SPY price."""
+
+    lots = [{**p, "symbol": "SPY"} for p in service.client.positions if p["instrumentID"] == SPY_ID]
+    service.state.set(backup_stop.POSITIONS_KEY, json.dumps({"positions": lots}))
+    mark = {"rate": rate, "at": (at or THURSDAY_10AM_NY).isoformat()}
+    service.state.set(backup_stop.MARKS_KEY, json.dumps({"SPY": mark}))
+
+
 def _copy_state(service, *, cash, spy_cost=6000.0, symbols=()):
+    _priced(service)
     state = json.loads(service.state.get(STATE_KEY))
     state.update(last_cash=cash, day_start_equity=10_000.0, open_symbols=sorted({"SPY", *symbols}),
                  open_notional={"SPY": {"cost_usd": spy_cost}, **{s: {"cost_usd": 100.0} for s in symbols}})
@@ -221,6 +258,90 @@ def test_a_copy_that_needs_the_cash_sells_just_enough_spy_first(tmp_path) -> Non
     assert [o.symbol for o in client.orders] == ["AAPL"]
     released = dict(service.logs.events)["etoro_live_spy_reserve_released"]
     assert released["cash_confirmed"] is True and released["short_usd"] == 100.0
+
+
+def _messages(service):
+    sent: list[str] = []
+    service._notify = sent.append
+    return sent
+
+
+def test_spy_is_never_sold_at_a_loss_and_the_operator_is_told(tmp_path) -> None:
+    """Operator 2026-12-26: "yes, skip the trade, never sell SPY at a loss"."""
+
+    from app.broker.etoro_live_room import room_verdict
+
+    for opened, sold in ((RATE * 1.05, False), (RATE, False), (RATE * 0.998, False), (RATE * 0.996, True)):
+        client = _Etoro(credit=1000.0, positions=[_spy(6000.0, opened=opened)])
+        service = _mirror(tmp_path, client)
+        _copy_state(service, cash=1000.0)
+        sent = _messages(service)
+        reasons = service.blockers(_proposal(), "alpaca")
+        assert (reasons == []) is sold, opened / RATE
+        assert (_copy(service) is not None) is sold and bool(client.closes) is sold
+        if not sold:
+            assert reasons == [reserve.AT_A_LOSS] and client.orders == []
+            assert sent == [f"{reserve.REAL_MONEY} skipped AAPL: paying for it would have meant selling SPY at a loss."]
+            assert room_verdict(service, _proposal().order) is None  # paper decides for itself
+            assert not service.state.get(HALTED_KEY)
+
+
+def test_a_copy_the_cash_covers_is_taken_while_spy_is_at_a_loss(tmp_path) -> None:
+    """The exposure cap counts SPY at its cost, above its value now: that alone refuses nothing."""
+
+    client = _Etoro(credit=1100.0, positions=[_spy(8000.0, opened=RATE * 1.1)])
+    service = _mirror(tmp_path, client)
+    _copy_state(service, cash=1100.0, spy_cost=9_500.0)
+    assert service.blockers(_proposal(), "alpaca") == []
+    assert _copy(service)["symbol"] == "AAPL" and client.closes == []
+
+
+def test_only_the_lot_in_profit_pays_for_a_copy(tmp_path) -> None:
+    lots = [_spy(4000.0, pid=7, opened=RATE * 1.04), _spy(1700.0, pid=8, opened=RATE * 0.98)]
+    client = _Etoro(credit=1000.0, positions=lots)
+    service = _mirror(tmp_path, client)
+    _copy_state(service, cash=1000.0, spy_cost=5700.0)
+    assert _copy(service) is not None and [c[0] for c in client.closes] == [8]
+    # A shortfall above that lot is not taken from the losing one, not even in part.
+    client = _Etoro(credit=1000.0, positions=[lots[0], _spy(50.0, pid=8, opened=RATE * 0.98)])
+    service = _mirror(tmp_path, client)
+    _copy_state(service, cash=1000.0, spy_cost=4050.0)
+    assert _copy(service) is None and client.closes == []
+
+
+def test_a_price_that_fell_since_the_check_sells_nothing(tmp_path, monkeypatch) -> None:
+    client = _Etoro(credit=1000.0, positions=[_spy(6000.0, opened=RATE * 0.99)])
+    service = _mirror(tmp_path, client)
+    _copy_state(service, cash=1000.0)
+    sent = _messages(service)
+    monkeypatch.setattr(backup_stop, "fresh_rate", lambda client, symbol: RATE * 0.97)
+    assert service.blockers(_proposal(), "alpaca") == [] and _copy(service) is None
+    assert client.closes == [] and client.orders == [] and "SPY at a loss" in sent[0]
+
+
+@pytest.mark.parametrize("gap", ["no positions", "no price", "old price", "no purchase price", "broken"])
+def test_what_cannot_be_read_counts_as_a_loss(tmp_path, gap) -> None:
+    client = _Etoro(credit=1000.0, positions=[_spy(6000.0)])
+    service = _mirror(tmp_path, client)
+    if gap == "no purchase price":
+        client.positions[0].pop("openRate")
+    _copy_state(service, cash=1000.0)
+    if gap == "no positions":
+        service.state.set(backup_stop.POSITIONS_KEY, "{}")
+    elif gap == "no price":
+        service.state.set(backup_stop.MARKS_KEY, "{}")
+    elif gap == "old price":
+        _priced(service, at=THURSDAY_10AM_NY - timedelta(minutes=16))
+    elif gap == "broken":
+        service.state.set(backup_stop.POSITIONS_KEY, "[1")
+    assert _copy(service) is None and client.closes == []
+
+
+def test_a_copy_the_whole_holding_could_not_pay_for_is_short_of_room_as_before(tmp_path) -> None:
+    client = _Etoro(credit=100.0, positions=[_spy(500.0, opened=RATE * 1.05)])
+    service = _mirror(tmp_path, client)
+    _copy_state(service, cash=100.0, spy_cost=500.0)
+    assert service.blockers(_proposal(), "alpaca") == ["etoro_live_insufficient_cash"]
 
 
 def test_no_sale_when_the_free_cash_covers_the_copy(tmp_path) -> None:

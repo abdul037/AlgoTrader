@@ -573,20 +573,22 @@ class EtoroLiveMirrorService:
         if stake is None or stake < MIN_TRADE_USD or equity is None or equity <= 0:
             return None, []  # refused above (equity unknown, unsized or below the minimum)
         from app.broker.etoro_live_room import open_exposure_usd
-        from app.broker.etoro_live_spy_reserve import sellable_usd
+        from app.broker.etoro_live_spy_reserve import AT_A_LOSS, holding_usd, sellable_usd
 
         exposure = open_exposure_usd(self.state, state)
         if exposure is None or _finite(exposure) is None:  # an unreadable position: no copy
             return None, ["etoro_live_exposure_unknown"]
-        # SPY the copy may sell first (2026-11-04)
-        spare = 0.0 if trial_leverage else sellable_usd(self.settings, state)
+        # SPY the copy may sell first (2026-11-04), never at a loss (2026-12-26). The whole holding
+        # still counts as room under the exposure cap: a copy the cash covers sells no SPY.
+        spare = 0.0 if trial_leverage else sellable_usd(self.settings, state, self.state)
+        whole = 0.0 if trial_leverage else holding_usd(self.settings, state)
         cash = state.get("last_cash")
         room = equity * HARD_MAX_EXPOSURE_PCT_OF_EQUITY / 100.0 - exposure
         # With a 2x trial position open, cash and positions add up to more than the equity, and a
         # copy sells only the SPY its cash lacks. Past that sum SPY makes no room (2026-12-26).
         free_now = None if cash is None else _finite(cash)
         borrowed = trial.has_open(self.state) and (free_now is None or free_now - CASH_RESERVE_USD > room)
-        rooms = {"etoro_live_exposure_cap": room + (0.0 if borrowed else spare)}
+        rooms = {"etoro_live_exposure_cap": room + (0.0 if borrowed else whole)}
         if cash is not None:  # only trade with money left; a NaN or infinite cash refuses
             finite = _finite(cash)
             rooms["etoro_live_insufficient_cash"] = (
@@ -600,7 +602,11 @@ class EtoroLiveMirrorService:
             rooms["etoro_live_insufficient_cash"] = (
                 math.nan if free is None else (free - CASH_RESERVE_USD) * trial_leverage
             )
-        return fit_to_room(stake, rooms)
+        amount, short = fit_to_room(stake, rooms)
+        if short == ["etoro_live_insufficient_cash"] and whole > spare:
+            if rooms[short[0]] + whole - spare >= stake:  # only SPY under its purchase price pays
+                return None, [AT_A_LOSS]
+        return amount, short
 
     def _trade_amount(self, state: dict[str, Any], stop_pct: float | None) -> float | None:
         """Exposure for one copy: a share of the last equity reading, cut so a stop
@@ -628,6 +634,7 @@ class EtoroLiveMirrorService:
             reasons = [f"etoro_live_gate_error:{exc}"]
         if reasons == ["etoro_live_mirror_disabled"]:
             return None
+        from app.broker.etoro_live_spy_reserve import AT_A_LOSS, release_for_copy
         from app.risk.short_side import order_opens_short
 
         if order_opens_short(proposal.order) and SHORT_NOT_ENABLED_REASON not in reasons:
@@ -643,6 +650,8 @@ class EtoroLiveMirrorService:
             elif SHORT_NOT_ENABLED_REASON in reasons:
                 event = SHORT_NOT_COPIED_EVENT
             self.logs.log(event, {"symbol": symbol, "proposal_id": proposal.id, "reasons": reasons})
+            if reasons == [AT_A_LOSS]:
+                self._notify_skipped_for_spy(symbol)
             return None
         state = self._state()
         leverage = trial_leverage or (
@@ -674,8 +683,6 @@ class EtoroLiveMirrorService:
                 {"symbol": symbol, "proposal_id": proposal.id, "reasons": [reason]},
             )
             return None
-        from app.broker.etoro_live_spy_reserve import release_for_copy
-
         try:  # sell the SPY reserve's shortfall first (operator 2026-11-04); no-op with cash
             if not trial_leverage:  # the trial is paid from free cash alone
                 state = release_for_copy(self, state, float(amount))
@@ -688,6 +695,8 @@ class EtoroLiveMirrorService:
                     "reasons": [f"etoro_live_spy_reserve_release_failed:{str(exc)[:160]}"],
                 },
             )
+            if str(exc) == AT_A_LOSS:
+                self._notify_skipped_for_spy(symbol)
             return None
         position_usd = float(amount)
         if leverage > 1:
@@ -849,7 +858,7 @@ class EtoroLiveMirrorService:
         state["open_notional"] = open_notional(raw, by_position)
         closed: list[str] = []
         from app.broker.etoro_live_backup_stop import raise_if_refused
-        from app.broker.etoro_live_spy_reserve import is_reserve_symbol
+        from app.broker.etoro_live_spy_reserve import is_reserve_symbol, keeps_at_a_loss
 
         for item in (raw.get("clientPortfolio", {}) or {}).get("positions", []) or []:
             if item.get("stopLossRate") and not bool(item.get("isNoStopLoss")):
@@ -857,6 +866,8 @@ class EtoroLiveMirrorService:
             symbol = by_position.get(item.get("positionID"))
             if not symbol or is_reserve_symbol(self.settings, symbol):
                 continue  # the SPY reserve has no stop by design (operator 2026-11-04, version A)
+            if keeps_at_a_loss(self, item, symbol):
+                continue  # SPY is sold for a profit only (operator 2026-12-26)
             try:
                 raise_if_refused(
                     self.client.close_position_by_id(
@@ -904,6 +915,11 @@ class EtoroLiveMirrorService:
         self.state.set(HALTED_KEY, json.dumps({"reason": reason, "at": utc_now().isoformat()}))
         self.logs.log("etoro_live_mirror_halted", {"reason": reason})
         self._notify(f"{REAL_MONEY} new trades are HALTED: {reason}")
+
+    def _notify_skipped_for_spy(self, symbol: str) -> None:
+        self._notify(
+            f"{REAL_MONEY} skipped {symbol}: paying for it would have meant selling SPY at a loss."
+        )
 
     def _notify(self, text: str) -> None:
         if self.notifier is None:

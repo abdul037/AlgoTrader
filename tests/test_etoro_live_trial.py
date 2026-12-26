@@ -724,6 +724,10 @@ def test_an_ordinary_copy_never_takes_the_account_past_its_equity_beside_a_2x_tr
         state = _account(cash=2_000.0, passing=("momentum_breakout:1d",), **live)
         if trial_open:
             _with(state, ("b", 2_000.0, 100.0, _open(size=2_000.0)))
+        at = utc_now().isoformat()  # SPY is in profit, so a copy may sell it
+        lots = [{"symbol": "SPY", "units": 59.0, "openRate": 99.0}]
+        state.set("etoro_live:positions", json.dumps({"positions": lots}))
+        state.set("etoro_live:marks", json.dumps({"SPY": {"rate": 100.0, "at": at}}))
         service, _ = _service(tmp_path, state=state, etoro_live_spy_reserve_enabled=True)
         for size, fit in fits.items():
             amount, short = service._copy_amount(service._state(), size)
