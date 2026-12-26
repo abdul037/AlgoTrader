@@ -714,11 +714,11 @@ class EtoroLiveMirrorService:
             trial.record_intent(self, proposal, position_usd, trial_leverage)
         try:
             self._save(state)
+            remember_stop(self, symbol, order.stop_loss, None)  # instrument id resolved at check
         except Exception:  # nothing was sent, so it is no trade
             if trial_leverage:
                 trial.drop_intent(self, proposal)
             raise
-        remember_stop(self, symbol, order.stop_loss, None)  # instrument id resolved at check
         try:
             response = self.client.open_market_order_by_amount(
                 order, client_order_id=f"etoro-live:{proposal.id}"

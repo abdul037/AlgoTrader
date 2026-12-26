@@ -29,6 +29,8 @@ from tests.test_etoro_live_mirror import (
 
 EQUITY = 10_000.0
 SESSION_OPEN = trial._session_open
+SHIPPED_KEYS = trial.TRIAL_KEYS
+KEYS = frozenset({"inside_bar_narrow_range_breakout:1d", "momentum_breakout:1d"})  # as first built
 
 
 class _TrialClient(_Client):
@@ -123,6 +125,17 @@ def test_off_by_default_and_for_any_other_value(tmp_path, value) -> None:
     service, logs = _service(tmp_path, leverage=value, client=client, state=_account())
     assert _run(service, _order()) is None and client.orders == []
     assert _reasons(logs) == [PAPER_ONLY_REASON]
+
+
+@pytest.mark.parametrize("leverage", [1, 2])
+def test_the_switch_alone_buys_nothing(tmp_path, monkeypatch, leverage) -> None:
+    monkeypatch.setattr(trial, "TRIAL_KEYS", SHIPPED_KEYS)  # both strategies failed on past prices
+    assert SHIPPED_KEYS == frozenset()
+    for strategy in ("momentum_breakout", "inside_bar_narrow_range_breakout"):
+        client = _TrialClient()
+        service, logs = _service(tmp_path, leverage=leverage, client=client, state=_account())
+        assert _run(service, _order(strategy=strategy)) is None and client.orders == []
+        assert _reasons(logs) == [PAPER_ONLY_REASON]
 
 
 def test_the_default_setting_is_off(tmp_path) -> None:
@@ -353,8 +366,9 @@ def test_the_loss_stop_is_permanent(tmp_path) -> None:
 
 @pytest.fixture(autouse=True)
 def _in_session(monkeypatch):
-    """The market opened an hour ago, whenever the tests run."""
+    """The market opened an hour ago, whenever the tests run, and the trial has strategies to copy."""
 
+    monkeypatch.setattr(trial, "TRIAL_KEYS", KEYS)
     monkeypatch.setattr(trial, "_session_open", lambda: utc_now() - timedelta(hours=1))
 
 
@@ -543,14 +557,20 @@ def test_a_refusal_by_etoro_leaves_the_ordinary_copies_running(tmp_path) -> None
     assert _run(ordinary, _proposal()) is None and ordinary.state.get(HALTED_KEY)  # as before
 
 
-def test_a_failed_save_before_the_order_is_no_trade(tmp_path) -> None:
+@pytest.mark.parametrize("step", ["state", "backup stop"])
+def test_a_failed_save_before_the_order_is_no_trade(tmp_path, monkeypatch, step) -> None:
+    from app.broker import etoro_live_backup_stop
+
     client = _TrialClient()
     service, _ = _service(tmp_path, client=client, state=_account())
 
-    def fail(_state):
+    def fail(*_args):
         raise RuntimeError("database")
 
-    service._save = fail
+    if step == "state":
+        service._save = fail
+    else:
+        monkeypatch.setattr(etoro_live_backup_stop, "remember_stop", fail)
     with pytest.raises(RuntimeError):
         _run(service, _order())
     assert client.orders == [] and json.loads(service.state.get(LEDGER_KEY)) == {}
@@ -594,6 +614,19 @@ def test_an_estimate_is_final_after_half_an_hour_or_with_etoros_figure(tmp_path)
         _in_market(service)
         trial.check_stop(service)
         assert bool(state.get(STOPPED_KEY)) is stopped
+
+
+def test_a_gain_that_is_not_final_yet_still_counts_against_the_stop(tmp_path) -> None:
+    now = utc_now().isoformat()
+    sold = _closed(80.0, closed_seen_at=now)
+    lost = _closed(-53.0, closed_seen_at=now, etoro_net_profit_usd=-50.0)
+    trades = (("a", 1_000.0, 60.0, _closed(-150.0)), ("b", 1_000.0, 60.0, sold), ("c", 1_000.0, 60.0, lost))
+    state = _with(_account(), *trades)
+    service, _ = _service(tmp_path, state=state)
+    _in_market(service)
+    trial.check_stop(service)
+    book = trial.read_book(state)
+    assert (book.settled, book.known) == (-203.0, -123.0) and state.get(STOPPED_KEY) is None
 
 
 def test_a_timed_out_order_blocks_size_but_does_not_end_the_trial(tmp_path) -> None:

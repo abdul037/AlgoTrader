@@ -1,6 +1,7 @@
 """A small real-money trial of two unproven daily strategies (operator 2026-12-26: "for real
-money, and 2x at least leverage, plan for that"). OFF unless ``etoro_live_trial_leverage`` is
-exactly 1 or 2; any other value is off.
+money, and 2x at least leverage, plan for that"). It never ran: both strategies failed on past
+prices the same day, so ``TRIAL_KEYS`` is empty and it copies nothing. It is also OFF unless
+``etoro_live_trial_leverage`` is exactly 1 or 2.
 
 The eToro live copy (app/broker/etoro_live_mirror.py) takes only strategies that have passed, and
 none has. With the trial on it also copies a paper-only LONG of the keys in ``TRIAL_KEYS``, at 2x
@@ -49,7 +50,9 @@ from zoneinfo import ZoneInfo
 from app.broker.etoro_live_copy import REAL_MONEY, about, result_line
 from app.utils.time import utc_now
 
-TRIAL_KEYS = frozenset({"inside_bar_narrow_range_breakout:1d", "momentum_breakout:1d"})
+# Empty since 2026-12-26: inside_bar_narrow_range_breakout:1d and momentum_breakout:1d failed on past
+# prices (-0.008R a trade at 1x, -0.129R at 2x; OPS_LOG), so the switch alone can buy nothing.
+TRIAL_KEYS: frozenset[str] = frozenset()
 MAX_POSITIONS_USD = 2_000.0
 MAX_TRADE_USD = 1_000.0  # one stock: a 20% overnight gap then costs about $200, not $400
 LOSS_STOP_USD = 200.0
@@ -80,12 +83,13 @@ PRICE_MOVED = "etoro_live_trial_price_moved"
 @dataclass(frozen=True)
 class Book:
     """The trial so far. ``realized``: closed results, a trade with none or without a card counted
-    as lost at its stop; ``settled``: the final ones alone; ``at_stops``: what its open trades lose
+    as lost at its stop; ``settled``: the final ones alone; ``known``: those and the estimates; ``at_stops``: what its open trades lose
     at their stops (positive); ``open_now``: their result at fresh prices; ``unknown``: a closed
     trade has no result yet; ``unconfirmed``: symbols whose order eToro never confirmed."""
 
     realized: float = 0.0
     settled: float = 0.0
+    known: float = 0.0
     at_stops: float = 0.0
     open_now: float = 0.0
     positions_usd: float = 0.0
@@ -151,7 +155,7 @@ def read_book(runtime_state: Any, *, prices_since: datetime | None = None) -> Bo
         return None
     if not all(isinstance(record, dict) for record in (ledger, cards, marks, snapshot)):
         return None
-    realized = settled = at_stops = open_now = positions = 0.0
+    realized = settled = known = at_stops = open_now = positions = 0.0
     unknown, unconfirmed = False, []
     for proposal_id, entry in ledger.items():
         size, risk = _positive(_get(entry, "position_usd")), _positive(_get(entry, "risk_usd"))
@@ -165,6 +169,7 @@ def read_book(runtime_state: Any, *, prices_since: datetime | None = None) -> Bo
             result = _closed_result(card, size)
             unknown = unknown or result is None
             realized += -risk if result is None else result
+            known += result or 0.0
             settled += result if result is not None and _is_final(card) else 0.0
         elif status in {"open", "pending_fill"}:
             fees = _fees(snapshot, card)
@@ -176,7 +181,7 @@ def read_book(runtime_state: Any, *, prices_since: datetime | None = None) -> Bo
             realized -= risk
             unconfirmed.append(str(entry.get("symbol") or "?"))
     return Book(
-        realized=round(realized, 2), settled=round(settled, 2), at_stops=round(at_stops, 2),
+        realized=round(realized, 2), settled=round(settled, 2), known=round(known, 2), at_stops=round(at_stops, 2),
         open_now=round(open_now, 2), positions_usd=positions, unknown=unknown,
         unconfirmed=tuple(unconfirmed),
     )
@@ -340,10 +345,12 @@ def check_stop(mirror: Any) -> list[str]:
                 return []
             idle = not (book.positions_usd or book.unknown)
             limit = LOSS_STOP_USD - (SPENT_USD if idle else 0.0)
-            total = round(book.settled + min(book.open_now, 0.0), 2)
+            # An estimate never adds to the loss that ends the trial, but a gain not yet final counts.
+            closed = max(book.settled, book.known)
+            total = round(closed + min(book.open_now, 0.0), 2)
             # Final losses count at any hour. An open one counts only at a price of this session: a
             # thin quote outside it must not end the trial.
-            if total > -limit or (book.settled > -limit and not _market_open(mirror)):
+            if total > -limit or (closed > -limit and not _market_open(mirror)):
                 return []
             mirror.state.set(
                 STOPPED_KEY, json.dumps({"at": utc_now().isoformat(), "result_usd": total})
