@@ -12,6 +12,21 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-26 (Sat) — the week's end, and two corrections
+
+- **12-24 14:32 UTC:** the PAPER NFLX short of 12-01 (`trend_following` 1d, main lane) closed at
+  its stop, -$505.44 (117 at $61.04, stop $65.28, out near $65.36). 12-24 closed early, 12-25 was
+  a holiday. Daily checks 12-24 to 12-26 quiet; no eToro trade.
+- **12-26 18:34 UTC:** eToro $9,868.81 (-1.3% since 10-04; SPY -3.8% from its 10-02 close to
+  12-24). Paper $98,539.41, four positions open.
+- **Correction, the leverage proof rule:** it counts closed exploration trades per key, 30 of
+  one key. The operator was told on 12-19 that the lane had "25 of the 30"; that was the lane's
+  total over 17 keys. The most any key has is 3. ROADMAP corrected.
+- **Correction, the hourly watch:** the script rebuilt on 12-23 (new container) read a verdict
+  field that the hosted data does not have (`oos_expectancy_r`; it is `r`), so from 12-23 14:52 UTC
+  it could not have shown a daily key passing. Fixed. No key passes on 12-26 and eToro opened
+  nothing in between; a pass that came and went is not ruled out.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`

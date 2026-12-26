@@ -165,8 +165,10 @@ searching to the end of February.
 - eToro AlgoBot (real money): $9,733.11, of it SPY about $5,740 (7.89 units), PYPL about
   $1,003 and $2,990 cash. -2.7% since 10-04 ($10,000) against SPY's -5.5% (10-02 close to the
   12-18 close); the lead is mostly the cash. No eToro trade since 11-18.
-- Paper (practice): $98,311.51. Exploration lane: 25 closed trades at 1x, -$2,619 in total;
-  the leverage proof rule asks for 30 with the total and the mean positive.
+- Paper (practice): $98,311.51. Exploration lane: 25 closed trades at 1x, -$2,619 in total
+  over 17 keys. The leverage proof rule asks for 30 closed trades of ONE key with the total and
+  the mean positive; no key has more than 3 (corrected 12-26: this line had set the lane's
+  total of 25 against the rule's 30).
 - Evidence gate: no daily key passes. Nearest out-of-sample: `atr_donchian_trend_breakout`
   +0.034R (211 trades), `relative_strength_momentum` +0.024R (289), `momentum_breakout`
   +0.023R (202).
