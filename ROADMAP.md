@@ -183,7 +183,7 @@ searching to the end of February.
 | When | What | Needs |
 |---|---|---|
 | Done 12-19 | Stopped paper entries for the 28 clearly losing keys of the 12-18 reading (operator: "Stop losing strategies"; deployed 06:47 UTC, OPS_LOG 2026-12-19) | — |
-| Week of 12-21 | If chosen: the SSO holding (buy $1,000 at 1x, permanent stop at -$200) | The operator's yes |
+| Closed 12-26 | The SSO holding ($1,000 at 1x, permanent stop at -$200): the operator said "Skip SSO". Not built, nothing bought; not to be asked again unless the operator raises it | — |
 | January | Stage 3, two or three last candidates that differ from the nine; and a forward paper test of the one lead (candidate 8's rule filled at the close), since the past years can no longer test it fairly | Nothing |
 | Fri 2027-02-26 | Checkpoint. Nothing passed: recommend stopping the search and keeping AlgoBot in SPY and cash. Something passed: stage 4 | The operator's decision |
 | From a pass | Stage 4 paper proof, then stage 5 in steps (1x, shorts, leverage) under the limits above | The operator's yes at each step |

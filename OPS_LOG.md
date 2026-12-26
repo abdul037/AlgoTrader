@@ -27,6 +27,10 @@ without explicit operator sign-off recorded here.
   it could not have shown a daily key passing. Fixed. No key passes on 12-26 and eToro opened
   nothing in between; a pass that came and went is not ruled out.
 
+- **Operator, 12-26: "Skip SSO".** The 12-16 proposal is closed: nothing was built or bought, and
+  AlgoBot's cash stays as it is. The 11-10 leverage approval (a strategy proven on paper first,
+  30 closed trades of one key) is unchanged.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`
