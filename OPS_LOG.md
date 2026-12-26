@@ -223,6 +223,11 @@ without explicit operator sign-off recorded here.
     over 276 past trades; `momentum_breakout:1d`, -0.036R over 197). It would set aside the rule
     that a strategy must pass first, for this trial only. Not built, not approved.
 
+- **Candidate 12 built (`8bbfb17`) and its prices gathered, not read or run.** SPY and 176 of the 177
+  outside stocks (MMC again not found on three tries), daily from 2005-01-03 to 2026-12-24;
+  manifest SHA-256 `918a8a0d9198f4467a6fee030eab37bf8fa9cd260ac5692e098ac3e1d39f3d31`.
+  14 tests on made-up prices pass. An independent review is running; the test period after it.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`
