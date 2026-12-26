@@ -196,16 +196,18 @@ steps, leverage last.
 
 | When | Step | Goes on only if |
 |---|---|---|
-| By Mon 12-28, 14:30 UTC | Candidate 12, past-price test | it passes its mark |
+| Done 12-26 | Candidate 12, past-price test: **failed** (costs ate the gain) | - |
+| Mon 12-28, only after the operator's yes | Small real-money trial of two unproven daily strategies, 1x or 2x (`app/broker/etoro_live_trial.py`, built, switched off): their own money about $200 of stocks, stop for good at about -$20 | the team's review and the operator's yes |
 | To about 01-15 | Up to two more ideas, one at a time; a later start cannot reach 30 trades by 02-26 | an idea passes |
 | From a pass, about 01-04 on | Practice money only | the closed trades are up overall |
 | Late January at the earliest | Real money at 1x, inside the eToro mirror's existing rules and limits | the operator's yes |
 | Fri 02-26 | Checkpoint: 30 closed practice trades of the key, up overall, or not | the operator decides |
 | March at the earliest | Leverage: at most 5x, $1,000, permanent stop after -$200 | 30 trades up overall, and the operator's yes |
 
-First: candidate 12, large US stocks that fell sharply against the market over a week, held for a few
-days (short-term reversal: Jegadeesh 1990; Lehmann 1990; Nagel 2012). Its known weak spot is
-survivorship: a list of stocks alive today leaves out the ones that never came back.
+Candidate 12 (large US stocks that fell sharply against the others over a week, bought for a week)
+failed on 12-26: it beat the average stock by 0.26 points a week before costs and by 0.06 after them,
+and $10,000 ended at $4,459 against $51,102 in SPY (OPS_LOG). Twelve ideas tested, none passed. The
+next one must gain several times its cost a trade, which a weekly trade of this kind did not.
 
 ### Where things stand, 2026-12-19 (figures from `/scorecard/data`, 06:20 UTC)
 
