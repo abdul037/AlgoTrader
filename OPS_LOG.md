@@ -434,6 +434,10 @@ without explicit operator sign-off recorded here.
   connection exists; a Google Meet event is in the operator's own calendar for Sun 12-27 10:00 Dubai.
   The weekly summary moved from 10:17 to 09:41 Dubai so the team's updates are ready before it.
 
+- **Operator, about the SEC contact address: "Can we skip this".** Skipped; nothing was sent to the SEC
+  and it is not to be raised again. Ideas 13 (insider buying) and 14 (activist stakes) both need its
+  filings, so both are off. The team names a replacement at the 12-27 meeting.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`

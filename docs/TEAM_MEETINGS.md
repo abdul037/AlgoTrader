@@ -24,8 +24,9 @@ passed and running; the next date and any decision needed.
 
 - **Real money:** the copy is worth about $979 of the $1,000 put in. SPY fell 3.8% from its 10-02
   close to 12-24; AlgoBot is down 1.3% since 10-04.
-- **Ideas:** 12 tested, none passed. The two trial strategies failed too. Next: insider buying.
-- **Next date:** Mon 01-04, the count of events (no results looked at).
+- **Ideas:** 12 tested, none passed. The two trial strategies failed too. Next: insider buying
+  (dropped the same night, see the end).
+- **Next date:** Mon 01-04, the count of events for the next idea (no results looked at).
 
 | Question | Noor | Omar | Lina | Ravi | Sami | Outcome |
 |---|---|---|---|---|---|---|
@@ -46,5 +47,10 @@ passed and running; the next date and any decision needed.
   eToro afterwards; 2. a rejected sale is a failed sale; 3. alerts reach the operator (Railway holds no
   Telegram variable: none does today); 4. the SPY question (answered); 5. one small real trade, bought and sold,
   with the operator's yes.
-- **Needed from the operator:** a contact address the SEC may be given (its site refuses automated
-  readers without one); Telegram switched on in Railway.
+- **Needed from the operator:** Telegram switched on in Railway.
+- **After the meeting:** the operator chose to skip giving the SEC a contact address, so insider buying
+  and activist stakes are both off (each needs its filings). Do not ask for it again.
+
+**For the meeting of 12-27:** Omar and Ravi each name one next idea that uses only data we already hold
+or can read freely without giving an address, with its chance of passing; Noor, Lina and Sami vote. If
+none is worth a test, say so plainly.
