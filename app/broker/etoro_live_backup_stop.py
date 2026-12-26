@@ -73,11 +73,11 @@ def fresh_rate(client: Any, symbol: str) -> float | None:
 
 
 def raise_if_refused(answer: Any) -> None:
-    """A close eToro answers with "rejected" or "cancelled" has sold nothing: a failure like any
-    other, so the position keeps its stop and the close is tried again (review 2026-12-26)."""
+    """A close eToro rejects or cancels has sold nothing, or only a part: a failure like any other,
+    so the position keeps its stop and the close is tried again (review 2026-12-26)."""
 
     status = str(getattr(answer, "status", "") or "").lower()
-    if status in {"rejected", "cancelled"}:
+    if status in {"rejected", "cancelled", "partially_filled"}:
         raise RuntimeError(f"eToro answered {status}")
 
 

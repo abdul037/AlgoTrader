@@ -444,12 +444,17 @@ class EToroClient(BrokerClient):
 
     @staticmethod
     def _normalize_order_status(status_id: Any) -> str:
+        """eToro's order status in the bot's words; one list for buys and sales (its API reference,
+        read 2026-12-26). Until then 2, an accepted order, was read as "rejected"."""
+
         mapping = {
-            1: "submitted",
-            2: "rejected",
             3: "filled",
-            4: "cancelled",
-        }
+            4: "rejected",
+            7: "cancelled",
+            8: "cancelled",  # expired: nothing was done
+            9: "partially_filled",  # part of it was done, then the rest was cancelled ...
+            10: "partially_filled",  # ... or rejected
+        }  # 1 received, 2 placed, 5 filling, 6 being cancelled, 11 and 12 waiting: still open
         try:
             return mapping.get(int(status_id), "submitted")
         except (TypeError, ValueError):

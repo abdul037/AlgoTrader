@@ -11,6 +11,7 @@ import pytest
 
 from app.automation.service import LIVE_OPERATOR_ACKNOWLEDGEMENT
 from app.broker import etoro_live_backup_stop
+from app.broker.etoro_client import EToroClient
 from app.broker.etoro_live_backup_stop import (
     STOPS_KEY,
     check_backup_stops,
@@ -149,7 +150,26 @@ def test_failed_close_halts_new_entries_and_keeps_the_stop(tmp_path) -> None:
     assert any(event == "etoro_live_backup_stop_close_failed" for event, _ in logs.events)
 
 
-@pytest.mark.parametrize("status", ["rejected", "cancelled"])
+def test_etoro_status_codes_are_read_as_its_reference_lists_them() -> None:
+    names = {code: EToroClient._normalize_order_status(code) for code in range(1, 13)}
+    waiting = dict.fromkeys((1, 2, 5, 6, 11, 12), "submitted")
+    done = {3: "filled", 4: "rejected", 7: "cancelled", 8: "cancelled"}
+    assert names == {**waiting, **done, 9: "partially_filled", 10: "partially_filled"}
+    assert EToroClient._normalize_order_status(None) == "submitted"
+
+
+def test_an_accepted_close_is_never_taken_for_a_refusal() -> None:
+    for code in range(1, 13):
+        answer = SimpleNamespace(status=EToroClient._normalize_order_status(code))
+        if code in {4, 7, 8, 9, 10}:
+            with pytest.raises(RuntimeError):
+                etoro_live_backup_stop.raise_if_refused(answer)
+        else:
+            etoro_live_backup_stop.raise_if_refused(answer)
+    etoro_live_backup_stop.raise_if_refused(None)
+
+
+@pytest.mark.parametrize("status", ["rejected", "cancelled", "partially_filled"])
 def test_a_close_etoro_refuses_keeps_the_stop_and_is_tried_again(tmp_path, monkeypatch, status) -> None:
     """Until 2026-12-26 it was announced as closed and its stop was deleted."""
 
