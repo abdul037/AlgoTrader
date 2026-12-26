@@ -185,6 +185,8 @@ def _close(
 ) -> dict[str, Any] | None:
     """Close every eToro position of the trade; None when it should be retried next tick."""
 
+    from app.broker.etoro_live_backup_stop import raise_if_refused
+
     instrument_id = int(trade.get("instrument_id") or 0)
     record: dict[str, Any] = {
         "symbol": symbol,
@@ -193,7 +195,7 @@ def _close(
     }
     for position_id in trade.get("position_ids") or []:
         try:
-            mirror.client.close_position_by_id(int(position_id), instrument_id)
+            raise_if_refused(mirror.client.close_position_by_id(int(position_id), instrument_id))
             record["position_ids"].append(position_id)
         except Exception as exc:  # noqa: BLE001
             message = str(exc).lower()

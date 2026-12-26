@@ -730,6 +730,18 @@ def test_an_ordinary_copy_never_takes_the_account_past_its_equity_beside_a_2x_tr
             assert (amount == size, short) == (fit, [] if fit else ["etoro_live_exposure_cap"])
 
 
+def test_a_close_etoro_rejects_stays_open_and_is_told_once(tmp_path) -> None:
+    client, state = _TrialClient(rates={"MSFT": 84.0}), _losing()
+    client.close_position_by_id = lambda *_a, **_k: SimpleNamespace(status="rejected")
+    service, _ = _service(tmp_path, client=client, state=state)
+    sent = _in_market(service)
+    for _ in range(3):
+        assert trial.check_stop(service) == []
+    assert json.loads(state.get(SCORECARD_KEY))["b"]["status"] == "open"
+    assert json.loads(state.get(STOPS_KEY))["MSFT"]  # the backup stop still guards it
+    assert sum("couldn't close MSFT" in text for text in sent) == 1
+
+
 def test_what_paper_messages_say_about_etoro() -> None:
     assert trial.paper_only_note(SimpleNamespace(etoro_live_trial_leverage=0)) == "not copied to eToro"
     assert "trial" in trial.paper_only_note(SimpleNamespace(etoro_live_trial_leverage=1))

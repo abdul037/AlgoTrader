@@ -7,7 +7,10 @@ import json
 from datetime import timedelta
 from types import SimpleNamespace
 
+import pytest
+
 from app.automation.service import LIVE_OPERATOR_ACKNOWLEDGEMENT
+from app.broker import etoro_live_backup_stop
 from app.broker.etoro_live_backup_stop import (
     STOPS_KEY,
     check_backup_stops,
@@ -144,6 +147,27 @@ def test_failed_close_halts_new_entries_and_keeps_the_stop(tmp_path) -> None:
     check_backup_stops(mirror)
     assert mirror.state.get(HALTED_KEY) and "AAPL" in json.loads(mirror.state.get(STOPS_KEY))
     assert any(event == "etoro_live_backup_stop_close_failed" for event, _ in logs.events)
+
+
+@pytest.mark.parametrize("status", ["rejected", "cancelled"])
+def test_a_close_etoro_refuses_keeps_the_stop_and_is_tried_again(tmp_path, monkeypatch, status) -> None:
+    """Until 2026-12-26 it was announced as closed and its stop was deleted."""
+
+    monkeypatch.setattr(etoro_live_backup_stop, "CLOSE_RECHECK_SECONDS", 0)
+    client = _Client(rates={"AAPL": 90.0}, positions=[{"positionID": 7, "instrumentID": 1001}])
+    accept = client.close_position_by_id
+    client.close_position_by_id = lambda *_a: SimpleNamespace(status=status)
+    mirror, logs = _mirror(tmp_path, client)
+    sent: list[str] = []
+    mirror._notify = sent.append
+    remember_stop(mirror, "AAPL", 95.0, 1001)
+    check_backup_stops(mirror)
+    assert "AAPL" in json.loads(mirror.state.get(STOPS_KEY)) and mirror.state.get(HALTED_KEY)
+    assert not any(event == "etoro_live_backup_stop_closed" for event, _ in logs.events)
+    assert sent and not any("closed AAPL" in text for text in sent)
+    client.close_position_by_id = accept
+    check_backup_stops(mirror)
+    assert client.closed == [(7, 1001)] and "AAPL" not in json.loads(mirror.state.get(STOPS_KEY))
 
 
 def test_mirror_entry_records_its_strategy_stop(tmp_path) -> None:

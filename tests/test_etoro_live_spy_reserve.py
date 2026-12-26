@@ -240,6 +240,26 @@ def test_a_failed_sale_refuses_that_copy_only(tmp_path) -> None:
     assert not service.state.get(HALTED_KEY)
 
 
+def test_a_sale_etoro_rejects_refuses_that_copy_only(tmp_path) -> None:
+    client = _Etoro(credit=1000.0, positions=[_spy(6000.0)])
+    client.close_position_by_id = lambda *_a, **_k: SimpleNamespace(status="rejected")
+    service = _mirror(tmp_path, client)
+    _copy_state(service, cash=1000.0)
+    assert _copy(service) is None and client.orders == [] and not service.state.get(HALTED_KEY)
+
+
+def test_an_unprotected_position_etoro_will_not_close_halts_new_trades(tmp_path) -> None:
+    from tests.test_etoro_live_mirror import _Client
+
+    client = _Client(
+        positions=[SimpleNamespace(symbol="MSFT", position_id=2)],
+        raw_positions=[{"positionID": 2, "isNoStopLoss": True, "amount": 900.0}],
+    )
+    client.close_position_by_id = lambda *_a, **_k: SimpleNamespace(status="rejected")
+    service = _mirror(tmp_path, client)
+    assert service.reconcile()["closed_unprotected"] == [] and service.state.get(HALTED_KEY)
+
+
 def test_the_whole_lot_is_sold_rather_than_leave_crumbs(tmp_path) -> None:
     client = _Etoro(credit=100.0, positions=[_spy(1010.0)])  # 2.02 units of SPY
     service = _mirror(tmp_path, client)

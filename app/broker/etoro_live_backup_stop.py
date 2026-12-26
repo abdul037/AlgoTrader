@@ -72,6 +72,15 @@ def fresh_rate(client: Any, symbol: str) -> float | None:
     return rate if rate > 0 else None
 
 
+def raise_if_refused(answer: Any) -> None:
+    """A close eToro answers with "rejected" or "cancelled" has sold nothing: a failure like any
+    other, so the position keeps its stop and the close is tried again (review 2026-12-26)."""
+
+    status = str(getattr(answer, "status", "") or "").lower()
+    if status in {"rejected", "cancelled"}:
+        raise RuntimeError(f"eToro answered {status}")
+
+
 def remember_stop(mirror: Any, symbol: str, stop: float | None, instrument_id: int | None) -> None:
     """Record the strategy's stop for a freshly mirrored entry."""
 
@@ -167,7 +176,9 @@ def _check(mirror: Any) -> list[dict[str, Any]] | None:
         record = {"symbol": symbol, "rate": rate, "stop": info["stop"], "position_ids": []}
         try:
             for position in held:
-                client.close_position_by_id(int(position["positionID"]), int(instrument_id))
+                raise_if_refused(
+                    client.close_position_by_id(int(position["positionID"]), int(instrument_id))
+                )
                 record["position_ids"].append(position["positionID"])
         except Exception as exc:  # noqa: BLE001 - stop new risk, ask for a manual close
             if isinstance(exc, EToroRateLimitError):  # nothing was sent; retry next tick
