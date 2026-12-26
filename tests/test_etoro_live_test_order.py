@@ -245,6 +245,16 @@ def test_unprotected_or_expired_position_is_closed_by_the_bot(tmp_path) -> None:
     assert tester.run()["close_reason"] == "time_stop" and client.closed == [(9, 100001)]
 
 
+def test_a_close_etoro_rejects_leaves_the_test_open(tmp_path) -> None:
+    client, state = _Client(), _State()
+    _request(state)
+    tester, _ = _tester(tmp_path, client=client, state=state)
+    tester.run()
+    client.positions = [{"positionID": 9, "instrumentID": 100001, "stopLossRate": 0, "isNoStopLoss": True}]
+    client.close_position_by_id = lambda *_a: SimpleNamespace(status="rejected")
+    assert tester.run()["status"] == "open" and json.loads(state.get(TEST_STATE_KEY))["status"] == "open"
+
+
 def test_no_position_after_grace_is_reported(tmp_path) -> None:
     client, state = _Client(), _State()
     _request(state)

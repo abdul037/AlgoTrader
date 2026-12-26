@@ -23,7 +23,12 @@ from contextlib import nullcontext, suppress
 from datetime import timedelta
 from typing import Any
 
-from app.broker.etoro_live_backup_stop import _still_open, fresh_rate, portfolio_positions
+from app.broker.etoro_live_backup_stop import (
+    _still_open,
+    fresh_rate,
+    portfolio_positions,
+    raise_if_refused,
+)
 from app.utils.time import utc_now
 
 REQUEST_KEY = "etoro_live:test_order_request"
@@ -277,8 +282,10 @@ class EtoroLiveTestOrder:
 
     def _close(self, test: dict[str, Any], position: dict[str, Any], reason: str) -> dict[str, Any]:
         try:
-            self.client.close_position_by_id(
-                int(position["positionID"]), int(test["instrument_id"])
+            raise_if_refused(
+                self.client.close_position_by_id(
+                    int(position["positionID"]), int(test["instrument_id"])
+                )
             )
         except Exception as exc:  # noqa: BLE001
             if not _still_open(self.client, int(test["instrument_id"])):

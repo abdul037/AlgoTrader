@@ -15,6 +15,10 @@ position, always held, and sell just enough of it whenever a copy needs the cash
   plus ``RELEASE_MARGIN_PCT`` (a partial close; the whole lot when under ``MIN_LEFT_USD`` would
   be left), then waits up to ``RELEASE_WAIT_SECONDS`` for eToro's cash to show it. A failed sale
   refuses that copy only (no halt); the paper trade is never touched.
+* Never at a loss (operator 2026-12-26: "skip the trade, never sell SPY at a loss"): only a lot whose
+  price is ``NO_LOSS_MARGIN_PCT`` above its own purchase price may be sold. A copy that would need
+  more than those lots is skipped and the operator is told; paper trades it as usual. A price that
+  cannot be read counts as a loss.
 * The holding has no stop or target (version A: always held), so reconcile's close of a
   position without a stop skips SPY. It counts toward neither the 9-position cap nor the group
   cap, but it does count toward the 100%-of-equity exposure cap, where a copy's room is credited
@@ -22,7 +26,8 @@ position, always held, and sell just enough of it whenever a copy needs the cash
 * Your copy follows: eToro copies AlgoBot's SPY buys and sales in proportion (5% of AlgoBot).
 
 ``etoro_live_spy_reserve_enabled`` off stops top-ups and sales and gives SPY back to reconcile's
-unprotected-position close, which then sells it: off means out of SPY.
+unprotected-position close, which sells each lot once it is in profit and keeps it until then
+(operator 2026-12-26: "leave SPY as it is and sell for profit only").
 """
 
 from __future__ import annotations
@@ -45,6 +50,8 @@ MIN_TOPUP_USD = 50.0
 SELLABLE_HAIRCUT = 0.9
 RELEASE_MARGIN_PCT = 1.0
 MIN_LEFT_USD = 20.0
+NO_LOSS_MARGIN_PCT = 0.35  # both commissions (0.15% each way) and the spread
+AT_A_LOSS = "etoro_live_spy_would_sell_at_a_loss"  # not a room reason: paper decides for itself
 RELEASE_WAIT_SECONDS = 15.0
 RELEASE_POLL_SECONDS = 3.0
 _NEW_YORK = ZoneInfo("America/New_York")
@@ -92,9 +99,60 @@ def counted_symbols(settings: Any, held: list[str]) -> list[str]:
     return [s for s in held if not is_reserve_symbol(settings, s)]
 
 
-def sellable_usd(settings: Any, mirror_state: dict[str, Any]) -> float:
-    """What a copy's room may count on from the holding: its cost at the last reconcile or
-    top-up (``open_notional``) less the haircut; 0 when off or unknown."""
+def in_profit(position: Any, rate: float | None) -> bool:
+    """Whether selling this SPY lot at ``rate`` leaves a gain after its costs."""
+
+    opened = _num(position.get("openRate")) if isinstance(position, dict) else None
+    if opened is None or opened <= 0 or rate is None:
+        return False
+    return rate >= opened * (1 + NO_LOSS_MARGIN_PCT / 100.0)
+
+
+def keeps_at_a_loss(mirror: Any, position: Any, symbol: str) -> bool:
+    """Whether this position is a SPY lot that would sell at a loss now, by its name or the id the
+    reserve looked up, reserve on or off. A price that cannot be read keeps it."""
+
+    from app.broker.etoro_live_backup_stop import fresh_rate
+
+    spy_id = _num(load(mirror.state).get("instrument_id"))
+    if symbol != RESERVE_SYMBOL and (spy_id is None or _num(position.get("instrumentID")) != spy_id):
+        return False
+    try:
+        return not in_profit(position, _num(fresh_rate(mirror.client, RESERVE_SYMBOL)))
+    except Exception:  # noqa: BLE001 - unknown is never sold
+        return True
+
+
+def sellable_usd(settings: Any, mirror_state: dict[str, Any], runtime_state: Any) -> float:
+    """What a copy's room may count on from the holding: the cost of the lots that are in profit at
+    the guard's last eToro price, less the haircut; 0 when off, unknown or priced too long ago."""
+
+    from datetime import timedelta
+
+    from app.broker.etoro_live_backup_stop import MARKS_KEY, POSITIONS_KEY
+    from app.broker.etoro_live_room import MARK_MAX_AGE_MINUTES
+
+    whole = holding_usd(settings, mirror_state)
+    if whole <= 0:
+        return 0.0
+    try:
+        mark = json.loads(runtime_state.get(MARKS_KEY) or "{}")[RESERVE_SYMBOL]
+        if datetime.fromisoformat(mark["at"]) < utc_now() - timedelta(minutes=MARK_MAX_AGE_MINUTES):
+            return 0.0
+        lots = json.loads(runtime_state.get(POSITIONS_KEY) or "{}")["positions"]
+        cost = sum(
+            (_num(lot.get("units")) or 0.0) * float(lot["openRate"])
+            for lot in lots
+            if lot.get("symbol") == RESERVE_SYMBOL and in_profit(lot, _num(mark["rate"]))
+        )
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return 0.0
+    return round(min(cost * SELLABLE_HAIRCUT, whole), 2)
+
+
+def holding_usd(settings: Any, mirror_state: dict[str, Any]) -> float:
+    """The whole holding: its cost at the last reconcile or top-up (``open_notional``) less the
+    haircut, in profit or not; 0 when off or unknown."""
 
     if not enabled(settings):
         return 0.0
@@ -279,7 +337,7 @@ def release_for_copy(mirror: Any, state: dict[str, Any], amount: float) -> dict[
     short = round(float(amount) - (cash - CASH_RESERVE_USD), 2)
     if short <= 0:
         return state
-    if sellable_usd(mirror.settings, state) <= 0:
+    if holding_usd(mirror.settings, state) <= 0:
         raise ReserveError("no_spy_to_sell")
     client = mirror.client
     reserve = load(mirror.state)
@@ -290,6 +348,9 @@ def release_for_copy(mirror: Any, state: dict[str, Any], amount: float) -> dict[
     if not held or not rate or rate <= 0:
         raise ReserveError("spy_not_held" if not held else "spy_rate_unknown")
     need_units = short * (1 + RELEASE_MARGIN_PCT / 100.0) / rate
+    held = [position for position in held if in_profit(position, rate)]
+    if sum(_num(position.get("units")) or 0.0 for position in held) < need_units - 1e-9:
+        raise ReserveError(AT_A_LOSS)  # nothing was sold
     sold: list[dict[str, Any]] = []
     for position in held:
         units = _num(position.get("units")) or 0.0

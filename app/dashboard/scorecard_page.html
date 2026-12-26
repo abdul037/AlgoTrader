@@ -948,6 +948,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     etoro_live_paper_record_unknown: "paper record unreadable",
     etoro_live_stop_too_wide: "stop more than 8% away",
     etoro_live_planner_not_buy_now: "planner said wait",
+    etoro_live_spy_would_sell_at_a_loss: "SPY would have been sold at a loss",
     etoro_live_trial_stopped: "the trial has stopped for good",
     etoro_live_trial_result_unknown: "a trial result is not known yet",
     etoro_live_trial_loss_room: "the trial's loss limit has no room",
@@ -1197,7 +1198,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   const STATUS_LIVE = [
     "eToro copies a paper trade only when its strategy's backtest passes (+0.03R a trade or better, for 24 hours) and its paper record is 3+ closed trades in profit on the same timeframe (1 Nov).",
     "Real-money limits: 1x only (the trial, when it is on, may use 2x); a trade loses at most 0.5% of AlgoBot at its stop; at most 3 new trades a day and 9 open; a 5% daily loss stop.",
-    "Idle cash in SPY, version A (from 5 Nov): bought once a trading day after 09:45 New York, keeping $2,500 in cash; sold just enough when a copy needs the cash.",
+    "Idle cash in SPY, version A (from 5 Nov): bought once a trading day after 09:45 New York, keeping $2,500 in cash; sold just enough when a copy needs the cash, and never at a loss: that trade is skipped (your rule of 27 Dec).",
     "eToro copying pauses only after 3 failed eToro account reads in a row (5 Nov; one slow read paused it on 4 Nov).",
     "Rotation strategy retired (1 Nov).",
     "Daily backtests run first, then every 12 hours (1 Nov).",
