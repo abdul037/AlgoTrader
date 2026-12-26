@@ -29,6 +29,7 @@ import pandas as pd
 from app.research import fund_trend, vol_managed
 from app.research.fund_trend import COST_BPS, FEE_USD, HELD_BACK_FROM, START_VALUE
 from app.research.sector_rotation import check_no_closed_days
+from app.utils import market_calendar
 
 BENCHMARK = "SPY"
 CASH_FUND = "SHY"
@@ -43,6 +44,27 @@ CANDIDATES: dict[str, dict[str, Any]] = {
 }
 FUNDS = ("SPY", "TLT", "GLD", "SHY", "USMV")
 RATE = COST_BPS / 10_000.0
+CLOSE_TOLERANCE = 0.001  # a close this far outside its day's low and high is refused (candidate 9's)
+UNDONE_JUMP = 0.08  # counted and shown: a one-day move this large mostly undone the next day
+
+
+def check_closes(fund: str, frame: pd.DataFrame) -> dict[str, int]:
+    """Candidate 9's checks on the closes, the only prices used here: refuse two bars on one day
+    and a close outside its own day's low and high; count repeated closes (normal for SHY) and
+    one-day jumps undone the next day."""
+
+    stamps = pd.to_datetime(frame["timestamp"], utc=True).dt.tz_convert(market_calendar.NEW_YORK).dt.date
+    if stamps.duplicated().any():
+        raise ValueError(f"{fund}: two bars on one day: {stamps[stamps.duplicated()].iloc[0]}")
+    close = frame["close"].astype(float)
+    outside = (close < frame["low"].astype(float) * (1.0 - CLOSE_TOLERANCE)) | (
+        close > frame["high"].astype(float) * (1.0 + CLOSE_TOLERANCE)
+    )
+    if outside.any():
+        raise ValueError(f"{fund}: a close outside its day's range on {int(outside.sum())} days: {stamps[outside].iloc[0]}")
+    move, nxt = close / close.shift(1) - 1.0, close.shift(-1) / close - 1.0
+    undone = (move.abs() > UNDONE_JUMP) & (nxt.abs() > move.abs() / 2.0) & (move * nxt < 0)
+    return {"repeated_closes": int((close == close.shift(1)).sum()), "jumps_undone": int(undone.sum())}
 
 
 def funds_of(candidate: str) -> tuple[str, ...]:
@@ -122,6 +144,7 @@ def simulate(table: pd.DataFrame, now: datetime, candidate: str) -> dict[str, An
         "cash_fund": [float(table.at[end, CASH_FUND]) for end in ends],
         "trades": ours["trades"],
         "held": {end: list(entry["mix"]) for end in ends},
+        "basket_is_cash": entry["shown"] == SHORT_TREASURIES,
     }
 
 
@@ -151,6 +174,9 @@ def _period(run: dict[str, Any], first: int, last: int) -> dict[str, Any]:
     for name, key in (("strategy", "strategy"), ("benchmark", "benchmark"), ("basket", "shown_no_mark")):
         period[key]["excess_per_risk"] = None if ratios[name] is None else round(ratios[name], 4)
     start, end = run["ends"][first], run["ends"][last]
+    if run["basket_is_cash"]:  # its own first cost and day only: not a figure of the fund
+        period["shown_no_mark"]["excess_per_risk"] = None
+    period["earned_more_than_cash_fund"] = bool(ours is not None and ours > 0)  # shown, no mark
     period["costs_usd"] = round(sum(trade[4] for trade in run["trades"] if start < trade[0] <= end), 2)
     period["trade_days"] = len({trade[0] for trade in run["trades"] if start < trade[0] <= end})
     return period
@@ -175,6 +201,7 @@ def study(daily: dict[str, pd.DataFrame], *, now: datetime, include_held_back: b
         if filled:
             raise ValueError(f"closes filled in, so a fund has no bar on a session: {filled}")
         fund_trend.check_current(daily, table, now, funds)
+        closes = {fund: check_closes(fund, daily[fund]) for fund in funds}
         run = simulate(table, now, name)
         last = len(run["ends"]) - 1
         before = [place for place, end in enumerate(run["ends"]) if (end.year, end.month) < HELD_BACK_FROM]
@@ -183,7 +210,7 @@ def study(daily: dict[str, pd.DataFrame], *, now: datetime, include_held_back: b
             raise ValueError("history too short for a test period and a held-back one")
         entry: dict[str, Any] = {
             "funds": list(funds), "first_session": str(table.index[0].date()),
-            "sessions": len(table), "test": _period(run, 0, split),
+            "sessions": len(table), "closes": closes, "test": _period(run, 0, split),
         }
         held_back = _period(run, split, last)
         if include_held_back:
@@ -195,4 +222,4 @@ def study(daily: dict[str, pd.DataFrame], *, now: datetime, include_held_back: b
     return out
 
 
-__all__ = ["CANDIDATES", "FUNDS", "excess_per_risk", "funds_of", "hold", "out_of_band", "set_to_weights", "simulate", "study"]
+__all__ = ["CANDIDATES", "FUNDS", "check_closes", "excess_per_risk", "funds_of", "hold", "out_of_band", "set_to_weights", "simulate", "study"]

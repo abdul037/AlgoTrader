@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from app.research import held_mixes  # noqa: E402
-from app.research.yahoo_chart import CHART_URL, frame_from_chart  # noqa: E402
+from app.research.yahoo_chart import CHART_URL, check_dividends, frame_from_chart  # noqa: E402
 
 LOG = ROOT / "OPS_LOG.md"
 MANIFEST = "manifest.json"
@@ -36,6 +36,7 @@ TEST_REPORT = "report_test.json"
 HELD_BACK_REPORT = "report_held_back.json"
 HELD_BACK_TO = "2026-11"
 NO_DIVIDENDS = {"GLD"}
+TEST_FROM = {"10_permanent_portfolio": "2004-12", "11_low_volatility": "2011-11"}
 
 
 def _sha(path: Path) -> str:
@@ -49,7 +50,7 @@ def code_state() -> dict[str, object]:
 
 
 def same_study_code(commit: str) -> bool:
-    diff = subprocess.run(["git", "diff", "--quiet", commit, "HEAD", "--", "app"], cwd=ROOT, check=False)
+    diff = subprocess.run(["git", "diff", "--quiet", commit, "HEAD", "--", "app", "scripts/research_held_mixes.py"], cwd=ROOT, check=False)
     return diff.returncode == 0
 
 
@@ -86,6 +87,13 @@ def _daily(directory: Path) -> dict[str, pd.DataFrame]:
         path = directory / f"{fund}.csv"
         if _sha(path) != manifest[fund]["sha256"]:
             raise ValueError(f"{fund}'s prices are not the ones in the manifest")
+        # The raw answer is the one these prices came from, and its dividends are in them.
+        body = (directory / f"{fund}.json").read_bytes()
+        again, _, _ = frame_from_chart(body, pays_dividends=fund not in NO_DIVIDENDS)
+        if hashlib.sha256(again.to_csv(index=False).encode()).hexdigest() != manifest[fund]["sha256"]:
+            raise ValueError(f"{fund}'s raw answer does not give the prices in the manifest")
+        if fund not in NO_DIVIDENDS:
+            print(fund, "dividends:", json.dumps(check_dividends(body)))
         frame = pd.read_csv(path)
         frame["timestamp"] = pd.to_datetime(frame["timestamp"], utc=True)
         out[fund] = frame
@@ -121,6 +129,10 @@ def main() -> int:
         if any(entry["held_back"]["to"] != HELD_BACK_TO for entry in result["candidates"].values()):
             print(f"refused: the held-back period would not end {HELD_BACK_TO}")
             return 11
+        starts = {name: entry["test"]["from"] for name, entry in result["candidates"].items()}
+        if starts != TEST_FROM:
+            print(f"refused: the test periods start {starts}, not {TEST_FROM}")
+            return 12
         result["prices_sha256"] = prices
         result["code"] = code
         path = _save(args.dir, TEST_REPORT, result)

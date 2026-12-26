@@ -108,6 +108,29 @@ without explicit operator sign-off recorded here.
   `e15a19ca5614af304ac232e83243a12903b2adc972d0c50074a388b83ee6d9c1`. An independent review next,
   then the run.
 
+- **Candidates 10 and 11: the review and the fixes, still before any run.** An independent
+  reviewer, on made-up prices only, re-computed the whole study from the rule's text on 12 price
+  sets: every figure and every part of the mark agreed; no look-ahead, no leak of held-back
+  figures. Two gaps in the price checks, each able to turn a fail into a pass, and small points:
+  1. Candidate 9's checks on the closes were missing: a close outside its day's range (0.1%) or
+     two bars on one day is now refused; repeated closes and undone jumps are counted.
+  2. A listed dividend that was never taken out of the close passed. Now each one must be, by
+     its size: the step may differ from amount over the close before by 0.01% of the price, or
+     5% of the dividend if that is more. (Set and logged here before the check has been run on
+     the real answers.)
+  3. The test periods must start 2004-12 and 2011-11; the raw answers must give the prices in the
+     manifest; the runner's own code is held to be unchanged for the held-back step.
+  4. Shown, no mark: whether the mix earned more than SHY at all. SHY's own excess figure is not
+     printed (it is its first cost and day only).
+  - Not in the written rule, said here: the shown version of 10 without gold keeps the same
+     distance around its half in SHY (40% to 60%).
+  - **How often a holding with no edge passes both periods by chance** (20,000 made-up histories a
+     row): 10 passes 59% of the time when stocks, bonds and gold are all paid equally for their
+     risk (spreading money then really does help), 22% when it exactly ties SPY, 6 to 9% when only
+     stocks are paid. 11 passes 20% of the time when it is no better than SPY. So a pass is
+     weak evidence, for 11 about three to one, and is to be read as such.
+  - Correction to the entry above: 11 test functions then, not 12; 13 now, all passing.
+
 ## 2026-12-23 (Wed) — a refused leg cancel no longer fails the scheduler tick
 
 - **12-22 (from the hourly watches):** 15:46 UTC PAPER short BAC, `intraday_vwap_trend:short:15m`

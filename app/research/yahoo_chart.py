@@ -62,4 +62,46 @@ def frame_from_chart(body: bytes, *, pays_dividends: bool = True) -> tuple[pd.Da
     return frame.drop(columns=["adjclose"]).reset_index(drop=True), empty, factor
 
 
-__all__ = ["CHART_URL", "DIVIDENDS_IN_BELOW", "frame_from_chart"]
+DIVIDEND_STEP = 1e-4  # of the price: how far a dividend's step may be from its amount ...
+DIVIDEND_STEP_SHARE = 0.05  # ... or this share of the dividend, if that is more
+
+
+def check_dividends(body: bytes) -> dict[str, object]:
+    """Refuse an answer in which a listed dividend is not taken out of the close with dividends,
+    or not by its size: on its day adjclose over close must rise by 1 / (1 - amount / the close
+    before) (the review of candidates 10 and 11: the first bar's factor alone let half of a
+    fund's dividends be missing). Returns counts and dates only: how many there are, and the
+    longest time between two."""
+
+    result = json.loads(body)["chart"]["result"][0]
+    closes, adjusted = result["indicators"]["quote"][0]["close"], result["indicators"]["adjclose"][0]["adjclose"]
+    rows = [
+        (pd.Timestamp(int(stamp), unit="s", tz="UTC").tz_convert("America/New_York").date(), float(close), float(adj))
+        for stamp, close, adj in zip(result["timestamp"], closes, adjusted, strict=True)
+        if close is not None and adj is not None
+    ]
+    place = {day: i for i, (day, _, _) in enumerate(rows)}
+    amounts: dict[object, float] = {}
+    for event in (result.get("events") or {}).get("dividends", {}).values():
+        day = pd.Timestamp(int(event["date"]), unit="s", tz="UTC").tz_convert("America/New_York").date()
+        amounts[day] = amounts.get(day, 0.0) + float(event["amount"])
+    wrong = []
+    for day, amount in sorted(amounts.items()):
+        at = place.get(day)
+        if at == 0:
+            continue  # before the first bar's close: nothing to compare
+        if at is None:
+            wrong.append(f"{day} (no bar)")
+            continue
+        (_, before, before_adjusted), (_, close, adj) = rows[at - 1], rows[at]
+        taken = 1.0 - (before_adjusted / before) / (adj / close)
+        if abs(taken - amount / before) > max(DIVIDEND_STEP, DIVIDEND_STEP_SHARE * amount / before):
+            wrong.append(str(day))
+    if wrong:
+        raise ValueError(f"{len(wrong)} dividends not taken out by their size: {', '.join(wrong[:10])}")
+    days = sorted(amounts)
+    gaps = [((b - a).days, str(a)) for a, b in zip(days, days[1:], strict=False)]
+    return {"dividends": len(days), "longest_gap_days": max(gaps, default=(0, ""))[0], "longest_gap_from": max(gaps, default=(0, ""))[1]}
+
+
+__all__ = ["CHART_URL", "DIVIDENDS_IN_BELOW", "check_dividends", "frame_from_chart"]

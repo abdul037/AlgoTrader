@@ -25,7 +25,7 @@ from app.research.held_mixes import (
     simulate,
     study,
 )
-from app.research.yahoo_chart import frame_from_chart
+from app.research.yahoo_chart import check_dividends, frame_from_chart
 from app.utils import market_calendar
 from tests.test_fund_trend import _frame
 
@@ -178,23 +178,47 @@ def test_bad_histories_are_refused() -> None:
         study({k: v for k, v in _daily(closes).items() if k != "GLD"}, now=NOW)
 
 
-def _chart(closes: list[float], adjusted: list[float], dividend: bool) -> bytes:
+def _chart(closes: list[float], adjusted: list[float], dividends: dict[int, float]) -> bytes:
     stamps = [int(d.timestamp()) + 14 * 3600 + 1800 for d in pd.bdate_range("2024-01-02", periods=len(closes), tz="UTC")]
     quote = {"open": closes, "high": closes, "low": closes, "close": closes, "volume": [1] * len(closes)}
-    events = {"dividends": {"x": {"date": stamps[1], "amount": 1.0}}} if dividend else {}
+    events = {"dividends": {str(i): {"date": stamps[i], "amount": amount} for i, amount in dividends.items()}}
     return json.dumps({"chart": {"result": [{"meta": {"dataGranularity": "1d"}, "timestamp": stamps, "events": events,
         "indicators": {"quote": [quote], "adjclose": [{"adjclose": adjusted}]}}]}}).encode()
 
 
 def test_gold_must_have_no_dividend_and_the_others_must() -> None:
-    plain = _chart([10.0, 11.0, 12.0], [10.0, 11.0, 12.0], False)
+    plain = _chart([10.0, 11.0, 12.0], [10.0, 11.0, 12.0], {})
     frame, _, factor = frame_from_chart(plain, pays_dividends=False)
     assert factor == 1.0 and list(frame["close"]) == [10.0, 11.0, 12.0]
     with pytest.raises(ValueError, match="no dividends in it"):
         frame_from_chart(plain)
-    for body in (_chart([10.0, 11.0, 12.0], [9.0, 11.0, 12.0], True), _chart([10.0, 11.0], [10.0, 11.0], True)):
+    for body in (_chart([10.0, 11.0, 12.0], [9.0, 11.0, 12.0], {1: 1.0}), _chart([10.0, 11.0], [10.0, 11.0], {1: 1.0})):
         with pytest.raises(ValueError, match="pay no dividend"):
             frame_from_chart(body, pays_dividends=False)
+
+
+def test_every_listed_dividend_must_be_taken_out_by_its_size() -> None:
+    closes = [100.0, 99.0, 99.5, 98.0]
+    second = 1.0 - 0.5 / 99.5  # 0.50 on the fourth day, 1.00 on the second
+    first = second * (1.0 - 1.0 / 100.0)
+    good = [100.0 * first, 99.0 * second, 99.5 * second, 98.0]
+    assert check_dividends(_chart(closes, good, {1: 1.0, 3: 0.5}))["dividends"] == 2
+    missing = [100.0 * second, 99.0 * second, 99.5 * second, 98.0]  # the first one never taken out
+    tenfold = [100.0 * second * 0.90, 99.0 * second, 99.5 * second, 98.0]
+    for adjusted in (missing, tenfold):
+        with pytest.raises(ValueError, match="1 dividends not taken out by their size: 2024-01-03"):
+            check_dividends(_chart(closes, adjusted, {1: 1.0, 3: 0.5}))
+
+
+def test_a_close_outside_its_day_or_a_second_bar_is_refused() -> None:
+    daily = _daily(_closes())
+    bad = {**daily, "SPY": daily["SPY"].copy()}
+    bad["SPY"].loc[1000, "close"] *= 0.7
+    with pytest.raises(ValueError, match="SPY: a close outside its day's range on 1 days"):
+        study(bad, now=NOW)
+    twice = {**daily, "SPY": pd.concat([daily["SPY"], daily["SPY"].iloc[[1000]]]).sort_values("timestamp").reset_index(drop=True)}
+    with pytest.raises(ValueError, match="two bars on one day"):
+        study(twice, now=NOW)
 
 
 def test_the_runner_holds_each_step_to_once_and_in_order(monkeypatch, tmp_path) -> None:
@@ -202,12 +226,16 @@ def test_the_runner_holds_each_step_to_once_and_in_order(monkeypatch, tmp_path) 
     manifest = {}
     for fund, frame in _daily(closes).items():
         frame.to_csv(tmp_path / f"{fund}.csv", index=False)
+        (tmp_path / f"{fund}.json").write_bytes(fund.encode())
         manifest[fund] = {"sha256": runner._sha(tmp_path / f"{fund}.csv")}
     (tmp_path / "manifest.json").write_text(json.dumps(manifest))
     log = tmp_path / "log.md"
     log.write_text("")
     clean = {"commit": "abc", "clean": True}
     monkeypatch.setattr(runner, "LOG", log)
+    frames = _daily(closes)
+    monkeypatch.setattr(runner, "frame_from_chart", lambda body, pays_dividends: (frames[body.decode()], 0, 0.5))
+    monkeypatch.setattr(runner, "check_dividends", lambda body: {})
     monkeypatch.setattr(runner, "datetime", SimpleNamespace(now=lambda tz: NOW, fromisoformat=datetime.fromisoformat))
     monkeypatch.setattr(runner, "code_state", lambda: clean)
     monkeypatch.setattr(runner, "same_study_code", lambda commit: commit == "abc")
@@ -221,7 +249,9 @@ def test_the_runner_holds_each_step_to_once_and_in_order(monkeypatch, tmp_path) 
     monkeypatch.setattr(runner, "code_state", lambda: {**clean, "clean": False})
     assert run("test") == 8
     monkeypatch.setattr(runner, "code_state", lambda: clean)
-    assert run("held-back") == 2 and run("test") == 0 and run("test") == 4
+    assert run("held-back") == 2 and run("test") == 12  # these start in 2015-02, not as written down
+    monkeypatch.setattr(runner, "TEST_FROM", dict.fromkeys(CANDIDATES, "2015-02"))
+    assert run("test") == 0 and run("test") == 4
     saved = json.loads((tmp_path / "report_test.json").read_text())
     assert all(entry["held_back"]["hidden"] for entry in saved["candidates"].values())
     assert run("held-back") == 2  # the report is not logged yet
@@ -229,4 +259,8 @@ def test_the_runner_holds_each_step_to_once_and_in_order(monkeypatch, tmp_path) 
     monkeypatch.setattr(runner, "same_study_code", lambda commit: False)
     assert run("held-back") == 10
     monkeypatch.setattr(runner, "same_study_code", lambda commit: commit == "abc")
+    (tmp_path / "SPY.json").write_bytes(b"TLT")
+    with pytest.raises(ValueError, match="raw answer does not give"):
+        run("held-back")
+    (tmp_path / "SPY.json").write_bytes(b"SPY")
     assert run("held-back") == 0 and run("held-back") == 7
