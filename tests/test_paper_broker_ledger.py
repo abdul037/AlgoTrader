@@ -328,3 +328,76 @@ def test_a_booked_close_before_the_entry_or_on_the_wrong_side_is_ignored(tmp_pat
     service.executions.update(wrong)
     assert service.sync_broker_backed_positions()["closed"] == 0
     assert len(service.positions.list(status="open")) == 1
+
+
+def _meta_execution(*, target_status: str = "canceled") -> ExecutionRecord:
+    """META, 2026-12-21, as Alpaca reported it: 14 bought at 682.09; the target limit (720.19) sold
+    13 at 727.038462, Alpaca cancelled the stop, and the flatten cancelled the rest of the target."""
+
+    def leg(kind: str, status: str, **extra) -> dict:
+        return {"broker_order_id": f"meta-{kind}", "side": "sell", "type": kind, "status": status, "qty": 14.0, **extra}
+
+    legs = [
+        leg("limit", target_status, filled_qty=13.0, filled_avg_price=727.038462, limit_price=720.19,
+            filled_at="2026-12-21T14:34:22+00:00"),
+        leg("stop", "canceled", filled_qty=0.0, filled_avg_price=None, stop_price=652.19),
+    ]
+    return ExecutionRecord(
+        id="exec_meta", proposal_id="prop_meta", status="filled", mode="alpaca_paper", broker_order_id="parent-meta",
+        request_payload={"symbol": "META", "side": "buy", "strategy_name": "momentum_breakout", "metadata": {"timeframe": "1d"}},
+        response_payload={"broker": "alpaca", "broker_execution": {
+            "broker_order_id": "parent-meta", "symbol": "META", "side": "buy", "qty": 14.0, "filled_qty": 14.0,
+            "filled_avg_price": 682.09, "order_class": "bracket", "status": "filled",
+            "filled_at": "2026-12-11T19:12:44+00:00", "legs": legs}},
+        created_at="2026-12-11T19:12:43+00:00", updated_at="2026-12-11T19:12:44+00:00",
+    )
+
+
+META_CLOSE = {
+    "broker_order_id": "flatten-meta", "symbol": "META", "side": "sell", "order_class": "simple", "status": "filled",
+    "filled_qty": 1.0, "filled_avg_price": 723.58, "filled_at": "2026-12-21T14:35:39+00:00",
+}
+
+
+def test_a_target_filled_in_part_then_flattened_books_every_share(tmp_path) -> None:
+    from app.automation.reconciliation import AlpacaReconciliationService
+
+    app = create_app(make_settings(tmp_path), broker=MockBroker())
+    service = app.state.paper_trading_service
+    execution = _meta_execution()
+    service.executions.create(execution)
+
+    # Reconciliation: 13 x 44.948462 + 1 x 41.49, not the last share's 41.49 alone.
+    recon = AlpacaReconciliationService.__new__(AlpacaReconciliationService)
+    recon.executions, recon.learning, recon.broker_governance = service.executions, None, None
+    recon._update_execution(execution, execution.response_payload["broker_execution"], [META_CLOSE])
+    assert execution.realized_pnl_usd == 625.82
+
+    # The ledger, from the same row: the average price over the 14 shares, so the same gain.
+    assert service.sync_broker_backed_positions()["closed"] == 1
+    (trade,) = service.trades.list()
+    assert trade.realized_pnl_usd == 625.82
+    assert round(trade.exit_price, 2) == 726.79
+
+
+def test_the_flatten_of_the_remaining_shares_pairs_by_its_snapshot(tmp_path) -> None:
+    """The close-order snapshot is for 1 share, the entry for 14: with the 13 the target sold, it
+    is this position's close (the pairing had asked for 14)."""
+
+    app = create_app(make_settings(tmp_path), broker=MockBroker())
+    service = app.state.paper_trading_service
+    service.executions.create(_meta_execution())
+    service.broker_orders.upsert(
+        **{k: v for k, v in META_CLOSE.items() if k != "filled_at"}, execution_id=None, client_order_id=None,
+        parent_order_id=None, payload={"filled_qty": 1.0, "filled_at": META_CLOSE["filled_at"]},
+    )
+    assert service.sync_broker_backed_positions()["closed"] == 1
+    assert service.trades.list()[0].realized_pnl_usd == 625.82
+
+
+def test_a_leg_still_filling_never_closes_the_position(tmp_path) -> None:
+    app = create_app(make_settings(tmp_path), broker=MockBroker())
+    service = app.state.paper_trading_service
+    service.executions.create(_meta_execution(target_status="partially_filled"))
+    assert service.sync_broker_backed_positions()["closed"] == 0
+    assert len(service.positions.list(status="open")) == 1

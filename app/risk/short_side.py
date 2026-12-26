@@ -41,6 +41,26 @@ def is_short_candidate(candidate: Any) -> bool:
     return str(getattr(candidate, "signal_role", "") or "").lower() == SHORT_ROLE
 
 
+def partial_leg_exit(legs: Any, entry_side: Any) -> tuple[float, float]:
+    """(shares, average price) the entry's closing legs sold before they were cancelled; (0, 0)
+    when none. 2026-12-21: META's target limit sold 13 of 14 shares, the unprotected-position
+    flatten cancelled it and sold the last one, and only that share's gain was booked. A leg
+    still working is not counted: its position is not closed. Legs are dicts or records."""
+
+    def read(leg: Any, name: str) -> Any:
+        return leg.get(name) if isinstance(leg, dict) else getattr(leg, name, None)
+
+    shares = value = 0.0
+    for leg in legs or []:
+        quantity = float(read(leg, "filled_qty") or 0.0)
+        price = float(read(leg, "filled_avg_price") or 0.0)
+        ended = str(read(leg, "status") or "").lower() in {"canceled", "cancelled", "expired"}
+        if ended and quantity > 0 and price > 0 and side_value(read(leg, "side")) == closing_side(entry_side):
+            shares += quantity
+            value += quantity * price
+    return (shares, value / shares) if shares > 0 else (0.0, 0.0)
+
+
 def side_value(side: Any) -> str:
     return str(getattr(side, "value", side) or "").strip().lower()
 
