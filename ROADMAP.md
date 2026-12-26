@@ -182,8 +182,10 @@ there worth little. From here an idea is taken up only if:
    way): that leaves out most trades held for minutes in index funds;
 3. it uses something not looked at yet, and is written down with its mark before any price is read.
 
-The past-price test becomes a filter that decides what gets practice money; the practice trades
-decide the rest. The rules for real money, shorts and leverage are unchanged. News mood is not
+The past-price test decides what gets practice money. (Corrected 12-26: this said the practice
+trades decide the rest. Thirty trades cannot prove an edge of the size to be expected; that takes
+hundreds. They show whether fills and costs are as assumed and whether something is clearly wrong,
+so the past-price test carries the proof.) The rules for real money, shorts and leverage are unchanged. News mood is not
 taken up: over 3,248 past trades it did not separate good trades from bad (OPS_LOG, news research).
 
 **Whose money (operator, 12-26):** AlgoBot's $10,000 on eToro is a virtual balance. The operator's
@@ -197,7 +199,7 @@ steps, leverage last.
 | When | Step | Goes on only if |
 |---|---|---|
 | Done 12-26 | Candidate 12, past-price test: **failed** (costs ate the gain) | - |
-| Mon 12-28, only after the operator's yes | Small real-money trial of two unproven daily strategies, 1x or 2x (`app/broker/etoro_live_trial.py`, built, switched off): their own money about $200 of stocks, stop for good at about -$20 | the team's review and the operator's yes |
+| Mon 12-28, only after the operator's yes | Small real-money trial of two unproven daily strategies, 1x or 2x (`app/broker/etoro_live_trial.py`, built, the team's findings fixed, switched off): their own money about $200 of stocks, at most about $100 in one, stop for good at about -$20 | the trades pass on past prices (running), the safety re-check, and the operator's yes |
 | To about 01-15 | Up to two more ideas, one at a time; a later start cannot reach 30 trades by 02-26 | an idea passes |
 | From a pass, about 01-04 on | Practice money only | the closed trades are up overall |
 | Late January at the earliest | Real money at 1x, inside the eToro mirror's existing rules and limits | the operator's yes |
