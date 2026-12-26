@@ -428,6 +428,8 @@ without explicit operator sign-off recorded here.
   with the reserve off, SPY is sold in market hours only. Left: a market sale can slip in the seconds
   after the check; do not switch the reserve on while a SPY copy is open. 2,451 tests passed; pushed
   to the live branch 22:56 UTC, market shut.
+  **Live 23:01 UTC** (deployment SUCCESS, no error in the log, nothing halted, SPY and PYPL held with
+  both SPY purchase prices and a fresh price saved, so the rule has what it needs).
 - **Operator: "Set me an actual zoom or teams meeting tomorrow morning, 10 am".** No Zoom or Teams
   connection exists; a Google Meet event is in the operator's own calendar for Sun 12-27 10:00 Dubai.
   The weekly summary moved from 10:17 to 09:41 Dubai so the team's updates are ready before it.
