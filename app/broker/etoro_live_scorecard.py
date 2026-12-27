@@ -101,7 +101,7 @@ def update_scorecard(mirror: Any, bot_closes: list[dict[str, Any]] | None = None
         history = _History(client, [*active.values(), *refinable.values()])
         changed, notes = 0, []
         for trade in refinable.values():
-            if _refine(trade, history.close(trade.get("position_ids"))):
+            if _refine(trade, history.close(trade.get("position_ids"), _units_due(trade))):
                 changed += 1
                 mirror.logs.log("etoro_live_scorecard_refined", {**trade})
         positions = portfolio_positions(client.fetch_raw_portfolio()) if active else None
@@ -126,7 +126,7 @@ def update_scorecard(mirror: Any, bot_closes: list[dict[str, Any]] | None = None
                     changed += 1
                 continue
             bot = closed_by_bot.get(trade["symbol"])
-            filled = history.close(trade.get("position_ids"))
+            filled = history.close(trade.get("position_ids"), _units_due(trade))
             if filled is not None:
                 rate, source = filled["rate"], HISTORY_SOURCE
             elif bot is not None:
@@ -141,9 +141,8 @@ def update_scorecard(mirror: Any, bot_closes: list[dict[str, Any]] | None = None
             _mark_closed(trade, rate, source)
             order = asked(mirror, trade.get("position_ids")) or {}
             why = "bot_backup_stop" if bot is not None else order.get("why")
-            sold_at_target = filled is not None and trade["exit_reason"] == "target"
-            if why in _BOT_EXITS and not (why == "bot_backup_stop" and sold_at_target):
-                trade["exit_reason"] = why  # the bot's own sale, not a level at eToro
+            if why in _BOT_EXITS:  # the bot's own sale, not a level at eToro
+                trade["exit_reason"] = _own_reason(trade, why, filled)
             drop(mirror, trade.get("position_ids"))
             trade.update(_etoro_fields(filled))
             if source != HISTORY_SOURCE:  # re-read once eToro has had time to list it
@@ -267,12 +266,32 @@ def _refine(trade: dict[str, Any], filled: dict[str, Any] | None) -> bool:
         return False
     trade["seen_close_rate"] = trade.get("close_rate")
     trade["close_rate"] = filled["rate"]
-    if trade.get("exit_reason") not in _BOT_EXITS:
-        trade["exit_reason"] = _level_reason(trade, filled["rate"])
+    own = trade.get("exit_reason") in _BOT_EXITS
+    trade["exit_reason"] = (
+        _own_reason(trade, trade["exit_reason"], filled) if own else _level_reason(trade, filled["rate"])
+    )
     trade["close_rate_source"] = HISTORY_SOURCE
     trade.update(_etoro_fields(filled))
     _book(trade, filled["rate"])
     return True
+
+
+def _own_reason(trade: dict[str, Any], why: str, filled: dict[str, Any] | None) -> str:
+    """Why the bot sold; "target" when eToro's fill shows its own target overtook the stop's sale."""
+
+    if why == "bot_backup_stop" and filled is not None:
+        return "target" if _level_reason(trade, filled["rate"]) == "target" else why
+    return why
+
+
+def _units_due(trade: dict[str, Any]) -> float | None:
+    """The units eToro's history must add up to before it is believed: a sale in parts can be
+    listed one part at a time. After a day it is taken as it stands."""
+
+    closed = _when(trade.get("closed_seen_at"))
+    if closed is not None and utc_now() - closed > timedelta(days=1):
+        return None
+    return _float(trade.get("units"))
 
 
 def _level_reason(trade: dict[str, Any], rate: float) -> str:
@@ -319,8 +338,9 @@ class _History:
         self._since = max(dates[0], floor) if dates else None
         self._rows: dict[str, list[dict[str, Any]]] | None = None
 
-    def close(self, position_ids: Any) -> dict[str, Any] | None:
-        """eToro's fill for every one of these positions (units-weighted), or None."""
+    def close(self, position_ids: Any, units_due: float | None = None) -> dict[str, Any] | None:
+        """eToro's fill for every one of these positions (units-weighted), or None; also None
+        while the rows cover less than ``units_due``."""
 
         ids = {str(i) for i in position_ids or []}
         if not ids or self._since is None:
@@ -332,6 +352,8 @@ class _History:
             return None  # not (all) closed yet, or no usable rate: keep the estimate
         units = [_float(r.get("units")) or 0.0 for r in found]
         total = sum(units)
+        if units_due and total and total < units_due * 0.99:
+            return None  # a part of it is not listed yet
         weighted = sum(u * float(r or 0.0) for u, r in zip(units, rates, strict=True))
         rate = weighted / total if total else sum(float(r or 0.0) for r in rates) / len(rates)
         return {

@@ -129,7 +129,7 @@ def portfolio_positions(raw: Any) -> list[dict[str, Any]] | None:
 
 
 def _check(mirror: Any) -> list[dict[str, Any]] | None:
-    from app.broker.etoro_live_close_orders import asked, asked_for, drop_ended, sell
+    from app.broker.etoro_live_close_orders import asked, asked_for, follow_unwanted, sell
     from app.broker.etoro_live_mirror import client_problem
 
     from app.broker.etoro_live_spy_reserve import RESERVE_SYMBOL, reserve_instrument_id
@@ -185,8 +185,9 @@ def _check(mirror: Any) -> list[dict[str, Any]] | None:
             marks[symbol] = {"rate": rate, "at": utc_now().isoformat()}
         if rate is None or rate > float(info["stop"]):
             remaining[symbol] = info
-            if rate is not None:  # above its stop again: a sale that failed is no longer wanted
-                drop_ended(mirror, [p.get("positionID") for p in held], why="bot_backup_stop")
+            if rate is not None:  # above its stop: a sale sent earlier is no longer wanted
+                ids = [p["positionID"] for p in held if p.get("positionID")]
+                follow_unwanted(mirror, ids, symbol=symbol, why="bot_backup_stop")
             continue
         record = {"symbol": symbol, "rate": rate, "stop": info["stop"], "position_ids": []}
         try:
@@ -241,10 +242,12 @@ def _check(mirror: Any) -> list[dict[str, Any]] | None:
 
 def _report_closed(mirror: Any, record: dict[str, Any]) -> dict[str, Any]:
     mirror.logs.log("etoro_live_backup_stop_closed", record)
-    mirror._notify(
-        f"{REAL_MONEY} the bot's backup stop closed {record['symbol']} at about "
-        f"{float(record['rate'] or 0.0):,.2f} (stop {float(record['stop']):,.2f})."
-    )
+    symbol, rate, stop = record["symbol"], float(record["rate"] or 0.0), float(record["stop"])
+    if rate > stop:  # it waited, and the price moved: eToro's own target may have been first
+        text = f"{symbol} is sold; the price is about {rate:,.2f} now. Its backup stop ({stop:,.2f}) had asked for the sale."
+    else:
+        text = f"the bot's backup stop closed {symbol} at about {rate:,.2f} (stop {stop:,.2f})."
+    mirror._notify(f"{REAL_MONEY} {text}")
     return record
 
 

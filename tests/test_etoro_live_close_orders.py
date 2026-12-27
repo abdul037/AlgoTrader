@@ -273,13 +273,67 @@ def test_a_failed_stop_sale_is_forgotten_when_the_price_recovers(tmp_path, clock
     run_live_checks(mirror, None)
     client.rates["AAPL"] = 97.0  # back above the stop before it was sold again
     _tick(clock, lambda: run_live_checks(mirror, None))
-    assert _orders(mirror) == {} and client.closed == [(7, 1001)]
+    assert _orders(mirror)["7"]["dead"] and client.closed == [(7, 1001)]
+    assert "no longer needed" in notes.sent[0] and len(notes.sent) == 1
     client.rates["AAPL"] = 110.5  # eToro's own target closes it days later
     client.settle()
     _history(client, {"closeRate": 110.0, "units": 10.0, "netProfit": 100.0})
     _tick(clock, lambda: run_live_checks(mirror, None), minutes=2_000)
     assert (_card(mirror)["exit_reason"], _card(mirror)["pnl_usd"]) == ("target", 100.0)
-    assert not any("backup stop" in note for note in notes.sent)
+    assert not any("backup stop closed" in note for note in notes.sent)
+
+
+def test_failures_still_count_when_the_price_moves_around_the_stop(tmp_path, clock) -> None:
+    mirror, client, _, notes, _ = _setup(tmp_path)
+    client.status = 4
+    for _ in range(30):  # under the stop, then over it, minute by minute
+        client.rates["AAPL"] = 94.0
+        _tick(clock, lambda: check_backup_stops(mirror))
+        client.rates["AAPL"] = 96.0
+        _tick(clock, lambda: check_backup_stops(mirror))
+    assert "sale_not_going_through:AAPL" in mirror.state.get(HALTED_KEY) and 2 <= len(notes.sent) <= 4
+
+
+def test_a_dead_stop_sale_does_not_make_the_kill_switch_sell(tmp_path, clock) -> None:
+    """A safety flatten on paper leaves the real trade alone; only a sale still alive goes on."""
+
+    mirror, client, paper, _, _ = _setup(tmp_path)
+    client.status = None  # the lookup is refused
+    run_live_checks(mirror, None)  # paper is seen; the stop's sale is accepted, and dies
+    client.rates["AAPL"] = 103.0
+    _tick(clock, lambda: run_live_checks(mirror, None), times=UNCONFIRMED_MINUTES + 1)
+    paper["held"] = set()
+    mirror.state.set(KILL_SWITCH_KEY, "true")
+    _tick(clock, lambda: run_live_checks(mirror, None), times=4)
+    assert client.closed == [(7, 1001)] and _card(mirror)["exit_copy"] == "detached"
+
+
+def test_a_stuck_order_ages_while_the_price_is_above_the_stop(tmp_path, clock) -> None:
+    mirror, client, _, _, _ = _setup(tmp_path)
+    check_backup_stops(mirror)
+    client.rates["AAPL"] = 97.0
+    _tick(clock, lambda: check_backup_stops(mirror), times=STUCK_MINUTES + 1)
+    assert client.closed == [(7, 1001)]
+    client.rates["AAPL"] = 94.0  # falls again: sold in that very minute
+    _tick(clock, lambda: check_backup_stops(mirror))
+    assert client.closed == [(7, 1001)] * 2
+
+
+def test_a_late_history_corrects_the_reason_too(tmp_path, clock) -> None:
+    mirror, client, _, notes, _ = _setup(tmp_path)
+    _opened_days_ago(mirror)
+    run_live_checks(mirror, None)
+    client.rates["AAPL"] = 110.5
+    client.settle()
+    _history(client)
+    _tick(clock, lambda: run_live_checks(mirror, None))
+    assert _card(mirror)["exit_reason"] == "bot_backup_stop" and "is sold" in notes.sent[-1]
+    cards = json.loads(mirror.state.get(SCORECARD_KEY))
+    cards["e1"]["history_checked_at"] = None
+    mirror.state.set(SCORECARD_KEY, json.dumps(cards))
+    _history(client, {"closeRate": 110.0, "units": 10.0, "netProfit": 100.0})
+    update_scorecard(mirror, [])
+    assert (_card(mirror)["exit_reason"], _card(mirror)["pnl_usd"]) == ("target", 100.0)
 
 
 def test_a_waiting_stop_sale_overtaken_by_the_target_is_booked_at_the_target(tmp_path, clock) -> None:
@@ -302,7 +356,18 @@ def test_a_position_sold_in_parts_is_booked_as_their_sum(tmp_path) -> None:
         client, {"closeRate": 94.0, "units": 9.0, "netProfit": -54.0},
         {"closeRate": 80.0, "units": 1.0, "netProfit": -20.0},
     )
+    cards = json.loads(mirror.state.get(SCORECARD_KEY))
+    cards["e1"]["units"] = 10.0
+    mirror.state.set(SCORECARD_KEY, json.dumps(cards))
+    both = client.fetch_trade_history()
+    client.fetch_trade_history = lambda *a, **k: both[:1]  # the second part is listed later
     update_scorecard(mirror, check_backup_stops(mirror))
+    cards = json.loads(mirror.state.get(SCORECARD_KEY))
+    assert cards["e1"]["close_rate_source"] == "bot_backup_stop"
+    cards["e1"]["history_checked_at"] = None
+    mirror.state.set(SCORECARD_KEY, json.dumps(cards))
+    client.fetch_trade_history = lambda *a, **k: both
+    update_scorecard(mirror, [])
     card = _card(mirror)
     assert (card["pnl_usd"], card["etoro_net_profit_usd"], card["exit_reason"]) == (-74.0, -74.0, "bot_backup_stop")
 

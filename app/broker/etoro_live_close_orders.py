@@ -54,7 +54,7 @@ def sell(
     ids = [int(i) for i in position_ids]
     before = {i: order for i in ids if (order := _load(mirror).get(str(i)))}
     # The orders are read before the list, so the list is always the newer of the two.
-    ended = {i: _ended(mirror, i, order) for i, order in before.items()}
+    ended = {i: _ended(mirror, i, order) for i, order in before.items() if not order.get("dead")}
     if before:
         listed = _listed(mirror.client)
         if listed is None:
@@ -64,10 +64,13 @@ def sell(
     for position_id in ids:
         failed = 0
         if position_id in before:
-            what = ended[position_id]
-            if what is None or _market_shut(mirror):  # nothing sells before the open anyway
+            what = ended.get(position_id)
+            dead = before[position_id].get("dead")  # told already, by ``follow_unwanted``
+            if (what is None and not dead) or _market_shut(mirror):  # nothing sells before the open
                 continue
-            failed = _sale_failed(mirror, position_id, symbol, what)
+            failed = int(before[position_id].get("failed") or 0)
+            if what is not None:
+                failed = _sale_failed(mirror, position_id, symbol, what)
         try:
             answer = mirror.client.close_position_by_id(position_id, int(instrument_id))
             raise_if_refused(answer)
@@ -111,12 +114,12 @@ def first_notice(mirror: Any, symbol: str) -> bool:
 
 
 def asked(mirror: Any, position_ids: Any) -> dict[str, Any] | None:
-    """The bot's own recent sale of any of these positions, or None."""
+    """The bot's own recent sale of any of these positions that can still go through, or None."""
 
     orders, since = _load(mirror), _cutoff()
     for position_id in position_ids or []:
         order = orders.get(str(position_id))
-        if order and str(order.get("sent_at") or "") > since:
+        if order and not order.get("dead") and str(order.get("sent_at") or "") > since:
             return order
     return None
 
@@ -128,7 +131,7 @@ def asked_for(mirror: Any, instrument_id: int, *, why: str, since: str) -> dict[
     found = {
         position_id: order for position_id, order in _load(mirror).items()
         if order.get("instrument_id") == int(instrument_id) and order.get("why") == why
-        and str(order.get("sent_at") or "") >= since
+        and str(order.get("sent_at") or "") >= since and not order.get("dead")
     }
     if not found:
         return None
@@ -142,15 +145,20 @@ def drop(mirror: Any, position_ids: Any) -> None:
         _save(mirror, kept)
 
 
-def drop_ended(mirror: Any, position_ids: Any, *, why: str) -> None:
-    """Forget a sale for ``why`` that came to nothing, once it is no longer wanted: whatever closes
-    the position later is then not taken for it."""
+def follow_unwanted(mirror: Any, position_ids: Any, *, symbol: str, why: str) -> None:
+    """Follow a sale for ``why`` that is no longer wanted (the price is back above the stop, or
+    paper holds the share again). When it comes to nothing the operator is told and it is marked
+    dead: whatever closes the position later is not taken for it, and its failures still count."""
 
     orders = _load(mirror)
     for position_id in position_ids:
         order = orders.get(str(position_id))
-        if order and order.get("why") == why and _status(mirror, order) in _ENDED:
-            drop(mirror, [position_id])
+        if not order or order.get("why") != why or order.get("dead"):
+            continue
+        what = _ended(mirror, int(position_id), order)
+        if what is not None:
+            _sale_failed(mirror, int(position_id), symbol, what, wanted=False)
+            _put(mirror, int(position_id), {**_load(mirror)[str(position_id)], "dead": True})
 
 
 def _status(mirror: Any, order: dict[str, Any]) -> int:
@@ -196,7 +204,9 @@ def _ended(mirror: Any, position_id: int, order: dict[str, Any]) -> str | None:
     return None
 
 
-def _sale_failed(mirror: Any, position_id: int, symbol: str, what: str) -> int:
+def _sale_failed(
+    mirror: Any, position_id: int, symbol: str, what: str, *, wanted: bool = True
+) -> int:
     """Tell the operator that a sale came to nothing (hourly), and from the second one in a row
     on halt new trades. Returns how many have failed in a row."""
 
@@ -211,7 +221,8 @@ def _sale_failed(mirror: Any, position_id: int, symbol: str, what: str) -> int:
     elif first:
         mirror._notify(
             f"{REAL_MONEY} the sale of {symbol} didn't go through: eToro {what}. "
-            "Its stop stays in place and I'm selling what is left now."
+            "Its stop stays in place"
+            + (" and I'm selling what is left now." if wanted else "; the sale is no longer needed.")
         )
     return failed
 

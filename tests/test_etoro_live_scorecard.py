@@ -306,7 +306,7 @@ def test_a_partly_closed_trade_waits_for_all_its_positions(tmp_path) -> None:
     client.history = [_closed(95.0)]  # position 8 is not in the history
     assert update_scorecard(mirror) == 1
     assert _cards(mirror)["e1"]["close_rate_source"] == "rate_when_seen_closed"
-    client.history = [_closed(95.0, units=3.0), _closed(96.0, units=1.0, position_id=8)]
+    client.history = [_closed(95.0, units=7.4625), _closed(96.0, units=2.4875, position_id=8)]
     cards = _cards(mirror)
     cards["e1"]["history_checked_at"] = (utc_now() - timedelta(minutes=16)).isoformat()
     mirror.state.set(SCORECARD_KEY, json.dumps(cards))

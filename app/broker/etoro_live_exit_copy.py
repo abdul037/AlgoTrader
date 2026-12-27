@@ -103,7 +103,7 @@ def copy_paper_exits(mirror: Any, skip_symbols: set[str] | None = None) -> list[
     """Close eToro positions whose paper position has gone flat. Returns the closes."""
 
     from app.broker.etoro_live_backup_stop import _lock, forget_stop, fresh_rate
-    from app.broker.etoro_live_close_orders import asked, drop, drop_ended
+    from app.broker.etoro_live_close_orders import asked, drop, follow_unwanted
     from app.broker.etoro_live_mirror import client_problem
     from app.broker.etoro_live_scorecard import _load, _mark_closed, _save
 
@@ -133,7 +133,7 @@ def copy_paper_exits(mirror: Any, skip_symbols: set[str] | None = None) -> list[
             if symbol in held:
                 trade["paper_seen"] = True
                 trade["paper_flat_reads"] = 0
-                drop_ended(mirror, trade["position_ids"], why="paper_exit")
+                follow_unwanted(mirror, trade["position_ids"], symbol=symbol, why="paper_exit")
                 continue
             if not trade.get("paper_seen") or symbol in skip:
                 continue
