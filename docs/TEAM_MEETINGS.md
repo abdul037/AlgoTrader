@@ -20,6 +20,34 @@ before; and on the day a test result lands. The members cannot join a call: they
 Every meeting shows three lines first (Noor): the operator's real dollars against SPY; ideas tested,
 passed and running; the next date and any decision needed.
 
+## 2026-12-27 (Sun)
+
+- **Real money:** the copy is worth $981 of the $1,000 put in (-1.9% since 11-04; SPY -3.6%). Week of
+  12-21 to 12-24: about +$13 (+1.4%; SPY +1.8%), no trade.
+- **Ideas:** 12 tested, none passed, none running. Omar and Ravi: none worth a test on data we hold or
+  can read freely.
+- **Next date:** Sun 01-03, the next meeting. No decision is needed from the operator before it, only
+  Telegram.
+
+| Name | Update | Vote until 02-26 | The idle cash (about $298) |
+|---|---|---|---|
+| Noor | Twelve ideas tested, none passed, no date for strategy profits can be given | A, and price one paid source that includes failed companies | short-Treasury fund, if it needs no new code |
+| Omar | Looked for a free-data idea, found none good enough. Nearest: stocks removed from the S&P 500, held 12 months, 3% | no test | to be decided next |
+| Lina | The cash is why the copy fell less than SPY. While most of SPY is below cost, cash pays for trades | A | leave it until 02-26 |
+| Ravi | The stock list was made in 2026 and leaves out failed companies, so a good result could be false. At least 16 ideas counted with November's: the mark should be 3 errors, not 2.7 | no test | - |
+| Sami | The safety fixes are live. Open: confirm each order with eToro afterwards; alerts reach nobody | A | - |
+
+A = no test unless new free data that includes failed companies turns up, with one look for it a week.
+
+- **Agreed:** A. Nobody votes to test the 3% idea: a pass would more likely be luck than an edge.
+- **They disagree on the cash:** a short-Treasury fund would add about $10 a year (Lina: $1 by 02-26) and
+  needs a code change, so Noor's own condition is not met. It stays as cash until 02-26.
+- **Paid data (Noor's addition), priced the same morning:** Norgate's US prices with failed companies
+  cost about $360 to $790 a year, depending on the plan and the listing read. The most a passing idea
+  was reckoned to earn at this size is $24 a year, so it is not worth buying; paid data stays stopped.
+- **To do now (Sami):** after a sale eToro accepts, keep the stop until the position has left eToro's
+  list. The PYPL position is real money today, so this does not wait for a strategy.
+
 ## 2026-12-26 (Sat), first meeting
 
 - **Real money:** the copy is worth about $979 of the $1,000 put in. SPY fell 3.8% from its 10-02

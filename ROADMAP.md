@@ -202,10 +202,9 @@ steps, leverage last.
 | Done 12-26 | Candidate 12, and the trades of the small real-money trial: both **failed** on past prices | - |
 | Until 02-26 | The operator's $1,000 copy stays as it is: about $580 SPY, $100 PYPL, $300 cash | - |
 | Skipped 12-26 | Ideas 13 (insider buying) and 14 (activist stakes): both need the filings on the SEC's site, which refuses automated readers without a contact address, and the operator chose to skip that ("Can we skip this"). Not to be raised again unless they do | - |
-| Sun 12-27, team meeting | Omar and Ravi each name the next idea, using only data we already hold or can read freely without giving an address | one is worth a test; if none is, say so plainly |
-| By Mon 01-04 | ONE version of it written down and its events counted, WITHOUT looking at any result | enough events for a fair test, and at most 10% without prices (companies since delisted) |
-| By Fri 01-08 | Rule and mark written down, reviewed, then the test. Mark: at least +0.33% a trade over the average eligible stock after costs, 2.7 errors above zero, and above zero in the held-back years | it passes both |
-| By Fri 01-15 | The same for a second idea, if the meeting names one | it passes both |
+| Sun 12-27, team meeting | Omar and Ravi: no idea is worth a test on data we hold or can read freely (the stock list leaves out failed companies; the nearest idea gets 3%). Vote: no test unless new free data with failed companies turns up; one look for it each week, reported at the Sunday meeting | such data turns up |
+| Within a week of that | ONE version of it written down and its events counted, WITHOUT looking at any result | enough events for a fair test, and at most 10% without prices (companies since delisted) |
+| The week after | Rule and mark written down, reviewed, then the test. Mark: at least +0.33% a trade over the average eligible stock after costs, 3 errors above zero (Ravi 12-27: at least 16 ideas tried, not 12), and above zero in the held-back years | it passes both |
 | From a pass | Practice money: shows fills, costs and faults, not an edge | orders fill at the prices the test assumed, and the approved rule of 2026-11-01: 3 closed practice trades, up in total |
 | Mid-February at the earliest with holds of a month, mid-March with two (corrected the same evening: this said 01-29, which would set that rule aside) | Real money at 1x: about $100 of the operator's money a trade, two at a time, about $5 lost at a stop, permanent stop at about -$20 | the items below, and the operator's yes |
 | Fri 02-26 | Checkpoint: one proven strategy, or a plain "none" and a decision on the idle cash | the operator decides |
