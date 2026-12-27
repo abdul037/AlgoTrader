@@ -92,6 +92,22 @@ On "Within 3 years":
 - **Checked by the chair:** eToro lets a copy be ended with the positions kept, so ending it need not sell SPY
   at a loss (its help pages; not tried).
 
+On the new main aim, leverage in both directions, and the operator's goal of 30% on the invested amount
+($1,000 put in, so $1,300; $981 on the day, so +$319). The chair's figures from every 12-month stretch of SPY
+since 1993, the SPY kept and the $298 in the S&P 500 at eToro's overnight fee: 2x reaches it in 9% of years,
+5x in 26% (the $298 all gone in 22%), 10x in 36% (all gone in 42%); as cash in none.
+
+| Name | The plan they give |
+|---|---|
+| Noor | 30% in a year is not a fair goal; the best idea exactly as published gives the copy about 12%. This week the test, January practice money if it passes, by 02-26 a yes or no on real money. First milestone: back to $1,000 |
+| Omar | only candidate 14, long and short, closed by 16:00 New York; no fixed profit target. About $100, lose at most about $20. At $1,300 stop the leverage and take the profit. Under 1 in 10 for 30% in a year |
+| Lina | SPY kept, the cash in short Treasuries after February: about $1,300 in four years at SPY's average. After three years 40% of past stretches were at $1,300 or more and 15% below $1,000 (re-computed by the chair). $100 at most for a faster route |
+| Sami | whatever the plan: $100 put in, $280 in all leveraged positions together, $10 lost in a day ends the day, -$20 ends it for good, never overnight, never 10x. Before real money: eToro's own stop in every order, a backup stop that understands shorts, a check that all is closed at 16:00, 30 practice trades ahead |
+| Ravi | building the test of candidate 14; view follows with it |
+
+- **Dropped:** candidate 13 (the mix on 1975 to 1992): no free month-end gold series that may be used, so by its
+  written rule there is no test.
+
 ## 2026-12-26 (Sat), first meeting
 
 - **Real money:** the copy is worth about $979 of the $1,000 put in. SPY fell 3.8% from its 10-02

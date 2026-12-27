@@ -153,7 +153,15 @@ without explicit operator sign-off recorded here.
     7,668 trades in 17 years), about what I charge here for eToro. So after costs I expect about zero, and
     put a pass at about 1 in 10. It is still the best fit to the operator's aim that we have not tested.
 - **Candidate 13 is put behind candidate 14:** the mix is out for money needed within 3 years, so its result
-  decides nothing now. Its rule stays as written.
+  decides nothing now. Its rule stays as written. **Closed the same hour, no test:** Ravi built it (`41fbecb`,
+  not run) and found no free month-end London gold series that may be used (the bullion association refuses
+  automated readers; the Bank of England's robots.txt bars its data path), and the rule says no test then.
+- **The operator's goal: "i need to make 30% profit from the invested amount"** ($1,000 put in, so $1,300;
+  $981 now). The five plans and the odds are in `docs/TEAM_MEETINGS.md`. No limit is loosened for it. Sami's
+  limits for any leveraged real money, in the operator's dollars, tighter than those of 11-10: $100 put in,
+  $280 in all positions together, $10 a day, -$20 for good, never overnight, never 10x.
+- **To check on Monday in the session:** eToro's real spread on SPX500 and NSDQ100 (a reading is set for
+  15:05 UTC and with each hourly check), because the cost decides candidate 14.
 
 ## 2026-12-26 (Sat) — the week's end, and two corrections
 
