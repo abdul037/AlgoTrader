@@ -173,6 +173,15 @@ without explicit operator sign-off recorded here.
   - The prices come through one new private page of the bot, `/scorecard/minute-prices` (read only, one past
     month at a time, never from an hour before the open to the close; branch `claude/wip-minute-prices`).
     It needs a deploy, so the operator's yes.
+  - **Settled before any price is read** (Ravi's readings 13 to 17, code `8f3a870`, 48 tests): dividend mornings
+    stay as traded, so the drop counts as an overnight gap (about four days a year); the four halted days of March 2020 fall
+    to the 10-minute rule and are skipped; 09:30 and 16:00 are the first and last minute bars, not the auction
+    prices; a morning more than 25% from the last close stops the run. The day's average price is each minute's
+    (high + low + close) / 3 weighted by its volume. SPY's test years lie inside the paper's sample, and Ravi saw that
+    the paper also reports a good Nasdaq result; the held-back years weigh most.
+  - The price page `43d29f8`: full suite 2,510 passed, 7 skipped, 0 failed; Sami's review: safe with the market shut,
+    two low findings (the key is in the web server's log like the other scorecard pages; a hung Alpaca call keeps
+    the page refusing until a restart). To be called at most once every 5 seconds. Waits for the operator's yes.
 - **To check on Monday in the session:** eToro's real spread on SPX500 and NSDQ100 (a reading is set for
   15:05 UTC and with each hourly check), because the cost decides candidate 14.
 
