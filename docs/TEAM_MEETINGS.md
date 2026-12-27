@@ -55,6 +55,18 @@ The goal is $1,300 by 2027-12-27. The odds of each choice are in OPS_LOG, 2026-1
 - **If B or C:** built, reviewed and live the same Sunday, market shut; first purchase Mon 01-04 in the session.
 - **Also:** eToro's index spread read on 12-28; whether Telegram is on (the operator adds four settings in Railway).
 
+## Progress and plan, 2026-12-27 evening (operator: "what are their work progress now and what's the ahead plan with actions and impact")
+
+13 ideas tested, none passed. Impact is on the operator's own money.
+
+| Name | Done | Next | Impact |
+|---|---|---|---|
+| Noor | 13 ideas followed to a clear yes or no; paid data priced ($360 to $790 a year, not worth it) | Sun 01-03: progress towards $1,300 and any useful free data | none by itself |
+| Omar | no leveraged trade ready | by Sun 01-03: PayPal's official earnings date; the operator then decides, close before it (Omar's vote) or hold. Mon 12-28: price and fee of the SPY purchase | avoids a jump past PayPal's stop, which limits the loss from here to about $10 |
+| Lina | the $298 is settled; SPY sold in profit only | Sun 01-31: January against the estimate of +$5 | none by itself. $981 after a year: middle about $1,090, one in ten below about $890 or above about $1,212 |
+| Ravi | candidate 14 built and closed; candidate 13 had no usable data | weekly to 02-26, with Omar: free prices that include failed companies; Sundays: odds of $1,300 | $0 unless an idea then passes; odds today 2 to 3 in 100 |
+| Sami | stops checked every minute and kept until a sale is finished; the SPY change reviewed | Mon 12-28: the SPY purchase checked. The operator: four phone-alert settings in Railway before 18:30 Dubai | today a failed sale or a stopped bot reaches nobody. SPY has no stop: a 20% fall costs about $150 |
+
 ## 2026-12-27 (Sun)
 
 - **Real money:** the copy is worth $981 of the $1,000 put in (-1.9% since 11-04; SPY -3.6%). Week of
