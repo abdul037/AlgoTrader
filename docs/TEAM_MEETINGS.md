@@ -67,6 +67,11 @@ The goal is $1,300 by 2027-12-27. The odds of each choice are in OPS_LOG, 2026-1
 - **Phone alerts: skipped by the operator on 12-27 ("let's skip telegram for now").** Not on the agenda; raised again only
   when a leverage trade with real money is close.
 
+- **The road to leverage, honestly:** 26 practice trades since 11-10 over 17 keys, at most 3 for one key, 30 needed; and eToro's
+  nightly fee is 8.7% (index) to 10.5% (SPY) a year of the whole position, not 5.5%. Each of you: does the practice lane still
+  serve the goal, and what should replace it? One answer each, with a dollar figure. (The operator skipped a single unproven
+  leverage trade on 12-27: it loses on average.)
+
 ## Progress and plan, 2026-12-27 evening (operator: "what are their work progress now and what's the ahead plan with actions and impact")
 
 13 ideas tested, none passed. Impact is on the operator's own money.

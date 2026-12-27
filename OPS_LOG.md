@@ -340,6 +340,8 @@ without explicit operator sign-off recorded here.
     Same test with those: SPY won 43%, average **-$3.9** of the operator's money; the index 48%, **-$1.6** (since 2010: 47% and -$2.3;
     52% and -$0.1). About one in ten still lost $26 or more, worst -$58. Shorts: 25% and 28% won, -$10.7 and -$9.3.
     **The yes is not used. Put to the operator again with the right figures; nothing is built or placed.**
+    **Operator, with the right figures: "Skip this trade".** Closed: nothing was built or bought, the 11-10 proof rule stands as it was.
+    Do not offer it again unless the fees or the odds change.
   - For any version: SPY itself would mix with the SPY reserve (same instrument), so it would have to be the index (SPX500), and whether
     AlgoBot's own account may trade that at 5x is not checked (the quotes are for the operator's account).
 
