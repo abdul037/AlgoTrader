@@ -72,7 +72,7 @@ A live round on the operator's request ("no, i need the meeting now"), 08:45 UTC
 | Name | Says | Asks |
 |---|---|---|
 | Ravi (answered: "Accept steadier") | about 2 in 100 (estimate) that the search finds a strategy worth real money by 02-26; looks this week for free prices that include failed companies | would you take a strategy that earns a little less than SPY but falls much less in bad years? |
-| Lina | from $981: about $865 after a normal bad year, about $757 after one like 2008 (estimates; nearly all of it SPY) | when might you need this money back? |
+| Lina (answered: "Within 3 years") | from $981: about $865 after a normal bad year, about $757 after one like 2008 (estimates; nearly all of it SPY) | when might you need this money back? |
 | Omar | watches PYPL first on Monday, then the four practice trades, which are all technology-related | hold PYPL through its next results, or close it before? |
 | Sami | worries most about a sale eToro accepts but does not finish while alerts reach nobody; follows the first real sale to its end | can you close a stuck sale yourself between 18:30 and 01:00 Dubai? |
 | Noor | the price of one paid data source by 01-03 (already found that morning: about $360 to $790 a year) | what is the most you would pay for data? |

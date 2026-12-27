@@ -85,6 +85,12 @@ without explicit operator sign-off recorded here.
     only (the $581 in SPY stays). A fail closes the four-part mix. No setting, trade or real money
     changes either way.
 
+- **The operator may need this money back "Within 3 years"** (in the meeting, to Lina's question). It bears
+  on the cash (02-26) and on the SPY held, which is never sold at a loss. SPY's own past, month-ends 1993-01
+  to 2026-11, dividends in (candidate 10's prices, read before): of 371 three-year stretches 16% ended below
+  their start, the worst -41% (from 2000-03); the longest wait to be back at the start was 75 months (from
+  2000-08); in 97% it was back at the start at least once within the three years. No rule changed by this.
+
 ## 2026-12-26 (Sat) — the week's end, and two corrections
 
 - **12-24 14:32 UTC:** the PAPER NFLX short of 12-01 (`trend_following` 1d, main lane) closed at
