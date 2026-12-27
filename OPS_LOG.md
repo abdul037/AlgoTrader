@@ -255,6 +255,16 @@ without explicit operator sign-off recorded here.
     - Checked by a separate short script of mine from the same files: all held-back figures at 1x the same; test years within
       0.11 basis points a day (it treats 1 to 3 days differently).
     - The held-back years of SPY's and QQQ's minutes are now read once. A later idea on them has to say so.
+- **After candidate 14: no leverage idea worth a test today.** Omar: none (weeks-long holding pays eToro's overnight fee on the
+  whole position; within the day would be a retune; the gain before Fed meetings reportedly went after 2015; single-stock shorts
+  cannot be tested fairly without failed companies). Ravi: one, at about 10%: the S&P 500 against month-end rebalancing, both ways
+  (Harvey, Mazzoleni, Melone, NBER 33554). **Not tested (chair):** 12 trades a year, so 30 practice trades take 2.5 years; it
+  holds overnight, which Sami's limits forbid; Ravi expects 2% to 6% a year at 1x and needs 4.3% to tell it from luck. So a pass
+  would not bring leverage inside the time the operator has. It stays on the list. The weekly look for new free data goes on.
+- **How often $981 became $1,300, from SPY's month-ends since 1993** (dividends in, overlapping stretches, so few separate ones;
+  PayPal counted as cash; taxes and fees left out). SPY $581 kept, about $400 idle: 1 year 0%, 2 years 13%, 3 years 33%, 4 years 56%;
+  under $1,000 after 3 years 18%, worst $741. The $400 at 3.5% a year: 3 years 42%, 4 years 65%. All of it in SPY: 1 year 7%,
+  2 years 42%, 3 years 68%; under $1,000 after 3 years 17%, worst $576. For the cash decision of 02-26.
 - **To check on Monday in the session:** eToro's real spread on SPX500 and NSDQ100 (a reading is set for
   15:05 UTC and with each hourly check), because the cost decides candidate 14.
 
