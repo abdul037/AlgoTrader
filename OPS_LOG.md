@@ -182,6 +182,29 @@ without explicit operator sign-off recorded here.
   - The price page `43d29f8`: full suite 2,510 passed, 7 skipped, 0 failed; Sami's review: safe with the market shut,
     two low findings (the key is in the web server's log like the other scorecard pages; a hung Alpaca call keeps
     the page refusing until a restart). To be called at most once every 5 seconds. Waits for the operator's yes.
+  - **Independent review of `8f3a870`** (made-up prices only): ready to run. The reviewer's own version agreed on 21,957
+    trades and 17,903 days; no look-ahead, and the test step opens no held-back file. Three findings, all taken:
+    1. The bad-price check read closes only and never the last bar, though trades fill on opens and end at the last
+       close. It is to cover every price a trade can use.
+    2. Skipping the four halted days of March 2020 would drop the paper's worst day at 1x (18 March, -4.0%) and so
+       flatter the result. **Changed: these four days (9, 12, 16, 18 March 2020) count**, the halted minutes not as
+       missing. This corrects the line above.
+    3. The paper's 7,668 trades look like single orders, not round trips (the reviewer's inference). Its gain before costs is
+       then about 4.7 basis points a round trip, not 2.5, so my forecast of "about zero after costs" was too low.
+  - **The mark is changed, before any price is read: the test years need 2 errors above zero, not 3.** The rest stays
+    (worst fall at most 25% in both periods; held back above zero and at least half the return per unit of risk).
+    Reason: with 7.9 test years, 3 errors would refuse the strategy most of the time even if the paper is right. On made-up
+    prices, at 2.5 basis points a round trip, at least one of the four tries passes both periods:
+
+    | true gain before costs, a round trip | 3 errors | 2 errors |
+    |---|---|---|
+    | none | 0 of 8,000 | 0 of 8,000 |
+    | about 2.4 bp (breaks even) | 0.01% | 0.9% |
+    | about 4.6 bp (the paper's, as read above) | 5% to 14% | 27% to 41% |
+    | about 7 bp | 85% | 93% |
+
+    So a pass says something, and a fail does not show that the paper is wrong. A pass still opens practice trading only;
+    real money keeps its own conditions (30 closed practice trades ahead after costs, and the operator's yes).
 - **To check on Monday in the session:** eToro's real spread on SPX500 and NSDQ100 (a reading is set for
   15:05 UTC and with each hourly check), because the cost decides candidate 14.
 
