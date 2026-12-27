@@ -1,6 +1,7 @@
 # Cutting the bot's running costs (written 2026-12-27, operator: "start the cost cutting plan now, not Sunday")
 
-Nothing here has been changed yet. Every step marked **YES** waits for the operator.
+**The operator said yes on 12-27 ("Move the database")** to: a new database on their Railway account, everything needed copied across and the bot
+restarted, on Fri 01-01, if Sami approves. Closing the old database is a separate yes, not given yet. Nothing has been moved.
 
 ## What the bot costs now
 
@@ -17,9 +18,10 @@ Not visible from here and not counted: the operator's Claude plan and any Vercel
 ## Measured facts that decide where the database can go
 
 - It sends the bot about 4.2 GB a day (129 GB a month), weekends too: 1.5 to 6.5 MB every minute.
-- Rows: backtests 1,556,668; run_logs 571,087; scan_decisions 310,781; reconciliation_runs 76,118; the rest small. Size not
-  read (needs the operator's yes); 2 to 4 GB expected.
-- Likely the largest read: `BacktestRepository.get_latest_summary` fetches 25 rows with every past trade (`trades_json`) and uses one.
+- Size, read 12-27: **3.61 GB** (backtests 1,580 MB, alert_history 680, scan_decisions 553, run_logs 331, portfolio_snapshots 291).
+- It grows by about 0.6 GB a month (estimate). **Railway's plan allows 5 GB a disk: copied whole, it would be full in about two months.**
+- The largest reads are the newest 2,000 backtest results, asked for about 490 times a day; the answers take little processor time.
+- No files are kept in the Supabase bucket; no triggers or policies; Postgres 17.6.
 - The database is in Sydney, the bot in San Francisco: every question crosses the Pacific.
 
 ## The choices
@@ -33,15 +35,17 @@ Not visible from here and not counted: the operator's Claude plan and any Vercel
 
 ## The move (US market shut Fri 01-01 to Mon 01-04, 14:30 UTC)
 
-1. **YES** Read the database's size and largest tables (read only).
-2. Before the day: make the 25-row read fetch one row's trades only; test; deploy outside the US session.
-3. **YES** Create Postgres 17 in the bot's Railway project, same region, disk limit 5 GB.
-4. Rehearse: copy once while the bot runs, compare row counts for every table, start a second copy of the bot's tests against it.
-5. On the day: stop the bot, copy everything, compare counts and the real-money keys, point the bot at the new database by reference
-   (no password is read or shown), start it.
-6. Check: health, guard every minute, stops, PayPal and SPY cards, scorecard, a day of bills.
-7. Keep the old database untouched for 14 days as the way back.
-8. **YES** Only then close the old one. The saving starts here.
+1. Done 12-27: size and largest tables read.
+2. Sami's review of this plan. No yes, no move.
+3. Build and test: the copy (small tables whole; from the big history tables the last 60 days, and for backtests also the 25 newest rows of
+   each symbol + strategy, with and without timeframe), the daily clean-up that keeps it so, and a warning at 70% of the disk.
+4. Create Postgres 17 in the bot's Railway project, same region, 5 GB, its log kept to 256 MB.
+5. Rehearse: copy once while the bot runs, compare the counts of every table, read the bot's own decisions from both.
+6. On the day: stop the bot, copy, compare counts and the real-money keys, point the bot at the new database by reference (no password is
+   read or shown), start it.
+7. Check: health, guard every minute, stops, PayPal and SPY cards, scorecard, a day of bills.
+8. Keep the old database untouched for 14 days as the way back, then make one compressed file of all of it.
+9. **YES (still to be asked)** Only then close the old one. The saving starts here.
 
 While the bot is stopped its backup stop does not run; eToro's own stop on PayPal stays, and the market is shut.
 

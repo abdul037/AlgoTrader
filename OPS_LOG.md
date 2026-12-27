@@ -407,9 +407,12 @@ without explicit operator sign-off recorded here.
 - **Cost plan started at the operator's word ("start the cost cutting plan now, not Sunday and how to make money"):** `docs/COST_PLAN.md`. The bot
   costs about $187 a year by price list and usage. Its database sends it about 4.2 GB a day and is too large for a free plan; Postgres
   next to the bot on Railway saves about $66 to $96 a year (the $120 said before left out the new database). OpenAI refuses the
-  bot's key (401), so it costs nothing. Asked: move it on Fri 01-01, if Sami's review says yes. Nothing is changed.
+  bot's key (401), so it costs nothing. **Operator: "Move the database"**, on Fri 01-01 if
+  Sami's review says yes (scheduled 08:10 Dubai); closing the old one is a separate yes. Read only, same evening: 3.61 GB, about
+  0.6 GB more a month, against Railway's 5 GB a disk, so old history is left out and cleaned daily. Nothing is changed.
 - **Income outside the market (Noor):** nothing likely to bring $300 in 2027. eToro's referral reward ($50 a friend; not for the operator's own
-  household; whether AlgoBot counts as a second account is open), then Dubai Chamber's free AI agents contest (under 1%). Paid building work
+  household; whether AlgoBot counts as a second account is open), then Dubai Chamber's free AI agents contest (under 1%; its page: open to UAE residents, registration and entries close in
+  January 2027). Paid building work
   needs a permit costing more than it would likely earn; the eToro API terms bar use for others without approval; Popular Investor
   is not open to AlgoBot's kind of account. eToro's own pages refused a direct download and Noor read them through a web reader: not
   to be repeated, and those terms count only once the operator has seen them in the app.
