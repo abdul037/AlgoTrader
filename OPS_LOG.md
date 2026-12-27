@@ -362,7 +362,12 @@ without explicit operator sign-off recorded here.
   - **Lina: 30% dividend tax confirmed** on AlgoBot's own PayPal dividend ($0.14 a share, $2.54 due, $1.78 paid 12-24); about $2.50 a
     year on $761 of SPY. An Irish fund (CSPX.L) would save about $0.35 a year on the new $180: not worth it. **No interest** on client
     money by eToro's UAE terms, 14.5; the Club offer starts at $10,000.
-  - Ravi, the daily keys with eToro's right fees: running.
+  - **Ravi, the 17 daily keys with eToro's right fees: no change to the gate.** As the gate reads them (cut at 14 days) no key is
+    positive beyond its error and the right fees lower 15 of 17; nearest `connors_rsi2_reversion`, -0.018R to -0.023R (error 0.033).
+    Held to their natural end seven keys clear zero by more than 3 errors (e.g. `regime_aligned_trend_continuation` +0.115R to
+    +0.297R, error 0.061), but none beats holding the same stock, even without fees: about $22 to $34 a year on $298 of the
+    operator's money against about $28 in SPY. Shorts: all six keys lose, -0.29R or worse. Estimates: the fee change was measured on
+    14 stocks, test years only, and added to the published results. Closes the question left for 01-03; the gate stays as it is.
 
 ## 2026-12-26 (Sat) — the week's end, and two corrections
 
