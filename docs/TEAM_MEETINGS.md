@@ -64,6 +64,9 @@ The goal is $1,300 by 2027-12-27. The odds of each choice are in OPS_LOG, 2026-1
   people already joining, said openly that it is paid, nothing posted in public.
 - **PayPal:** the operator's answer on selling Mon 02-01, only if not at a loss, if not given before.
 
+- **Phone alerts: skipped by the operator on 12-27 ("let's skip telegram for now").** Not on the agenda; raised again only
+  when a leverage trade with real money is close.
+
 ## Progress and plan, 2026-12-27 evening (operator: "what are their work progress now and what's the ahead plan with actions and impact")
 
 13 ideas tested, none passed. Impact is on the operator's own money.

@@ -310,6 +310,8 @@ without explicit operator sign-off recorded here.
     shut; 2,531 passed, 7 skipped, 0 failed; Sami: safe, yes. One `workflow_cadence` timeout in the old copy as it shut down,
     the known kind. The steps went to the operator the same evening. Three settings are enough: without a webhook secret the
     live build lets nobody in. To do once they are set: check the restart, and that no "Telegram refused" line is in the log.
+  - **Operator, the same evening: "let's skip telegram for now".** Do not ask for the settings again until a leverage trade with
+    real money is close; alerts should be on before the first one. Until then the hourly and daily checks report here.
   - **Ravi, one published rule that clears a higher bar: none.** 26 rules looked at, mostly abstracts and other people's retests.
     Nearest: buying weak Nasdaq closes (closed ideas 8 and 9 with another trigger, odds under 10%); TLT in each month's last
     five days (about $14 a year on $300 against $24 of eToro minimum fees); short VIX notes (nothing found after publication).
