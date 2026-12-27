@@ -404,6 +404,15 @@ without explicit operator sign-off recorded here.
     PayPal's stop in place, account unchanged (cash 2,991.98, SPY 5,975.24 at cost).
   - PayPal's report date 2027-02-02 is also in the bot's own calendar. If $58.00 has not come by Fri 01-29, ask the operator what to do.
   - New money put into the copy buys a third lot and moves the average: read it again then.
+- **Cost plan started at the operator's word ("start the cost cutting plan now, not Sunday and how to make money"):** `docs/COST_PLAN.md`. The bot
+  costs about $187 a year by price list and usage. Its database sends it about 4.2 GB a day and is too large for a free plan; Postgres
+  next to the bot on Railway saves about $66 to $96 a year (the $120 said before left out the new database). OpenAI refuses the
+  bot's key (401), so it costs nothing. Asked: move it on Fri 01-01, if Sami's review says yes. Nothing is changed.
+- **Income outside the market (Noor):** nothing likely to bring $300 in 2027. eToro's referral reward ($50 a friend; not for the operator's own
+  household; whether AlgoBot counts as a second account is open), then Dubai Chamber's free AI agents contest (under 1%). Paid building work
+  needs a permit costing more than it would likely earn; the eToro API terms bar use for others without approval; Popular Investor
+  is not open to AlgoBot's kind of account. eToro's own pages refused a direct download and Noor read them through a web reader: not
+  to be repeated, and those terms count only once the operator has seen them in the app.
 
 ## 2026-12-26 (Sat) — the week's end, and two corrections
 
