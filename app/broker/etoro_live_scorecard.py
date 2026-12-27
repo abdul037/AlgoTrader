@@ -88,6 +88,7 @@ def update_scorecard(mirror: Any, bot_closes: list[dict[str, Any]] | None = None
     """
 
     from app.broker.etoro_live_backup_stop import fresh_rate, portfolio_positions
+    from app.broker.etoro_live_close_orders import asked, drop
     from app.broker.etoro_live_mirror import client_problem
 
     with _lock(mirror):
@@ -100,7 +101,7 @@ def update_scorecard(mirror: Any, bot_closes: list[dict[str, Any]] | None = None
         history = _History(client, [*active.values(), *refinable.values()])
         changed, notes = 0, []
         for trade in refinable.values():
-            if _refine(trade, history.close(trade.get("position_ids"))):
+            if _refine(trade, history.close(trade.get("position_ids"), _units_due(trade))):
                 changed += 1
                 mirror.logs.log("etoro_live_scorecard_refined", {**trade})
         positions = portfolio_positions(client.fetch_raw_portfolio()) if active else None
@@ -125,19 +126,27 @@ def update_scorecard(mirror: Any, bot_closes: list[dict[str, Any]] | None = None
                     changed += 1
                 continue
             bot = closed_by_bot.get(trade["symbol"])
-            filled = None if bot is not None else history.close(trade.get("position_ids"))
-            if bot is not None:
-                rate, source = _float(bot.get("rate")), "bot_backup_stop"
-            elif filled is not None:
+            filled = history.close(trade.get("position_ids"), _units_due(trade))
+            if filled is not None:
                 rate, source = filled["rate"], HISTORY_SOURCE
+            elif bot is not None:
+                rate, source = _float(bot.get("rate")), "bot_backup_stop"
             else:
                 try:
                     rate, source = fresh_rate(client, trade["symbol"]), "rate_when_seen_closed"
-                except Exception:  # noqa: BLE001 - retry next tick
+                except Exception:  # noqa: BLE001 - no price: settled just below, or next tick
                     rate, source = None, ""
+                if rate is None:  # better eToro's rows as they stand than a trade never booked
+                    filled = history.close(trade.get("position_ids"))
+                    rate, source = (filled["rate"], HISTORY_SOURCE) if filled else (None, "")
             if rate is None:
                 continue
             _mark_closed(trade, rate, source)
+            order = asked(mirror, trade.get("position_ids")) or {}
+            why = "bot_backup_stop" if bot is not None else order.get("why")
+            if why in _BOT_EXITS:  # the bot's own sale, not a level at eToro
+                trade["exit_reason"] = _own_reason(trade, why, filled)
+            drop(mirror, trade.get("position_ids"))
             trade.update(_etoro_fields(filled))
             if source != HISTORY_SOURCE:  # re-read once eToro has had time to list it
                 trade["history_checked_at"] = trade["closed_seen_at"]
@@ -260,12 +269,32 @@ def _refine(trade: dict[str, Any], filled: dict[str, Any] | None) -> bool:
         return False
     trade["seen_close_rate"] = trade.get("close_rate")
     trade["close_rate"] = filled["rate"]
-    if trade.get("exit_reason") not in _BOT_EXITS:
-        trade["exit_reason"] = _level_reason(trade, filled["rate"])
+    own = trade.get("exit_reason") in _BOT_EXITS
+    trade["exit_reason"] = (
+        _own_reason(trade, trade["exit_reason"], filled) if own else _level_reason(trade, filled["rate"])
+    )
     trade["close_rate_source"] = HISTORY_SOURCE
     trade.update(_etoro_fields(filled))
     _book(trade, filled["rate"])
     return True
+
+
+def _own_reason(trade: dict[str, Any], why: str, filled: dict[str, Any] | None) -> str:
+    """Why the bot sold; "target" when eToro's fill shows its own target overtook the stop's sale."""
+
+    if why == "bot_backup_stop" and filled is not None:
+        return "target" if _level_reason(trade, filled["rate"]) == "target" else why
+    return why
+
+
+def _units_due(trade: dict[str, Any]) -> float | None:
+    """The units eToro's history must add up to before it is believed: a sale in parts can be
+    listed one part at a time. After a day it is taken as it stands."""
+
+    closed = _when(trade.get("closed_seen_at"))
+    if closed is not None and utc_now() - closed > timedelta(days=1):
+        return None
+    return _float(trade.get("units"))
 
 
 def _level_reason(trade: dict[str, Any], rate: float) -> str:
@@ -310,21 +339,24 @@ class _History:
         dates = sorted(str(t.get("opened_at") or "")[:10] for t in trades if t.get("opened_at"))
         floor = (utc_now() - timedelta(days=364)).date().isoformat()  # eToro: under a year
         self._since = max(dates[0], floor) if dates else None
-        self._rows: dict[str, dict[str, Any]] | None = None
+        self._rows: dict[str, list[dict[str, Any]]] | None = None
 
-    def close(self, position_ids: Any) -> dict[str, Any] | None:
-        """eToro's fill for every one of these positions (units-weighted), or None."""
+    def close(self, position_ids: Any, units_due: float | None = None) -> dict[str, Any] | None:
+        """eToro's fill for every one of these positions (units-weighted), or None; also None
+        while the rows cover less than ``units_due``."""
 
-        ids = [str(i) for i in position_ids or []]
+        ids = {str(i) for i in position_ids or []}
         if not ids or self._since is None:
             return None
         rows = self._load()
-        found = [rows[i] for i in ids if i in rows]
+        found = [row for i in ids for row in rows.get(i, [])]  # sold in parts: a row for each
         rates = [_float(r.get("closeRate")) for r in found]
-        if len(found) != len(ids) or any(rate is None for rate in rates):
+        if not ids <= rows.keys() or any(rate is None for rate in rates):
             return None  # not (all) closed yet, or no usable rate: keep the estimate
         units = [_float(r.get("units")) or 0.0 for r in found]
         total = sum(units)
+        if units_due and total and total < units_due * 0.99:
+            return None  # a part of it is not listed yet
         weighted = sum(u * float(r or 0.0) for u, r in zip(units, rates, strict=True))
         rate = weighted / total if total else sum(float(r or 0.0) for r in rates) / len(rates)
         return {
@@ -334,16 +366,19 @@ class _History:
             "fees_usd": round(sum(_signed(r.get("fees")) for r in found), 2),
         }
 
-    def _load(self) -> dict[str, dict[str, Any]]:
+    def _load(self) -> dict[str, list[dict[str, Any]]]:
         if self._rows is not None:
             return self._rows
-        rows: dict[str, dict[str, Any]] = {}
+        rows: dict[str, list[dict[str, Any]]] = {}
         try:
             for page in range(1, HISTORY_MAX_PAGES + 1):
                 batch = self._client.fetch_trade_history(
                     self._since, page=page, page_size=HISTORY_PAGE_SIZE
                 )
-                rows.update({str(r["positionId"]): r for r in batch if r.get("positionId")})
+                for row in batch:
+                    same = rows.setdefault(str(row["positionId"]), []) if row.get("positionId") else [row]
+                    if row not in same:  # a row can move to the next page between two reads
+                        same.append(row)
                 if len(batch) < HISTORY_PAGE_SIZE:
                     break
         except Exception:  # noqa: BLE001 - no history this tick: estimates stand, retried later

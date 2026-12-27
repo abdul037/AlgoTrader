@@ -243,6 +243,18 @@ class EToroClient(BrokerClient):
             raise ValueError(f"No open position found for {instrument.symbol}")
         return self.close_position_by_id(position.position_id, broker_instrument["instrument_id"])
 
+    def fetch_close_order(self, order_id: int) -> dict[str, Any]:
+        """What became of a close order (``statusID``, see ``_normalize_order_status``); eToro's
+        "Get close order information", read 2026-12-26."""
+
+        if self.settings.broker_simulation_enabled:
+            return {}
+        # A block on this one address must not pause the price reads the stops live on.
+        return self._request(
+            "GET", self._trading_info_path(f"real/close-orders/{int(order_id)}"),
+            cooldown_on_rate_limit=False,
+        )
+
     def close_position_by_id(
         self, position_id: int, instrument_id: int, *, units_to_deduct: float | None = None
     ) -> BrokerOrderResponse:

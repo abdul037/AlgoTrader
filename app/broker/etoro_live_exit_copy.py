@@ -29,8 +29,6 @@ from app.broker.etoro_rate_limit import EToroRateLimitError
 from app.utils.time import utc_now
 
 FLAT_READS_TO_CLOSE = 2
-FAILURE_NOTICE_MINUTES = 60
-_GONE_MARKERS = ("not found", "does not exist", "already closed")
 # Paper safety flattens are NOT copied (operator 2026-10-06, "build the exception"): a
 # breaker trip / emergency stop or an unprotected-position close on paper is plumbing, not
 # a strategy exit, and paper alarms have been false before. The paper side writes a marker
@@ -105,6 +103,7 @@ def copy_paper_exits(mirror: Any, skip_symbols: set[str] | None = None) -> list[
     """Close eToro positions whose paper position has gone flat. Returns the closes."""
 
     from app.broker.etoro_live_backup_stop import _lock, forget_stop, fresh_rate
+    from app.broker.etoro_live_close_orders import asked, drop, follow_unwanted
     from app.broker.etoro_live_mirror import client_problem
     from app.broker.etoro_live_scorecard import _load, _mark_closed, _save
 
@@ -134,13 +133,15 @@ def copy_paper_exits(mirror: Any, skip_symbols: set[str] | None = None) -> list[
             if symbol in held:
                 trade["paper_seen"] = True
                 trade["paper_flat_reads"] = 0
+                follow_unwanted(mirror, trade["position_ids"], symbol=symbol, why="paper_exit")
                 continue
             if not trade.get("paper_seen") or symbol in skip:
                 continue
             trade["paper_flat_reads"] = int(trade.get("paper_flat_reads") or 0) + 1
             if trade["paper_flat_reads"] < FLAT_READS_TO_CLOSE:
                 continue
-            reason = _safety_flatten(mirror.state, trade, symbol)
+            under_way = asked(mirror, trade["position_ids"])  # sold before any safety flatten
+            reason = None if under_way else _safety_flatten(mirror.state, trade, symbol)
             if reason is not None:
                 trade.update(exit_copy="detached", detached_reason=reason)
                 trade["detached_at"] = utc_now().isoformat()
@@ -159,17 +160,21 @@ def copy_paper_exits(mirror: Any, skip_symbols: set[str] | None = None) -> list[
                 rate = fresh_rate(mirror.client, symbol)
             except Exception:  # noqa: BLE001 - book it without a price; the open rate stays
                 rate = None
-            _mark_closed(trade, rate or float(trade.get("open_rate") or 0.0), "paper_exit")
+            stop = (asked(mirror, trade["position_ids"]) or {}).get("why") == "bot_backup_stop"
+            source = "bot_backup_stop" if stop else "paper_exit"  # whose sale it was
+            _mark_closed(trade, rate or float(trade.get("open_rate") or 0.0), source)
             if rate is None:  # closed, but the exit price is unknown: keep it out of the R stats
                 trade.update(
                     close_rate=None, realized_r=None, pnl_usd=None, close_rate_missing=True
                 )
             trade["exit_copied_at"] = utc_now().isoformat()
             forget_stop(mirror, symbol)
+            drop(mirror, trade.get("position_ids"))
             record.update(rate=rate, realized_r=trade.get("realized_r"))
             mirror.logs.log("etoro_live_exit_copied", record)
             mirror._notify(
-                f"{REAL_MONEY} closed {symbol} because the paper bot exited it"
+                f"{REAL_MONEY} closed {symbol} because "
+                + ("it reached the bot's backup stop" if stop else "the paper bot exited it")
                 + (f" (about {rate:,.2f})." if rate else ".")
                 + result_line(trade)
             )
@@ -181,48 +186,31 @@ def copy_paper_exits(mirror: Any, skip_symbols: set[str] | None = None) -> list[
 
 
 def _close(
-    mirror: Any, trade: dict[str, Any], symbol: str, *, why: str = "after the paper exit"
+    mirror: Any, trade: dict[str, Any], symbol: str, *,
+    why: str = "after the paper exit", reason: str = "paper_exit",
 ) -> dict[str, Any] | None:
-    """Close every eToro position of the trade; None when it should be retried next tick."""
+    """Close every eToro position of the trade. None while any of them is still on eToro's list:
+    the trade stays open with its stop, and the next tick follows it up."""
 
-    from app.broker.etoro_live_backup_stop import raise_if_refused
+    from app.broker.etoro_live_close_orders import first_notice, sell
 
-    instrument_id = int(trade.get("instrument_id") or 0)
-    record: dict[str, Any] = {
-        "symbol": symbol,
-        "position_ids": [],
-        "strategy": trade.get("strategy_name"),
-    }
-    for position_id in trade.get("position_ids") or []:
-        try:
-            raise_if_refused(mirror.client.close_position_by_id(int(position_id), instrument_id))
-            record["position_ids"].append(position_id)
-        except Exception as exc:  # noqa: BLE001
-            message = str(exc).lower()
-            if any(marker in message for marker in _GONE_MARKERS):
-                record["position_ids"].append(position_id)  # already closed at eToro
-                record["already_closed"] = True
-                continue
-            event = "etoro_live_exit_copy_rate_limited"
-            if not isinstance(exc, EToroRateLimitError):
-                event = "etoro_live_exit_copy_failed"
-                if _first_failure(mirror, symbol):
-                    mirror._notify(
-                        f"{REAL_MONEY} couldn't close {symbol} {why} ({exc}). "
-                        "Its eToro stop and target still protect it; retrying each minute."
-                    )
-            mirror.logs.log(event, {"symbol": symbol, "error": str(exc)})
-            return None
-    return record
-
-
-def _first_failure(mirror: Any, symbol: str) -> bool:
-    """Whether to tell the operator: once per ``FAILURE_NOTICE_MINUTES`` for a symbol, not at every
-    retry (in this process's memory)."""
-
-    told = mirror.__dict__.setdefault("_close_failures_told", {})
-    last, now = told.get(symbol), utc_now()
-    if last is not None and now - last < timedelta(minutes=FAILURE_NOTICE_MINUTES):
-        return False
-    told[symbol] = now
-    return True
+    ids = list(trade.get("position_ids") or [])
+    try:
+        gone = sell(
+            mirror, symbol=symbol, instrument_id=int(trade.get("instrument_id") or 0),
+            position_ids=ids, why=reason,
+        )
+    except Exception as exc:  # noqa: BLE001
+        event = "etoro_live_exit_copy_rate_limited"
+        if not isinstance(exc, EToroRateLimitError):
+            event = "etoro_live_exit_copy_failed"
+            if first_notice(mirror, symbol):
+                mirror._notify(
+                    f"{REAL_MONEY} couldn't close {symbol} {why} ({exc}). "
+                    "Its eToro stop and target still protect it; retrying each minute."
+                )
+        mirror.logs.log(event, {"symbol": symbol, "error": str(exc)})
+        return None
+    if not gone:
+        return None
+    return {"symbol": symbol, "position_ids": ids, "strategy": trade.get("strategy_name")}
