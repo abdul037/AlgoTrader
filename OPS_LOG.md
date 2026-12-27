@@ -42,7 +42,11 @@ without explicit operator sign-off recorded here.
   live key. If it is refused, a normal sale is unaffected and a dead one is sent again every 15 market
   minutes. Check the log for `etoro_live_close_sent` and what follows it after the first real sale.
 - **Ready for the live branch, waiting for the operator's yes:** `47c31da` (Telegram lock) and `8e9f48f`
-  (this) on top of `8cd82e9`.
+  (this) on top of `8cd82e9`. Full suite on `8e9f48f`: 2,490 passed.
+- **"Start small trial" (operator, 08:38 UTC), in answer to the question about putting the two fixes
+  live.** It is the button of a question of 12-26 21:43 UTC, asked BEFORE the trial's two strategies were
+  run on past prices; they failed at 22:28 UTC. Not taken as a yes to either: the operator is told the
+  result in their own money and asked again. Nothing started, nothing pushed.
 
 ## 2026-12-26 (Sat) — the week's end, and two corrections
 
