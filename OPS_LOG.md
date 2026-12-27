@@ -49,6 +49,8 @@ without explicit operator sign-off recorded here.
   result in their own money and asked again. Nothing started, nothing pushed.
 - **Decisions (operator, in the meeting, after five votes of no to the trial and yes to the fixes):**
   "Deploy fixes only": pushed to the live branch 08:41 UTC, `8cd82e9` to `8e9f48f`; the trial stays off.
+  Live 08:46 UTC (deployment 7831677d, SUCCESS): health 200, no errors at start, eToro guard started,
+  and `/telegram/webhook` without a secret now answers 403 (200 before).
   "Leave the cash": about $298 of the operator's copy stays as cash until 02-26.
 
 ## 2026-12-26 (Sat) — the week's end, and two corrections
