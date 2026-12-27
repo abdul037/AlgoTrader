@@ -213,6 +213,8 @@ without explicit operator sign-off recorded here.
 
     So a pass says something, and a fail does not show that the paper is wrong. A pass still opens practice trading only;
     real money keeps its own conditions (30 closed practice trades ahead after costs, and the operator's yes).
+  - **The price page is live** (operator: "Yes pleasw"): `43d29f8` pushed 14:15 UTC (18:15 Dubai, Sunday, market shut), answering
+    14:20 UTC; health 200, startup log clean, a wrong key gets 403. First month (SPY 2016-01): 19 days of 390 minutes.
 - **To check on Monday in the session:** eToro's real spread on SPX500 and NSDQ100 (a reading is set for
   15:05 UTC and with each hourly check), because the cost decides candidate 14.
 
