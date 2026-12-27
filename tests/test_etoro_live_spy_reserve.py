@@ -316,6 +316,25 @@ def test_a_sale_whose_cash_comes_late_skips_the_copy_and_halts_nothing(tmp_path,
     assert state["last_cash"] == 1000.0 and state["open_notional"]["SPY"]["cost_usd"] == pytest.approx(6000.0 - 101.0)
 
 
+def test_a_failed_account_read_after_the_sale_still_records_it(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(reserve, "RELEASE_WAIT_SECONDS", 0.01)
+    client = _Etoro(credit=1000.0, positions=[_spy(6000.0)])
+    service = _mirror(tmp_path, client)
+    _copy_state(service, cash=1000.0)
+    sent, read = _messages(service), client.fetch_raw_portfolio
+
+    def fails_once_sold():
+        if client.closes:
+            raise RuntimeError("read timed out")
+        return read()
+
+    client.fetch_raw_portfolio = fails_once_sold
+    assert _copy(service) is None and len(client.closes) == 1 and client.orders == []
+    assert not service.state.get(HALTED_KEY) and len(sent) == 1
+    assert dict(service.logs.events)["etoro_live_spy_reserve_released"]["cash_confirmed"] is False
+    assert json.loads(service.state.get(STATE_KEY))["open_notional"]["SPY"]["cost_usd"] == pytest.approx(5899.0)
+
+
 def _messages(service):
     sent: list[str] = []
     service._notify = sent.append

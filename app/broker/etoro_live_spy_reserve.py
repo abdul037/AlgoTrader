@@ -389,7 +389,10 @@ def release_for_copy(mirror: Any, state: dict[str, Any], amount: float) -> dict[
     deadline = time.monotonic() + RELEASE_WAIT_SECONDS
     while time.monotonic() < deadline:
         time.sleep(RELEASE_POLL_SECONDS)
-        credit = _credit(client.fetch_raw_portfolio())
+        try:
+            credit = _credit(client.fetch_raw_portfolio())
+        except Exception:  # noqa: BLE001 - SPY is sold by now: not seen yet, and still recorded below
+            credit = None
         if credit is not None and before_credit is not None and credit >= before_credit + short * 0.95:
             confirmed = credit
             break
