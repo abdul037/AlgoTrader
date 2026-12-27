@@ -237,6 +237,24 @@ without explicit operator sign-off recorded here.
       to 2023: -6.3, -0.3, +32.8, -1.7, +6.7, +7.1, +11.5, +11.5%. 2018 is close to half of the whole gain.
     - Costs decide it: QQQ 1x makes 9.7% a year at 1.5 basis points a round trip, 3.9% at 4, and loses 2.7% at 7.
     - Leverage did not help: at about 2x the yearly gain rose by a third and the worst fall nearly tripled.
+  - **Held-back years 2023-12 to 2026-11, read once: none passes. Candidate 14 is closed; no practice trading from it.**
+    Report SHA-256 `22d005a7aba8edc25afc23613d30eb6d40cdbbe02aa97eba9d912dfda3fee08e`.
+
+    | try | a year | errors above zero | worst fall | return per risk | needed per risk |
+    |---|---|---|---|---|---|
+    | SPY 1x | -3.0% | -0.84 | 16.1% | -0.49 | 0.11 |
+    | SPY by volatility (2.7x) | -8.3% | -0.86 | 37.4% | -0.50 | 0.06 |
+    | QQQ 1x | +3.3% | 0.73 | 12.1% | 0.42 | 0.44 |
+    | QQQ by volatility (2.0x) | +2.6% | 0.42 | 25.8% | 0.25 | 0.35 |
+    | held, without dividends: SPY / QQQ | +17.2% / +19.3% | | 19.0% / 22.9% | 1.10 / 0.92 | |
+
+    - QQQ 1x misses one part of the mark by a hair (0.42 against 0.44). The mark is not moved after the fact, and a pass would not have
+      changed much: +3.3% a year at 1x is about $10 a year on the operator's $298, and about 2x made less, not more.
+    - Its longs made nothing after costs (+0.3 basis points a trade), its shorts +3.2. At 1.5 basis points a round trip it
+      makes 5.5% a year, at 4 nothing. There may be a small real gain in the Nasdaq one; it is far below the goal.
+    - Checked by a separate short script of mine from the same files: all held-back figures at 1x the same; test years within
+      0.11 basis points a day (it treats 1 to 3 days differently).
+    - The held-back years of SPY's and QQQ's minutes are now read once. A later idea on them has to say so.
 - **To check on Monday in the session:** eToro's real spread on SPX500 and NSDQ100 (a reading is set for
   15:05 UTC and with each hourly check), because the cost decides candidate 14.
 

@@ -103,7 +103,7 @@ since 1993, the SPY kept and the $298 in the S&P 500 at eToro's overnight fee: 2
 | Omar | only candidate 14, long and short, closed by 16:00 New York; no fixed profit target. About $100, lose at most about $20. At $1,300 stop the leverage and take the profit. Under 1 in 10 for 30% in a year |
 | Lina | SPY kept, the cash in short Treasuries after February: about $1,300 in four years at SPY's average. After three years 40% of past stretches were at $1,300 or more and 15% below $1,000 (re-computed by the chair). $100 at most for a faster route |
 | Sami | whatever the plan: $100 put in, $280 in all leveraged positions together, $10 lost in a day ends the day, -$20 ends it for good, never overnight, never 10x. Before real money: eToro's own stop in every order, a backup stop that understands shorts, a check that all is closed at 16:00, 30 practice trades ahead |
-| Ravi | building the test of candidate 14; view follows with it |
+| Ravi | built the test of candidate 14; it ran the same evening and **no version passed** (OPS_LOG). View on the goal: 30% in a year is possible, but not to be planned on; nothing tested has earned it, and leverage raises the chance mainly by raising the chance of losing the whole $298 |
 
 - **Dropped:** candidate 13 (the mix on 1975 to 1992): no free month-end gold series that may be used, so by its
   written rule there is no test.
