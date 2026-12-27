@@ -3,7 +3,7 @@
 **ON HOLD until Fri 2027-02-26 (operator, 12-27: "Wait until February").** The move saves about $66 to $96 a year only if the bot keeps running; if it is
 switched off on 02-26 the move would have saved about $10. A strategy passes by then: the bot stays on and the database moves. None passes:
 switch the bot off (about $150 a year), nothing to move. The yes given earlier the same evening ("Move the database") no longer stands.
-Nothing was moved, created or closed. Sami's review was stopped before it finished: the plan below has NOT been approved for safety.
+Nothing was moved, created or closed. Sami's safety review: **not safe as written; yes only with the changes at the end of this page and a rehearsal that passes.**
 
 ## What the bot costs now
 
@@ -54,3 +54,27 @@ While the bot is stopped its backup stop does not run; eToro's own stop on PayPa
 ## Way back
 
 Before new trades: point the bot at the old database. After new trades: the real-money keys written since the move must be copied back first.
+
+## Sami's safety review, 2026-12-27 (commit `0734024`): what must change before any move
+
+1. **Never two bots.** The lock is per process and SPY's purchase day is in the database, so an old and a new bot could each buy SPY. Order: no sale
+   waiting; no pushes; remove the deployment; the guard's heartbeat stops; old database read-only, its sessions ended; copy; compare; switch; one
+   deploy.
+2. **The address** needs `postgresql+psycopg://` and `sslmode=require` (`scripts/validate_railway_env.py:18-21`). An empty database starts up looking
+   healthy (`app/storage/db.py:915`): compare before switching. Connect as the tables' owner (row security is on with no policies: others see no rows).
+3. **Way back:** safe before the first session after the move. After it, replace every small table and append the new history; keys alone are
+   not enough.
+4. **Rehearsal:** the tests use SQLite, so check the validator, migrations, scorecard query and one insert per numbered table on the copy.
+   Never start the bot there: it holds the live keys. Wipe before the final copy.
+5. **Partial copy:** set all 7 counters above the highest id; check the indexes; ANALYZE. Test-restore the compressed file.
+6. **Clean-up:** five named tables only, small batches, outside US hours; the first run should delete almost nothing.
+7. **Kept for ever:** the event types read at `go_live_readiness.py:179,206`, `scorecard_page.html:415,438,439` and
+   `performance/routes.py:103` (not `alpaca_reconciliation_ok`), and always the newest 500 portfolio snapshots.
+
+With those kept, the 60 days + 25 newest rule loses nothing a trading decision, a risk limit or the real-money state reads (1,920 random lookups,
+0 differences). The proof rule reads `paper_trades`, copied whole. If a key were lost: `halted`, `kill_switch`, `paused`, `trial_stopped`
+(a stop silently lifts) and `intended_stops` (the bot's PayPal stop goes off; eToro's own stays) matter most; an old
+`test_order_request` would buy ETH or BTC again.
+
+Before trading again: small tables and keys identical, history counts as the rule says, one deployment, guard every minute, PayPal's stop present,
+PayPal and SPY as eToro shows them, scorecard and hourly checks on the new database, disk under 70%.

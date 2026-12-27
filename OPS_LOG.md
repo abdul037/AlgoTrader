@@ -411,7 +411,7 @@ without explicit operator sign-off recorded here.
   Sami's review says yes (scheduled 08:10 Dubai); closing the old one is a separate yes. Read only, same evening: 3.61 GB, about
   0.6 GB more a month, against Railway's 5 GB a disk, so old history is left out and cleaned daily. Nothing is changed.
   **Then put off by the operator ("Wait until February")** after being told that it only pays if the bot runs on past 02-26: Friday's task
-  is deleted, the review stopped, a reminder set for Fri 02-26 10:10 Dubai (keep the bot, or switch it off).
+  is deleted, Sami's review (not safe as written; seven changes) is kept in the plan, a reminder set for Fri 02-26 10:10 Dubai (keep the bot, or switch it off).
 - **Income outside the market (Noor):** nothing likely to bring $300 in 2027. eToro's referral reward ($50 a friend; not for the operator's own
   household; whether AlgoBot counts as a second account is open), then Dubai Chamber's free AI agents contest (under 1%; its page: open to UAE residents, registration and entries close in
   January 2027). Paid building work
