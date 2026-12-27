@@ -52,6 +52,38 @@ without explicit operator sign-off recorded here.
   Live 08:46 UTC (deployment 7831677d, SUCCESS): health 200, no errors at start, eToro guard started,
   and `/telegram/webhook` without a secret now answers 403 (200 before).
   "Leave the cash": about $298 of the operator's copy stays as cash until 02-26.
+- **"Accept steadier" (operator, in the meeting), in answer to Ravi's "would you accept a strategy that
+  earns a little less than SPY but falls much less in bad years?"** The search gets a second aim beside
+  beating SPY. **What it means in numbers (Ravi):** at least 75% of SPY's yearly return, and a worst
+  fall of at most half of SPY's, over years in which SPY fell at least 20%. The first two numbers are the
+  rule of the 11-01 defensive study, fixed before its results; the choice to use them again was made
+  today, with the results below known, so it deserves less trust.
+  - **Nothing already tested meets it:** SPY above its 10-month average kept 73% of SPY's return (fall
+    45% of SPY's), the four-part mix 71% (34%), SPY with a smaller share in stormy months 89% (76%).
+    Two near misses; the numbers are not loosened to let them in.
+  - The first and the third also have to sell SPY in falls, which the operator's rule forbids (Omar).
+- **Candidate 13, the four-part mix on years never read here, written down before any of these prices
+  is fetched.** It uses whole markets, not single stocks, so the lack of failed companies in our data
+  does not matter to it (the stock series below includes them).
+  - **Rule:** candidate 10's, unchanged: a quarter each in US stocks, long Treasuries, gold and cash,
+    set back to quarters when a part is below 15% or above 35% at a month's end. One difference, forced
+    by monthly data: the reset is at that same month-end price, not the next day's. $10,000 at the
+    start, $1 and 5 basis points a trade.
+  - **Series, monthly, free, month-end:** stocks and cash from Kenneth French's data library (the whole
+    US market with dividends; one-month Treasury bills); long Treasuries worked out from the Treasury's
+    own month-end yields (20-year to 1986-12, 30-year from 1987-01: a new bond bought at one month's
+    yield and priced a month later at the next, plus the month's interest); gold at the London afternoon
+    fixing. If a month-end gold series cannot be had free, there is no test; no monthly average instead.
+  - **Years: 1975-01 to 1992-12**, one period: gold could be owned in the US from 1974-12-31, and our own
+    SPY prices start in 1993-01. Shown, no mark: 1973 and 1974.
+  - **Mark: both parts above, against the stock series.** If stocks did not fall 20% from one month-end to
+    a later one, the second part cannot be judged and there is no pass.
+  - **What I already know:** published studies of this mix cover these years, stocks returned a lot in
+    them, gold rose steeply in 1979, and October 1987 is inside. So I expect the first part, 75% of the
+    return, to be the one it fails.
+  - **What it can decide:** a pass is support, not proof, and leads to a proposal on 02-26 for the cash
+    only (the $581 in SPY stays). A fail closes the four-part mix. No setting, trade or real money
+    changes either way.
 
 ## 2026-12-26 (Sat) — the week's end, and two corrections
 
