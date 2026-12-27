@@ -265,6 +265,20 @@ without explicit operator sign-off recorded here.
   PayPal counted as cash; taxes and fees left out). SPY $581 kept, about $400 idle: 1 year 0%, 2 years 13%, 3 years 33%, 4 years 56%;
   under $1,000 after 3 years 18%, worst $741. The $400 at 3.5% a year: 3 years 42%, 4 years 65%. All of it in SPY: 1 year 7%,
   2 years 42%, 3 years 68%; under $1,000 after 3 years 17%, worst $576. For the cash decision of 02-26.
+- **The goal keeps its date (operator: "Keep one year"): $1,300 by 2027-12-27**, not three years. No limit is loosened for it.
+  It pulls against "Leave the cash" (to 02-26): with $298 idle and PayPal flat, SPY itself would have to rise 55% in the year.
+  Every one-year stretch of SPY since 1993 (8,283 overlapping, about 34 separate), $581 SPY kept, PayPal $103 flat, the $298 as shown,
+  eToro's index fee (8.7% a year of the position) taken from 2x up, no spread, tax or older fee levels:
+
+  | the $298 | $1,300 reached at year-end | middle result | 1 year in 10 below | under $1,000 | the $298 all gone |
+  |---|---|---|---|---|---|
+  | idle | under 1% | $1,066 | $913 | 22% | 0% |
+  | SPY, no leverage | 5% | $1,108 | $877 | 21% | 0% |
+  | S&P 500 at 2x | 9% | $1,099 | $790 | 28% | 3% |
+  | S&P 500 at 5x | 26% | $1,131 | $615 | 35% | 22% |
+
+  2x and 5x on the whole $298 are outside the operator's own approved limits (about $100 in, stop for good at -$20, proven on
+  practice first), so they are shown, not proposed. The chair's view: no leverage gives the best trade of gain against risk.
 - **To check on Monday in the session:** eToro's real spread on SPX500 and NSDQ100 (a reading is set for
   15:05 UTC and with each hourly check), because the cost decides candidate 14.
 
