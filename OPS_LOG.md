@@ -215,6 +215,11 @@ without explicit operator sign-off recorded here.
     real money keeps its own conditions (30 closed practice trades ahead after costs, and the operator's yes).
   - **The price page is live** (operator: "Yes pleasw"): `43d29f8` pushed 14:15 UTC (18:15 Dubai, Sunday, market shut), answering
     14:20 UTC; health 200, startup log clean, a wrong key gets 403. First month (SPY 2016-01): 19 days of 390 minutes.
+  - **Prices in and checked, no price or trade seen** (14:47 UTC): 262 files, manifest SHA-256
+    `fcfb2ff467cc316d388a7923b1fc83872dd2603b33f8d5b375413608699aa3f4`. Test years: 1 of 1,992 days skipped for each fund (SPY
+    2021-05-05, QQQ 2016-02-22; 0.05%, limit 5%); held back: none of 751. No impossible or doubled bars; no morning over
+    25% from the last close. Prices far from the minutes beside them: 23 in SPY, 11 in QQQ, mostly March 2020, among them 18
+    March's 09:30 open and 15:59 close in both funds. They stay in, as fixed beforehand. The test runs next, once.
 - **To check on Monday in the session:** eToro's real spread on SPX500 and NSDQ100 (a reading is set for
   15:05 UTC and with each hourly check), because the cost decides candidate 14.
 
