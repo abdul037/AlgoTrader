@@ -18,11 +18,12 @@ size by volatility). Implemented exactly:
 * four tries, all judged: SPY and QQQ, each at size A (1x) and B (``TARGET`` over the daily volatility of the last
   ``LOOKBACK`` sessions, at most ``MOST``), of the account at the day's start, over the day's open;
 * costs: ``COST_BPS`` of the whole position there and back, once a position; nothing overnight;
-* early-close days are left out; a day with more than ``MOST_MISSING`` of its minutes missing, or a missing
-  trading time, is skipped and counted; over ``MOST_SKIPPED`` of a period's days skipped: no test;
+* early-close days are left out; a day with more than ``MOST_MISSING`` of its minutes missing (the minutes of the
+  market-wide ``HALTS`` do not count as missing), or a missing trading time, is skipped and counted; over ``MOST_SKIPPED`` of a period's days skipped: no test;
 * mark, after costs. Test years: the average day at least ``MIN_ERRORS`` errors above zero and a worst fall of at
   most ``WORST_FALL``. Held-back years: above zero, at least ``RISK_KEPT`` of the test years' return per unit of
-  risk, and the same limit on the worst fall.
+  risk, and the same limit on the worst fall. ``MIN_ERRORS`` was 3; it was set to 2 in OPS_LOG on 2026-12-27, before
+  any price was read ("The mark is changed").
 
 Left open by the written rule, and how it is read here until the team says otherwise:
 
@@ -38,17 +39,20 @@ Left open by the written rule, and how it is read here until the team says other
    (no price in its last ``MOST_MISSING`` minutes) is skipped and counted.
 7. The trading times that must be there: 09:30, the two bars of each decision (price and fill) and 15:59.
 8. A bar that cannot be right (open or close outside its low and high, zero, no volume) and a minute given twice
-   with different figures count as missing. Prices that jump and come back are counted and named, not removed.
+   with different figures count as missing. A price far from the minutes beside it is counted and named
+   with its time, not removed (``far_prices``: open, high, low and close, the first and the last minute too).
 9. Whether a day is skipped is known only at its end: live, some of them would have been traded.
-10. "3 errors": the mean day over its plain standard error. Days without a trade count, as zero.
+10. "2 errors": the mean day over its plain standard error. Days without a trade count, as zero.
 11. The 5% of skipped days is read per fund: one can have a test without the other.
 12. SPY and QQQ held are shown from the same prices, so without their dividends.
 13. The paper names its average price without a formula (its footnote points to an earlier paper). The one above
     is the team's; the average price each bar comes with is not used.
 14. Prices are as traded, so on the four mornings a year a fund goes without its dividend, that fall counts as an
     overnight gap in the lines and as a loss in the daily volatility. Not corrected.
-15. The market-wide halts of March 2020 (9, 12, 16 and 18) took 15 minutes each, so those days, among the wildest
-    of all, should be skipped as days with gaps.
+15. The market-wide halts of March 2020 (9, 12, 16 and 18) took 15 minutes each. Those days count: the minutes
+    wholly inside a halt are not missing, on those dates only. A day still needs its trading times, and on 18 March
+    two of them, the 12:59 price and the 13:01 fill, are inside the halt: without bars there it is still skipped,
+    until the team says how the 13:00 decision is to be read. On 16 March 09:30 had one second of trading.
 16. The 09:30 open and the 15:59 close are the first and last trades of those minutes, not the exchange's opening
     and closing auctions.
 17. A morning more than ``OVERNIGHT`` away from the close before is a split or a fault: named, and no test until
@@ -77,7 +81,7 @@ LOOKBACK = 14
 TARGET, MOST = 0.02, 4.0
 COST_BPS = 2.5
 SHOWN_COSTS_BPS = (0.4, 1.5, 4.0, 7.0)
-MIN_ERRORS, WORST_FALL, RISK_KEPT = 3.0, 0.25, 0.5
+MIN_ERRORS, WORST_FALL, RISK_KEPT = 2.0, 0.25, 0.5
 MOST_MISSING, MOST_SKIPPED = 10, 0.05
 MINUTES = 390  # 09:30 to 15:59, by the minute each bar starts
 DECISIONS = tuple(range(30, 361, 30))  # minutes after 09:30: 10:00 to 15:30
@@ -87,8 +91,14 @@ TEST, HELD_BACK = "test", "held_back"
 HELD_BACK_FROM, HELD_BACK_END = date(2023, 12, 1), date(2026, 12, 1)
 FIGURES = ("open", "high", "low", "close", "volume")
 YEAR = 252
-JUMP = 0.01  # a minute's price this far from both beside it, the same way, is counted and its day named
+JUMP = 0.01  # a price this far from the closes of both minutes beside it, the same way, is counted and named
 OVERNIGHT = 0.25
+# The first and last minute wholly inside each market-wide halt (09:34:13 to 09:49:13, 09:35:44 to 09:50:44, 09:30:01 to
+# 09:45:01, 12:56:17 to 13:11:17: Report of the Market-Wide Circuit Breaker Working Group, nyse.com).
+HALTS = {
+    date(2020, 3, 9): ("09:35", "09:48"), date(2020, 3, 12): ("09:36", "09:49"),
+    date(2020, 3, 16): ("09:31", "09:44"), date(2020, 3, 18): ("12:57", "13:10"),
+}
 
 
 @dataclass
@@ -98,6 +108,8 @@ class Session:
     day: date
     opens: np.ndarray
     closes: np.ndarray
+    highs: np.ndarray
+    lows: np.ndarray
     volumes: np.ndarray
     paid: np.ndarray  # each minute's (high + low + close) / 3 times its volume
     length: int
@@ -112,6 +124,19 @@ class Session:
 
 def clock(minute: int) -> str:
     return f"{(570 + minute) // 60:02d}:{(570 + minute) % 60:02d}"
+
+
+def in_halt(day: date) -> np.ndarray:
+    """Which of the day's minutes were wholly inside a market-wide halt."""
+
+    first, last = HALTS.get(day, ("", ""))
+    return np.array([first <= clock(at) <= last for at in range(MINUTES)])
+
+
+def lacking(session: Session) -> np.ndarray:
+    """Which of the day's minutes have no bar and should have one."""
+
+    return ~np.isfinite(session.closes) & ~in_halt(session.day)
 
 
 def tidy(bars: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, int]]:
@@ -144,7 +169,7 @@ def sessions_of(bars: pd.DataFrame, until: date) -> tuple[list[Session], dict[st
     row = np.array([place.get(day, -1) for day in days], dtype=int)
     counts["on_a_day_off"] = int((row < 0).sum())
     columns = {
-        "opens": good["open"], "closes": good["close"], "volumes": good["volume"],
+        "opens": good["open"], "closes": good["close"], "highs": good["high"], "lows": good["low"], "volumes": good["volume"],
         "paid": (good["high"] + good["low"] + good["close"]) / 3.0 * good["volume"],
     }
     table = {name: np.full((len(listed), MINUTES), np.nan) for name in columns}
@@ -215,7 +240,7 @@ def prepare(bars: pd.DataFrame, until: date, *, trade: bool = True) -> tuple[lis
         session.close = float(found[-1]) if len(found) else None
         session.before = previous.close if previous is not None else None
         there = np.isfinite(session.opens) & np.isfinite(session.closes)
-        whole = session.length == MINUTES and MINUTES - int(there.sum()) <= MOST_MISSING and bool(there[list(NEEDED)].all())
+        whole = session.length == MINUTES and int(lacking(session).sum()) <= MOST_MISSING and bool(there[list(NEEDED)].all())
         if session.length != MINUTES:
             session.kind = "early_close"
         elif not whole:
@@ -266,10 +291,12 @@ def skipped(listed: list[Session]) -> dict[str, str]:
         if session.kind == "no_close_before":
             out[session.day.isoformat()] = "no close the session before"
         elif session.kind == "gaps":
-            lacking = MINUTES - int(np.isfinite(session.closes).sum())
-            times = [clock(at) for at in NEEDED if not np.isfinite(session.closes[at])]
+            missing, halted = lacking(session), in_halt(session.day)
+            times = [clock(at) for at in NEEDED if missing[at]]
             named = f", {times[0]} among them" if len(times) == 1 else f", {len(times)} trading times among them" if times else ""
-            out[session.day.isoformat()] = f"{lacking} minutes missing{named}"
+            stopped = [clock(at) for at in NEEDED if halted[at] and not np.isfinite(session.closes[at])]
+            named += f"; no price at {' and '.join(stopped)}, inside the halt" if stopped else ""
+            out[session.day.isoformat()] = f"{int(missing.sum())} minutes missing{named}"
     return out
 
 
@@ -341,7 +368,7 @@ def mark(returns: list[float], period: str, enough_days: bool, test_per_risk: fl
     figures = exact(returns)
     fall = figures["worst_fall"] <= WORST_FALL
     if period == TEST:
-        parts = {"three_errors_above_zero": bool(figures["error"] and figures["mean"] >= MIN_ERRORS * figures["error"]), "worst_fall_in_limit": fall}
+        parts = {"enough_errors_above_zero": bool(figures["error"] and figures["mean"] >= MIN_ERRORS * figures["error"]), "worst_fall_in_limit": fall}
     else:
         half = figures["per_risk"] is not None and test_per_risk is not None and figures["per_risk"] >= RISK_KEPT * test_per_risk
         parts = {"above_zero": figures["mean"] > 0, "half_the_test_years_per_risk": bool(half), "worst_fall_in_limit": fall}
@@ -361,16 +388,28 @@ def _side(days: list[Session], size: str, side: int) -> dict[str, Any]:
     }
 
 
-def jumps(listed: list[Session]) -> list[str]:
-    """The days with a minute's price far from the ones beside it, the same way: never a price."""
+def far_prices(listed: list[Session]) -> dict[str, list[str]]:
+    """The prices more than ``JUMP`` from the closes of both minutes beside theirs, the same way: day, time and which
+    of the four, never the price. The first and the last minute have one side only: there the two nearest minutes
+    are read, so a real move of that size is named too. Two bad minutes in a row are not seen."""
 
-    out = []
+    out = {}
     for session in listed:
-        there = session.closes[np.isfinite(session.closes)]
-        if len(there) > 2:
-            before, after = there[1:-1] / there[:-2] - 1.0, there[1:-1] / there[2:] - 1.0
-            if ((np.minimum(before, after) > JUMP) | (np.maximum(before, after) < -JUMP)).any():
-                out.append(session.day.isoformat())
+        there = np.flatnonzero(np.isfinite(session.closes[: session.length]))
+        if len(there) < 3:
+            continue
+        place = np.arange(len(there))
+        one, other = place - 1, place + 1
+        one[0], other[-1] = 2, len(there) - 3
+        beside = session.closes[there]
+        low, high = np.minimum(beside[one], beside[other]), np.maximum(beside[one], beside[other])
+        named: dict[int, list[str]] = {}
+        for name, prices in (("open", session.opens), ("high", session.highs), ("low", session.lows), ("close", session.closes)):
+            mine = prices[there]
+            for at in there[(mine > high * (1.0 + JUMP)) | (mine < low * (1.0 - JUMP))]:
+                named.setdefault(int(at), []).append(name)
+        if named:
+            out[session.day.isoformat()] = [f"{clock(at)} {', '.join(names)}" for at, names in sorted(named.items())]
     return out
 
 
@@ -415,7 +454,7 @@ def market_report(bars: pd.DataFrame, market: str, period: str, *, test_per_risk
         }
     trades = [trade for session in days for trade in session.trades]
     return {
-        "no_test": False, "days": covered, "bars_left_out": counts, "days_with_a_jump": jumps(judged),
+        "no_test": False, "days": covered, "bars_left_out": counts, "far_prices": far_prices(judged),
         "trades": len(trades), "trades_a_day": round(len(trades) / len(days), 2), "tries": tries,
         "held_no_dividends": held(listed, days[0].day),
         "every_trade": [
@@ -447,4 +486,4 @@ def study(bars: dict[str, pd.DataFrame], period: str, *, test_per_risk: dict[str
     }
 
 
-__all__ = ["DECISIONS", "MARKETS", "TRIES", "average_price", "coverage", "day_return", "far_mornings", "mark", "prepare", "size_of", "skipped", "study", "tidy", "trade_day"]
+__all__ = ["DECISIONS", "MARKETS", "TRIES", "average_price", "coverage", "day_return", "far_mornings", "far_prices", "mark", "prepare", "size_of", "skipped", "study", "tidy", "trade_day"]

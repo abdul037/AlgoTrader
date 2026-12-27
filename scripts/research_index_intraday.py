@@ -5,8 +5,8 @@ minutes, one CSV a month and fund (``SPY_2016-01.csv``), saved by hand from the 
 (app/research/minute_prices.py on claude/wip-minute-prices): nothing is fetched here.
 
 * ``coverage``: with all 262 files there, writes the manifest of their SHA-256 (once; later runs check it), then
-  shows the rows, the days and the skipped days with their reason in each period, and the busiest half hours of
-  the day in summer and in winter (09:30 and 15:30 when the minutes are New York's). No price, no trade;
+  shows the rows, the days and the skipped days with their reason in each period, the times in the test years that
+  hold a price far from the minutes beside it, and the busiest half hours of the day in summer and in winter (09:30 and 15:30 when the minutes are New York's). No price, no trade;
 * ``test``: refused unless the manifest's SHA-256 is in OPS_LOG and the code is committed; reads no line of
   the held-back years; works out no trade of a fund with more than 5% of its days skipped; once; prints the
   saved report's SHA-256, which goes into OPS_LOG with the figures;
@@ -158,6 +158,9 @@ def show_coverage(directory: Path) -> int:
             rows = int((inside if period == study_code.TEST else ~inside).sum())
             print(market, period, json.dumps({"rows": rows, **study_code.coverage(days)}))
             print(market, period, "skipped:", json.dumps(study_code.skipped(days)))
+            if period == study_code.TEST:  # the held-back ones come with their own report
+                far = study_code.far_prices(days)
+                print(market, period, f"far from the minutes beside them, {sum(map(len, far.values()))} minutes:", json.dumps(far))
         print(market, "mornings far from the close before:", json.dumps(study_code.far_mornings(listed)))
         print(market, "busiest half hours:", json.dumps(busiest(frame)))
     print(f"manifest sha256 {_sha(directory / MANIFEST)}")

@@ -84,7 +84,7 @@ def test_the_rule_is_the_one_written_down() -> None:
     assert study_code.TRIES == ("spy_1x", "spy_by_volatility", "qqq_1x", "qqq_by_volatility")
     assert (study_code.LOOKBACK, study_code.TARGET, study_code.MOST, study_code.COST_BPS) == (14, 0.02, 4.0, 2.5)
     assert study_code.SHOWN_COSTS_BPS == (0.4, 1.5, 4.0, 7.0)
-    assert (study_code.MIN_ERRORS, study_code.WORST_FALL, study_code.RISK_KEPT) == (3.0, 0.25, 0.5)
+    assert (study_code.MIN_ERRORS, study_code.WORST_FALL, study_code.RISK_KEPT) == (2.0, 0.25, 0.5)
     assert (study_code.MOST_MISSING, study_code.MOST_SKIPPED) == (10, 0.05)
     assert (str(study_code.HELD_BACK_FROM), str(study_code.HELD_BACK_END)) == ("2023-12-01", "2026-12-01")
 
@@ -345,12 +345,82 @@ def test_bars_that_cannot_be_right_count_as_missing() -> None:
     assert counts == {"impossible": 5, "given_twice": 2} and len(good) == 384  # an exact repeat is one bar
 
 
-def test_a_jump_that_comes_back_is_named_by_its_day() -> None:
-    closes = np.full(390, 100.0)
-    closes[50] = 103.0
-    session = _one_day(closes)
-    assert study_code.jumps([session]) == [session.day.isoformat()]
-    assert study_code.jumps([_one_day(_path((0, 100.0), (50, 103.0)))]) == []  # it stayed
+@pytest.mark.parametrize(("minute", "column", "price", "named"), [
+    (50, "close", 103.0, "10:20 close"), (31, "open", 98.0, "10:01 open"), (200, "high", 101.1, "12:50 high"), (200, "low", 98.9, "12:50 low"),
+    (0, "open", 102.0, "09:30 open"), (0, "low", 98.0, "09:30 low"), (0, "close", 97.0, "09:30 close"),
+    (389, "close", 102.0, "15:59 close"), (389, "open", 98.0, "15:59 open"), (389, "high", 102.0, "15:59 high"),
+])
+def test_a_price_far_from_the_minutes_beside_it_is_named_by_day_and_time(minute, column, price, named) -> None:
+    bars = _frame(date(2015, 6, 1), np.full(390, 100.0))
+    bars.loc[minute, column] = price
+    bars["high"], bars["low"] = bars[["open", "high", "low", "close"]].max(axis=1), bars[["open", "high", "low", "close"]].min(axis=1)
+    listed = study_code.sessions_of(bars, date(2015, 6, 2))[0]
+    edge = {"open": "", "close": "", "high": None, "low": None}[column]
+    if edge is not None:  # an open or a close out there takes its minute's high or low with it
+        beyond = "high" if price > 100 else "low"
+        named = named.replace(column, ", ".join(name for name in ("open", "high", "low", "close") if name in (column, beyond)))
+    assert study_code.far_prices(listed) == {"2015-06-01": [named]}
+    assert np.isfinite(listed[0].closes).all()  # named, not removed
+
+
+def test_what_is_not_far_is_not_named() -> None:
+    def named(closes: np.ndarray, **changed) -> dict:
+        bars = _frame(date(2015, 6, 1), closes)
+        for column, (minute, price) in changed.items():
+            bars.loc[minute, column] = price
+        return study_code.far_prices(study_code.sessions_of(bars, date(2015, 6, 2))[0])
+
+    assert named(_path((0, 100.0), (50, 103.0))) == {}  # it moved and stayed
+    assert named(np.full(390, 100.0), high=(200, 100.9), low=(300, 99.1)) == {}  # under 1%
+    whole = named(np.full(390, 100.0), open=(200, 103.0), high=(200, 103.0), low=(200, 103.0), close=(200, 103.0))
+    assert whole == {"2015-06-01": ["12:50 open, high, low, close"]}  # a whole minute out there
+    # On an early close the minutes after 13:00 are not read.
+    friday = _frame(date(2015, 11, 27), np.full(390, 100.0))
+    friday.loc[300, "high"] = 150.0
+    assert study_code.far_prices(study_code.sessions_of(friday, date(2015, 11, 28))[0]) == {}
+
+
+def _halted(day: date, gone: list[str]) -> dict:
+    """Sessions from February 2020 on; ``day`` has no bar at the times in ``gone``."""
+
+    bars = _random(9, first="2020-02-03", count=35)
+    out = bars["stamp"].isin([pd.Timestamp(f"{day} {time}") for time in gone])
+    return {session.day: session for session in prepare(bars[~out], date(2020, 3, 24))[0]}
+
+
+def _times(first: str, last: str) -> list[str]:
+    return [study_code.clock(at) for at in range(390) if first <= study_code.clock(at) <= last]
+
+
+def test_the_halted_minutes_by_hand() -> None:
+    # 09:34:13 to 09:49:13 and so on: the fourteen minutes wholly inside, not the two it began and ended in.
+    for day, first, last in ((9, "09:35", "09:48"), (12, "09:36", "09:49"), (16, "09:31", "09:44"), (18, "12:57", "13:10")):
+        halted = study_code.in_halt(date(2020, 3, day))
+        assert [study_code.clock(at) for at in np.flatnonzero(halted)] == _times(first, last) and halted.sum() == 14
+    assert not study_code.in_halt(date(2020, 3, 10)).any() and len(study_code.HALTS) == 4
+
+
+@pytest.mark.parametrize(("day", "first", "last"), [(9, "09:35", "09:48"), (12, "09:36", "09:49"), (16, "09:31", "09:44")])
+def test_a_halted_day_counts_and_its_other_missing_minutes_still_do(day, first, last) -> None:
+    halted, when = _times(first, last), date(2020, 3, day)
+    others = _times("14:02", "14:11")  # ten, none of them a trading time
+    assert _halted(when, halted)[when].kind == "traded"
+    assert _halted(when, [*halted, *others])[when].kind == "traded"
+    over = _halted(when, [*halted, *others, "14:12"])
+    assert over[when].kind == "gaps" and study_code.skipped(list(over.values())) == {str(when): "11 minutes missing"}
+    assert _halted(when, [*halted, "10:01"])[when].kind == "gaps"  # it needs its trading times
+    # The same minutes on the day after are missing.
+    after = _days(str(when), 2)[1]
+    assert _halted(after, halted)[after].kind == "gaps"
+
+
+def test_the_halt_of_18_march_holds_two_trading_times_so_the_day_is_still_skipped_and_says_why() -> None:
+    when = date(2020, 3, 18)
+    listed = _halted(when, _times("12:57", "13:10"))
+    assert listed[when].kind == "gaps"
+    assert study_code.skipped(list(listed.values())) == {"2020-03-18": "0 minutes missing; no price at 12:59 and 13:01, inside the halt"}
+    inside = [day for day in study_code.HALTS for at in study_code.NEEDED if study_code.in_halt(day)[at]]
+    assert inside == [when, when]  # no other halt holds one
 
 
 def _returns(errors: float) -> list[float]:
@@ -361,11 +431,11 @@ def _returns(errors: float) -> list[float]:
 
 
 def test_the_test_years_mark_at_its_edges() -> None:
-    assert mark(_returns(3.001), "test", True) == {
-        "enough_days": True, "three_errors_above_zero": True, "worst_fall_in_limit": True, "passed": True,
+    assert mark(_returns(2.001), "test", True) == {
+        "enough_days": True, "enough_errors_above_zero": True, "worst_fall_in_limit": True, "passed": True,
     }
-    assert not mark(_returns(2.999), "test", True)["passed"]
-    assert not mark(_returns(3.001), "test", False)["passed"]  # too many days skipped: no test
+    assert not mark(_returns(1.999), "test", True)["passed"]
+    assert not mark(_returns(2.001), "test", False)["passed"]  # too many days skipped: no test
     assert mark([0.05, -0.25, 0.05], "test", True)["worst_fall_in_limit"]
     assert not mark([0.05, -0.2501, 0.05], "test", True)["worst_fall_in_limit"]
     assert not mark([0.05, -0.15, 0.01, -0.13], "test", True)["worst_fall_in_limit"]  # 25.3% in steps
@@ -607,7 +677,8 @@ def test_the_coverage_step_shows_counts_dates_and_times_only(ready, monkeypatch,
     assert _main(monkeypatch, directory, "coverage") == 0
     out = capsys.readouterr().out
     lines = out.strip().split("\n")
-    assert len(lines) == 15 and lines[-1] == f"manifest sha256 {runner._sha(directory / runner.MANIFEST)}"
+    assert len(lines) == 17 and lines[-1] == f"manifest sha256 {runner._sha(directory / runner.MANIFEST)}"
     assert '"rows": 24375' in lines[1] and '"traded": 46' in lines[1] and '"early_close": 1' in lines[1] and '"skipped_pct": 1.61' in lines[1]
-    assert lines[2] == 'spy test skipped: {"2023-10-17": "15 minutes missing"}' and lines[9] == "qqq test skipped: {}"
+    assert lines[2] == 'spy test skipped: {"2023-10-17": "15 minutes missing"}' and lines[10] == "qqq test skipped: {}"
+    assert lines[3] == "spy test far from the minutes beside them, 0 minutes: {}"
     assert not any(word in out for word in ("bps", "return", "price", "fall"))
