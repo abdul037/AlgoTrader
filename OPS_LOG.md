@@ -322,6 +322,15 @@ without explicit operator sign-off recorded here.
     cash (+$3); 4. publishing the safety code ($0); 5. eToro's paid investor programme ($0 this year: needs $10,000 of own
     money). Turned down: selling signals, Bitcoin, WorldQuant. A middle year with one friend is about $1,150, not $1,300.
     2 and 3 go to the meeting of 01-03. Nothing is bought or built.
+- **Operator on the plan for the week of 12-28: "this is not good enough".** Told plainly, with figures of the same evening:
+  - **The practice lane does not lead to leverage as it stands.** 26 closed trades since 11-10 over 17 keys; the most for one key is
+    3 (`intraday_vwap_trend` short 15m, +$31 PAPER), the rule needs 30, so about a year at this pace, and no key with 100 or more
+    past-price trades is above zero.
+  - **One small leverage trade without proof** (SPY daily closes since 1993, $100 of the operator's money, fee 5.5% a year of the
+    whole position, trading fees left out, closed at +$20 or -$20): 5x long won 55%, on average +$1.2, one in ten lost $26 or
+    more, worst -$57, median about a month; 2x long 54% won, 33% stopped; 5x short won 31%, average -$7.6.
+  - Put to the operator as a choice: SPY only (the chair's advice), or one such trade, which would change their own 11-10 rule and has to
+    be built and checked first. **Not answered yet; nothing is built or placed.**
 
 ## 2026-12-26 (Sat) — the week's end, and two corrections
 
