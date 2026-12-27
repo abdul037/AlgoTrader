@@ -88,7 +88,7 @@ from app.strategies.qualification_routes import router as strategy_qualification
 from app.strategies.routes import router as strategy_enhancement_router
 from app.strategy_lab.routes import router as strategy_lab_router
 from app.strategy_lab.service import StrategyLabService
-from app.telegram_notify import TelegramNotifier
+from app.telegram_notify import TelegramNotifier, announce_alerts_on
 from app.utils.time import utc_now
 from app.workflow.routes import router as workflow_router
 from app.workflow.service import SignalWorkflowService
@@ -731,6 +731,10 @@ def create_app(
         logger.info(
             "Scheduler worker started with %d jobs", len(worker.jobs)
         )
+        try:  # after the backup stops are running, so a slow Telegram cannot delay them
+            announce_alerts_on(app.state.telegram_notifier, runtime_state_repository)
+        except Exception:  # noqa: BLE001 - a message must not break boot
+            logger.exception("The message that phone alerts are on could not be sent")
         # Record the effective (non-secret) auto-execution policy so the deployed
         # config is always observable from run_logs — the app URL, raw env, and
         # control endpoints can all be unreachable. A logging hiccup must never

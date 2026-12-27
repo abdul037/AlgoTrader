@@ -57,7 +57,12 @@ class TelegramNotifier:
         except RuntimeError as exc:
             logger.exception("Telegram notification failed: %s", exc)
             return False
-        return bool(result.get("ok", False))
+        if not result.get("ok", False):
+            logger.warning(
+                "Telegram refused a message: %s %s", result.get("error_code"), result.get("description")
+            )
+            return False
+        return True
 
     def get_updates(
         self,
@@ -183,13 +188,17 @@ class TelegramNotifier:
                 check=True,
                 timeout=max(timeout_seconds + 2, 3),
             )
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-            raise RuntimeError(str(exc)) from exc
+        # The command holds the bot token (in the URL): neither it nor the original
+        # error, which quotes it, may reach a log or a reply.
+        except subprocess.CalledProcessError as exc:
+            raise RuntimeError(f"Telegram request failed (curl exit {exc.returncode})") from None
+        except subprocess.TimeoutExpired:
+            raise RuntimeError("Telegram request timed out") from None
 
         try:
             return json.loads(result.stdout or "{}")
-        except json.JSONDecodeError as exc:
-            raise RuntimeError(f"Invalid Telegram response: {result.stdout[:200]}") from exc
+        except json.JSONDecodeError:
+            raise RuntimeError("Telegram's answer could not be read") from None
 
     @staticmethod
     def format_signal_message(snapshot: LiveSignalSnapshot, previous_state: str | None = None) -> str:
