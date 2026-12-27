@@ -1,7 +1,9 @@
 """The S&P 500 and the Nasdaq-100 within the day, both ways, with leverage (roadmap stage 3, candidate 14)
 -- RESEARCH ONLY.
 
-Fixed in OPS_LOG on 2026-12-27 before any minute price was fetched. Source: Zarattini, Aziz and Barbon (2024),
+Fixed in OPS_LOG on 2026-12-27 before any minute price was fetched; the free index prices it named first had too
+many gaps for a test (that code: commit ad62405), so it now reads SPY and QQQ, one-minute, every exchange, as
+traded, 2016-01 to 2026-11 ("Candidate 14, other prices", the same day). Source: Zarattini, Aziz and Barbon (2024),
 "Beat the Market", sections 2 and 3 (its last version: current band and average price as the stop, and the
 size by volatility). Implemented exactly:
 
@@ -11,8 +13,9 @@ size by volatility). Implemented exactly:
 * only at each full and half hour from 10:00 to 15:30: above the upper line buy, below the lower line sell
   short; a long is closed when the price is below the higher of the upper line and the day's average price, a
   short the other way round; it may turn round at once; everything is closed at 16:00;
-* the day's average price is the plain average of the minute prices since the open (no volume in the data);
-* four tries, all judged: each index at size A (1x) and B (``TARGET`` over the daily volatility of the last
+* the day's average price is the volume-weighted one: each minute's (high + low + close) / 3 times its volume,
+  summed since 09:30, over the volume (``average_price``);
+* four tries, all judged: SPY and QQQ, each at size A (1x) and B (``TARGET`` over the daily volatility of the last
   ``LOOKBACK`` sessions, at most ``MOST``), of the account at the day's start, over the day's open;
 * costs: ``COST_BPS`` of the whole position there and back, once a position; nothing overnight;
 * early-close days are left out; a day with more than ``MOST_MISSING`` of its minutes missing, or a missing
@@ -34,19 +37,22 @@ Left open by the written rule, and how it is read here until the team says other
 6. Yesterday's close is the exchange session before's, early closes too. A day whose session before has none
    (no price in its last ``MOST_MISSING`` minutes) is skipped and counted.
 7. The trading times that must be there: 09:30, the two bars of each decision (price and fill) and 15:59.
-8. A bar that cannot be right (open or close outside its low and high, zero) and a minute given twice with
-   different prices count as missing. Prices that jump and come back are counted and named, not removed.
+8. A bar that cannot be right (open or close outside its low and high, zero, no volume) and a minute given twice
+   with different figures count as missing. Prices that jump and come back are counted and named, not removed.
 9. Whether a day is skipped is known only at its end: live, some of them would have been traded.
 10. "3 errors": the mean day over its plain standard error. Days without a trade count, as zero.
-11. The 5% of skipped days is read per index: one can have a test without the other.
-12. SPY held is shown as the index itself held, from the same prices, so without its dividends.
-
-The source's clock is not what its site says (New York's standard time all year). Seen on 2026-12-27 from the
-times alone, before any price was read: the market's daily pause ends at 18:00, minutes without a row get rare at
-09:30, and the early closes of 3 July stop at 13:15, in the files' own time, summer and winter alike. So to 2018
-the files carry New York's own time. From 2019 they carry London's less five hours: the same, except in the weeks
-when only New York is on summer time, when they are an hour behind. Read as the site says, every summer session
-would have started an hour early. ``in_new_york`` follows what was seen; the ``coverage`` step shows the check.
+11. The 5% of skipped days is read per fund: one can have a test without the other.
+12. SPY and QQQ held are shown from the same prices, so without their dividends.
+13. The paper names its average price without a formula (its footnote points to an earlier paper). The one above
+    is the team's; the average price each bar comes with is not used.
+14. Prices are as traded, so on the four mornings a year a fund goes without its dividend, that fall counts as an
+    overnight gap in the lines and as a loss in the daily volatility. Not corrected.
+15. The market-wide halts of March 2020 (9, 12, 16 and 18) took 15 minutes each, so those days, among the wildest
+    of all, should be skipped as days with gaps.
+16. The 09:30 open and the 15:59 close are the first and last trades of those minutes, not the exchange's opening
+    and closing auctions.
+17. A morning more than ``OVERNIGHT`` away from the close before is a split or a fault: named, and no test until
+    someone has looked.
 
 It decides nothing, touches no database and is read by no gate, verdict or trading rule.
 """
@@ -64,7 +70,7 @@ import pandas as pd
 from app.research.vol_managed import CLOSED_AT_SHORT_NOTICE
 from app.utils import market_calendar
 
-MARKETS = {"sp500": "SPXUSD", "nasdaq100": "NSXUSD"}
+MARKETS = {"spy": "SPY", "qqq": "QQQ"}
 SIZES = ("1x", "by_volatility")
 TRIES = tuple(f"{market}_{size}" for market in MARKETS for size in SIZES)
 LOOKBACK = 14
@@ -79,9 +85,10 @@ DELAY = 1
 NEEDED = tuple(sorted({0, MINUTES - 1, *(at - 1 for at in DECISIONS), *(at + DELAY for at in DECISIONS)}))
 TEST, HELD_BACK = "test", "held_back"
 HELD_BACK_FROM, HELD_BACK_END = date(2023, 12, 1), date(2026, 12, 1)
-LONDON_CLOCK_FROM = pd.Timestamp("2019-01-01")  # before it the files carry New York's own time (see above)
+FIGURES = ("open", "high", "low", "close", "volume")
 YEAR = 252
 JUMP = 0.01  # a minute's price this far from both beside it, the same way, is counted and its day named
+OVERNIGHT = 0.25
 
 
 @dataclass
@@ -91,6 +98,8 @@ class Session:
     day: date
     opens: np.ndarray
     closes: np.ndarray
+    volumes: np.ndarray
+    paid: np.ndarray  # each minute's (high + low + close) / 3 times its volume
     length: int
     kind: str = ""  # traded, warm_up, early_close, gaps, no_close_before
     close: float | None = None
@@ -105,55 +114,53 @@ def clock(minute: int) -> str:
     return f"{(570 + minute) // 60:02d}:{(570 + minute) % 60:02d}"
 
 
-def in_new_york(stamps: pd.Series) -> pd.Series:
-    """The files' times as New York's (see the note on the source's clock above). A time in the hour a clock
-    change repeats or leaves out, a Sunday night with no trading, is none."""
-
-    later = stamps >= LONDON_CLOCK_FROM
-    local = stamps.dt.tz_localize(market_calendar.NEW_YORK, ambiguous="NaT", nonexistent="NaT")
-    london = (stamps + pd.Timedelta(5, "h")).dt.tz_localize("Europe/London", ambiguous="NaT", nonexistent="NaT")
-    return local.where(~later, london.dt.tz_convert(market_calendar.NEW_YORK))
-
-
 def tidy(bars: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, int]]:
     """The bars that can be right, one a minute, and how many were not (reading 8)."""
 
-    prices = bars[["open", "high", "low", "close"]].astype("float64")
+    prices = bars[list(FIGURES)].astype("float64")
     fine = np.isfinite(prices).all(axis=1) & (prices > 0).all(axis=1)
     for name in ("open", "close"):
         fine &= (prices[name] <= prices["high"]) & (prices[name] >= prices["low"])
-    kept = bars.loc[fine].drop_duplicates(["stamp", "open", "high", "low", "close"])
+    kept = bars.loc[fine].drop_duplicates(["stamp", *FIGURES])
     twice = kept["stamp"].duplicated(keep=False)
     return kept.loc[~twice], {"impossible": int((~fine).sum()), "given_twice": int(twice.sum())}
 
 
 def sessions_of(bars: pd.DataFrame, until: date) -> tuple[list[Session], dict[str, int]]:
     """Every exchange session from the first bar's day to the day before ``until``, with or without bars,
-    from the bars before ``until`` alone."""
+    from the bars before ``until`` alone. ``stamp`` is New York's own time."""
 
     good, counts = tidy(bars)
-    local = in_new_york(good["stamp"])
-    good, local = good[local.notna()], local[local.notna()]
-    minute = (local.dt.hour * 60 + local.dt.minute - 570).to_numpy()
-    days = local.dt.date.to_numpy()
+    minute = (good["stamp"].dt.hour * 60 + good["stamp"].dt.minute - 570).to_numpy()
+    days = good["stamp"].dt.date.to_numpy()
     if len(days) == 0:
         raise ValueError("no bars")
     first = min(days)
     inside = (minute >= 0) & (minute < MINUTES) & (days < until)
-    minute, days = minute[inside], days[inside]
-    opens, closes = good["open"].to_numpy("float64")[inside], good["close"].to_numpy("float64")[inside]
+    minute, days, good = minute[inside], days[inside], good.loc[inside]
     listed = [first + timedelta(days=step) for step in range((until - first).days)]
     listed = [day for day in listed if market_calendar.is_session_day(day) and day not in CLOSED_AT_SHORT_NOTICE]
     place = {day: at for at, day in enumerate(listed)}
     row = np.array([place.get(day, -1) for day in days], dtype=int)
-    table = {name: np.full((len(listed), MINUTES), np.nan) for name in ("open", "close")}
-    table["open"][row[row >= 0], minute[row >= 0]] = opens[row >= 0]
-    table["close"][row[row >= 0], minute[row >= 0]] = closes[row >= 0]
+    counts["on_a_day_off"] = int((row < 0).sum())
+    columns = {
+        "opens": good["open"], "closes": good["close"], "volumes": good["volume"],
+        "paid": (good["high"] + good["low"] + good["close"]) / 3.0 * good["volume"],
+    }
+    table = {name: np.full((len(listed), MINUTES), np.nan) for name in columns}
+    for name, values in columns.items():
+        table[name][row[row >= 0], minute[row >= 0]] = values.to_numpy("float64")[row >= 0]
     out = []
     for at, day in enumerate(listed):
         length = MINUTES - int(market_calendar.early_close_shift(day).total_seconds() // 60)
-        out.append(Session(day, table["open"][at], table["close"][at], length))
+        out.append(Session(day, **{name: values[at] for name, values in table.items()}, length=length))
     return out, counts
+
+
+def average_price(session: Session, minutes: int) -> float:
+    """The volume-weighted average price of the session's first ``minutes`` minutes."""
+
+    return float(np.nansum(session.paid[:minutes]) / np.nansum(session.volumes[:minutes]))
 
 
 def _wanted(side: int, price: float, upper: float, lower: float, average: float) -> int:
@@ -182,8 +189,7 @@ def trade_day(session: Session) -> None:
         )
 
     for at, move in zip(DECISIONS, session.moves, strict=True):
-        average = float(np.nanmean(closes[:at]))
-        wanted = _wanted(side, closes[at - 1], top * (1.0 + move), bottom * (1.0 - move), average)
+        wanted = _wanted(side, closes[at - 1], top * (1.0 + move), bottom * (1.0 - move), average_price(session, at))
         if wanted != side:
             fill = at + DELAY
             if side:
@@ -250,6 +256,30 @@ def coverage(listed: list[Session]) -> dict[str, Any]:
         "from": str(listed[0].day) if listed else None, "to": str(listed[-1].day) if listed else None,
         "sessions": len(listed), **kinds, "skipped_pct": round(share * 100.0, 2), "enough_days": bool(full and share <= MOST_SKIPPED),
     }
+
+
+def skipped(listed: list[Session]) -> dict[str, str]:
+    """The skipped days, each with its reason: never a price."""
+
+    out = {}
+    for session in listed:
+        if session.kind == "no_close_before":
+            out[session.day.isoformat()] = "no close the session before"
+        elif session.kind == "gaps":
+            lacking = MINUTES - int(np.isfinite(session.closes).sum())
+            times = [clock(at) for at in NEEDED if not np.isfinite(session.closes[at])]
+            named = f", {times[0]} among them" if len(times) == 1 else f", {len(times)} trading times among them" if times else ""
+            out[session.day.isoformat()] = f"{lacking} minutes missing{named}"
+    return out
+
+
+def far_mornings(listed: list[Session]) -> list[str]:
+    """The days that open more than ``OVERNIGHT`` away from the close before (reading 17)."""
+
+    return [
+        session.day.isoformat() for session in listed
+        if session.before is not None and np.isfinite(session.opens[0]) and abs(session.opens[0] / session.before - 1.0) > OVERNIGHT
+    ]
 
 
 def size_of(session: Session, size: str) -> float:
@@ -345,7 +375,7 @@ def jumps(listed: list[Session]) -> list[str]:
 
 
 def held(listed: list[Session], first: date) -> dict[str, Any]:
-    """The index itself, held from the session before ``first``: without dividends (reading 12)."""
+    """The fund itself, held from the session before ``first``: without dividends (reading 12)."""
 
     before = [session.close for session in listed if session.day < first and session.close is not None][-1:]
     closes = before + [session.close for session in listed if session.day >= first and session.close is not None]
@@ -353,7 +383,7 @@ def held(listed: list[Session], first: date) -> dict[str, Any]:
 
 
 def market_report(bars: pd.DataFrame, market: str, period: str, *, test_per_risk: dict[str, float | None] | None = None) -> dict[str, Any]:
-    """One index in one period: its days, its two tries with their mark, and what is shown beside them. With too
+    """One fund in one period: its days, its two tries with their mark, and what is shown beside them. With too
     many days skipped there is no test: then its days alone, and no trade is worked out."""
 
     listed, counts = prepare(bars, HELD_BACK_FROM if period == TEST else HELD_BACK_END, trade=False)
@@ -361,6 +391,8 @@ def market_report(bars: pd.DataFrame, market: str, period: str, *, test_per_risk
     covered, days = coverage(judged), [session for session in judged if session.kind == "traded"]
     if not days:
         raise ValueError(f"{market}: no day to trade in the period")
+    if far := far_mornings(listed):
+        raise ValueError(f"{market}: a split or a fault on {', '.join(far)}")
     if not covered["enough_days"]:
         return {"no_test": True, "days": covered, "bars_left_out": counts, "tries": {}}
     for session in days:
@@ -385,7 +417,7 @@ def market_report(bars: pd.DataFrame, market: str, period: str, *, test_per_risk
     return {
         "no_test": False, "days": covered, "bars_left_out": counts, "days_with_a_jump": jumps(judged),
         "trades": len(trades), "trades_a_day": round(len(trades) / len(days), 2), "tries": tries,
-        "index_held_no_dividends": held(listed, days[0].day),
+        "held_no_dividends": held(listed, days[0].day),
         "every_trade": [
             {"day": t["day"], "side": t["side"], "in": t["in"], "out": t["out"], "before_costs_bps": round(t["side"] * (t["exit"] / t["entry"] - 1.0) * 1e4, 3)}
             for t in trades
@@ -394,7 +426,7 @@ def market_report(bars: pd.DataFrame, market: str, period: str, *, test_per_risk
 
 
 def study(bars: dict[str, pd.DataFrame], period: str, *, test_per_risk: dict[str, float | None] | None = None) -> dict[str, Any]:
-    """Both indexes in one period. The held-back years need the test years' return per unit of risk."""
+    """Both funds in one period. The held-back years need the test years' return per unit of risk."""
 
     if period == HELD_BACK and test_per_risk is None:
         raise ValueError("the held-back years are judged against the test years' figures")
@@ -404,7 +436,7 @@ def study(bars: dict[str, pd.DataFrame], period: str, *, test_per_risk: dict[str
     return {
         "research_only": True, "period": period,
         "rule": {
-            "lookback": LOOKBACK, "decisions": [clock(at) for at in DECISIONS], "fill_after_minutes": DELAY, "target_volatility": TARGET, "most": MOST,
+            "average_price": "volume-weighted, (high + low + close) / 3", "lookback": LOOKBACK, "decisions": [clock(at) for at in DECISIONS], "fill_after_minutes": DELAY, "target_volatility": TARGET, "most": MOST,
             "cost_bps": COST_BPS, "min_errors": MIN_ERRORS, "worst_fall": WORST_FALL, "risk_kept": RISK_KEPT, "held_back_from": str(HELD_BACK_FROM),
         },
         "passed": {
@@ -415,4 +447,4 @@ def study(bars: dict[str, pd.DataFrame], period: str, *, test_per_risk: dict[str
     }
 
 
-__all__ = ["DECISIONS", "MARKETS", "TRIES", "coverage", "day_return", "in_new_york", "mark", "prepare", "size_of", "study", "tidy", "trade_day"]
+__all__ = ["DECISIONS", "MARKETS", "TRIES", "average_price", "coverage", "day_return", "far_mornings", "mark", "prepare", "size_of", "skipped", "study", "tidy", "trade_day"]
