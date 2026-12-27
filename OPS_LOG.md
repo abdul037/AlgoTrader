@@ -281,6 +281,12 @@ without explicit operator sign-off recorded here.
   practice first), so they are shown, not proposed. The chair's view: no leverage gives the best trade of gain against risk.
 - **The $298 is decided on Sun 2027-01-03 (operator: "Decide on Sunday")**, not on 02-26. Until then it stays cash. The choices and
   the facts for them are at the top of `docs/TEAM_MEETINGS.md`. A yes there is needed before anything is bought.
+- **The $298 is decided the same evening (operator): choice C.** Asked whether they might need it within a year: "no, i want it to be
+  invested"; then "yes, I would go with votes of my team". About $180 more of the operator's own money into SPY, about $120 kept.
+  Built as `c7fba76` on `claude/wip-spy-180`: 1,100 of AlgoBot's virtual cash kept for a copy (was 2,500) beside the 100 reserve, SPY at
+  most 80% of equity (was 60%) and never above 7,770 at cost. One buy of about 1,792 is expected on Mon 12-28 after 09:45 New York.
+  - Found while building: copies can be up to 2,500 since 10-26, so 1,100 does not pay for every one. Of the ten real trades so
+    far six would fit at today's sizing; a larger one needs SPY lots in profit, else it is skipped. The operator was told.
 - **To check on Monday in the session:** eToro's real spread on SPX500 and NSDQ100 (a reading is set for
   15:05 UTC and with each hourly check), because the cost decides candidate 14.
 

@@ -22,6 +22,8 @@ passed and running; the next date and any decision needed.
 
 ## Agenda for 2027-01-03 (Sun, 10:00 Dubai, in the chat)
 
+**Decided early, on 12-27, by the operator: choice C** ("yes, I would go with votes of my team"). What was put to them:
+
 **One decision for the operator: what the $298 of cash does** ("Decide on Sunday", 12-27; it replaces "Leave the cash" to 02-26).
 The goal is $1,300 by 2027-12-27. The odds of each choice are in OPS_LOG, 2026-12-27 ("The goal keeps its date").
 
