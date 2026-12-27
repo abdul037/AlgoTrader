@@ -14,6 +14,8 @@ position, always held, and sell just enough of it whenever a copy needs the cash
   The three limits are the operator's choice of 2026-12-27 ("i want it to be invested"): about
   $180 more of their own money in SPY and about $120 kept free. That pays for a copy of up to
   ``CASH_BUFFER_USD``; a larger one (a stop closer than about 4.5%) needs SPY lots in profit.
+  Once PayPal is sold without a loss (``etoro_live_paypal_sale``) the dollar limit rises by what it
+  brought in and the other one to ``AFTER_PAYPAL_PCT``; the cash kept free stays the same.
 * Release: a copy that needs more than the free cash first sells SPY units worth the shortfall
   plus ``RELEASE_MARGIN_PCT`` (a partial close; the whole lot when under ``MIN_LEFT_USD`` would
   be left), then waits up to ``RELEASE_WAIT_SECONDS`` for eToro's cash to show it. A failed sale,
@@ -51,7 +53,8 @@ RESERVE_SYMBOL = "SPY"
 RESERVE_KEY = "etoro_live:spy_reserve"
 CASH_BUFFER_USD = 1_100.0  # what one copy may spend with no SPY sold (operator 2026-12-27)
 HARD_MAX_RESERVE_PCT = 80.0
-HARD_MAX_RESERVE_USD = 7_770.0  # at cost; cash that another sale frees does not follow into SPY
+HARD_MAX_RESERVE_USD = 7_770.0  # at cost; cash that another sale frees does not follow into SPY,
+AFTER_PAYPAL_PCT = 90.0  # but PayPal's does (operator 2026-12-27: "Move PayPal to SPY")
 MIN_TOPUP_USD = 50.0
 SELLABLE_HAIRCUT = 0.9
 RELEASE_MARGIN_PCT = 1.0
@@ -258,6 +261,7 @@ def top_up(mirror: Any) -> dict[str, Any] | None:
 def _top_up(mirror: Any, reserve: dict[str, Any], day: str, now: datetime) -> dict[str, Any] | None:
     from app.broker.etoro_live_backup_stop import fresh_rate
     from app.broker.etoro_live_mirror import CASH_RESERVE_USD, account_value_at_cost
+    from app.broker.etoro_live_paypal_sale import freed_usd
     from app.broker.etoro_rate_limit import EToroRateLimitError
     from app.models.trade import TradeOrder
 
@@ -278,7 +282,9 @@ def _top_up(mirror: Any, reserve: dict[str, Any], day: str, now: datetime) -> di
             mirror.logs.log("etoro_live_spy_reserve_skipped", {"reason": "spy_not_allowed", "error": str(exc)[:160]})
             return None
     held_cost = round(sum(_num(p.get("amount")) or 0.0 for p in _held(raw, instrument_id)), 2)
-    cap_room = min(equity * HARD_MAX_RESERVE_PCT / 100.0, HARD_MAX_RESERVE_USD) - held_cost
+    freed = freed_usd(mirror.state)
+    max_pct = AFTER_PAYPAL_PCT if freed > 0 else HARD_MAX_RESERVE_PCT
+    cap_room = min(equity * max_pct / 100.0, HARD_MAX_RESERVE_USD + freed) - held_cost
     cash_room = cash - CASH_BUFFER_USD - CASH_RESERVE_USD
     amount = round(min(cap_room, cash_room), 2)
     summary = {"day": day, "equity": equity, "cash": cash, "held_cost": held_cost, "amount": amount}

@@ -27,6 +27,7 @@ from app.broker.etoro_live_backup_stop import check_backup_stops
 from app.broker.etoro_live_daily_report import maybe_send_daily_report
 from app.broker.etoro_live_exit_copy import copy_paper_exits, paper_reader
 from app.broker.etoro_live_scorecard import update_scorecard
+from app.broker.etoro_live_paypal_sale import sell_without_a_loss
 from app.broker.etoro_live_spy_reserve import top_up
 from app.broker.etoro_live_trial import check_stop
 from app.utils.time import utc_now
@@ -100,7 +101,7 @@ class EtoroLiveGuard:
 
 def run_live_checks(mirror: Any, tester: Any | None) -> list[str]:
     """The test-order watch, the backup stops, the paper-exit copy, the live scorecard, the
-    real-money trial's permanent loss stop, the overnight adverse-move alert and the daily report, each isolated so one failing can't skip
+    real-money trial's permanent loss stop, the PayPal sale, the SPY top-up, the overnight adverse-move alert and the daily report, each isolated so one failing can't skip
     the others. Shared by the guard thread and the maintenance fallback."""
 
     done: list[str] = []
@@ -116,6 +117,7 @@ def run_live_checks(mirror: Any, tester: Any | None) -> list[str]:
         ("etoro_live_exit_copy", lambda: bool(copy_paper_exits(mirror, _symbols(closes)))),
         ("etoro_live_scorecard", lambda: update_scorecard(mirror, closes) > 0),
         ("etoro_live_trial_stop", lambda: bool(check_stop(mirror))),
+        ("etoro_live_paypal_sale", lambda: bool(sell_without_a_loss(mirror))),
         ("etoro_live_spy_reserve", lambda: bool((top_up(mirror) or {}).get("bought"))),
         ("etoro_live_overnight_alert", lambda: _overnight_alerts(mirror) > 0),
         ("etoro_live_daily_report", lambda: maybe_send_daily_report(mirror)),
