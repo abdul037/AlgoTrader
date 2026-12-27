@@ -249,7 +249,11 @@ class EToroClient(BrokerClient):
 
         if self.settings.broker_simulation_enabled:
             return {}
-        return self._request("GET", self._trading_info_path(f"real/close-orders/{int(order_id)}"))
+        # A block on this one address must not pause the price reads the stops live on.
+        return self._request(
+            "GET", self._trading_info_path(f"real/close-orders/{int(order_id)}"),
+            cooldown_on_rate_limit=False,
+        )
 
     def close_position_by_id(
         self, position_id: int, instrument_id: int, *, units_to_deduct: float | None = None

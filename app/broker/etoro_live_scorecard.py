@@ -126,11 +126,11 @@ def update_scorecard(mirror: Any, bot_closes: list[dict[str, Any]] | None = None
                     changed += 1
                 continue
             bot = closed_by_bot.get(trade["symbol"])
-            filled = None if bot is not None else history.close(trade.get("position_ids"))
-            if bot is not None:
-                rate, source = _float(bot.get("rate")), "bot_backup_stop"
-            elif filled is not None:
+            filled = history.close(trade.get("position_ids"))
+            if filled is not None:
                 rate, source = filled["rate"], HISTORY_SOURCE
+            elif bot is not None:
+                rate, source = _float(bot.get("rate")), "bot_backup_stop"
             else:
                 try:
                     rate, source = fresh_rate(client, trade["symbol"]), "rate_when_seen_closed"
@@ -139,9 +139,11 @@ def update_scorecard(mirror: Any, bot_closes: list[dict[str, Any]] | None = None
             if rate is None:
                 continue
             _mark_closed(trade, rate, source)
-            order = asked(mirror, trade.get("position_ids"))
-            if order and order.get("why") in _BOT_EXITS:  # the bot's own sale, finished since
-                trade["exit_reason"] = order["why"]
+            order = asked(mirror, trade.get("position_ids")) or {}
+            why = "bot_backup_stop" if bot is not None else order.get("why")
+            sold_at_target = filled is not None and trade["exit_reason"] == "target"
+            if why in _BOT_EXITS and not (why == "bot_backup_stop" and sold_at_target):
+                trade["exit_reason"] = why  # the bot's own sale, not a level at eToro
             drop(mirror, trade.get("position_ids"))
             trade.update(_etoro_fields(filled))
             if source != HISTORY_SOURCE:  # re-read once eToro has had time to list it
@@ -315,18 +317,18 @@ class _History:
         dates = sorted(str(t.get("opened_at") or "")[:10] for t in trades if t.get("opened_at"))
         floor = (utc_now() - timedelta(days=364)).date().isoformat()  # eToro: under a year
         self._since = max(dates[0], floor) if dates else None
-        self._rows: dict[str, dict[str, Any]] | None = None
+        self._rows: dict[str, list[dict[str, Any]]] | None = None
 
     def close(self, position_ids: Any) -> dict[str, Any] | None:
         """eToro's fill for every one of these positions (units-weighted), or None."""
 
-        ids = [str(i) for i in position_ids or []]
+        ids = {str(i) for i in position_ids or []}
         if not ids or self._since is None:
             return None
         rows = self._load()
-        found = [rows[i] for i in ids if i in rows]
+        found = [row for i in ids for row in rows.get(i, [])]  # sold in parts: a row for each
         rates = [_float(r.get("closeRate")) for r in found]
-        if len(found) != len(ids) or any(rate is None for rate in rates):
+        if not ids <= rows.keys() or any(rate is None for rate in rates):
             return None  # not (all) closed yet, or no usable rate: keep the estimate
         units = [_float(r.get("units")) or 0.0 for r in found]
         total = sum(units)
@@ -339,16 +341,19 @@ class _History:
             "fees_usd": round(sum(_signed(r.get("fees")) for r in found), 2),
         }
 
-    def _load(self) -> dict[str, dict[str, Any]]:
+    def _load(self) -> dict[str, list[dict[str, Any]]]:
         if self._rows is not None:
             return self._rows
-        rows: dict[str, dict[str, Any]] = {}
+        rows: dict[str, list[dict[str, Any]]] = {}
         try:
             for page in range(1, HISTORY_MAX_PAGES + 1):
                 batch = self._client.fetch_trade_history(
                     self._since, page=page, page_size=HISTORY_PAGE_SIZE
                 )
-                rows.update({str(r["positionId"]): r for r in batch if r.get("positionId")})
+                for row in batch:
+                    same = rows.setdefault(str(row["positionId"]), []) if row.get("positionId") else [row]
+                    if row not in same:  # a row can move to the next page between two reads
+                        same.append(row)
                 if len(batch) < HISTORY_PAGE_SIZE:
                     break
         except Exception:  # noqa: BLE001 - no history this tick: estimates stand, retried later

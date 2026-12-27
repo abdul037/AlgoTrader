@@ -129,7 +129,7 @@ def portfolio_positions(raw: Any) -> list[dict[str, Any]] | None:
 
 
 def _check(mirror: Any) -> list[dict[str, Any]] | None:
-    from app.broker.etoro_live_close_orders import asked, asked_for, sell
+    from app.broker.etoro_live_close_orders import asked, asked_for, drop_ended, sell
     from app.broker.etoro_live_mirror import client_problem
 
     from app.broker.etoro_live_spy_reserve import RESERVE_SYMBOL, reserve_instrument_id
@@ -167,8 +167,12 @@ def _check(mirror: Any) -> list[dict[str, Any]] | None:
                 mirror, int(instrument_id), why="bot_backup_stop", since=str(info.get("recorded_at") or "")
             )
             if order:  # sold by this stop on an earlier tick, and gone from eToro's list now
+                try:  # what it sold at is nearer to the price now than to the one it was sent at
+                    rate = fresh_rate(client, symbol)
+                except Exception:  # noqa: BLE001
+                    rate = None
                 closed.append(_report_closed(mirror, {
-                    "symbol": symbol, "rate": order.get("rate"), "stop": info["stop"],
+                    "symbol": symbol, "rate": rate or order.get("rate"), "stop": info["stop"],
                     "position_ids": order["position_ids"],
                 }))
             continue
@@ -181,10 +185,12 @@ def _check(mirror: Any) -> list[dict[str, Any]] | None:
             marks[symbol] = {"rate": rate, "at": utc_now().isoformat()}
         if rate is None or rate > float(info["stop"]):
             remaining[symbol] = info
+            if rate is not None:  # above its stop again: a sale that failed is no longer wanted
+                drop_ended(mirror, [p.get("positionID") for p in held], why="bot_backup_stop")
             continue
-        ids = [int(position["positionID"]) for position in held]
-        record = {"symbol": symbol, "rate": rate, "stop": info["stop"], "position_ids": ids}
+        record = {"symbol": symbol, "rate": rate, "stop": info["stop"], "position_ids": []}
         try:
+            record["position_ids"] = ids = [int(position["positionID"]) for position in held]
             if not sell(
                 mirror, symbol=symbol, instrument_id=int(instrument_id), position_ids=ids,
                 why="bot_backup_stop", rate=rate,

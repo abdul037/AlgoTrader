@@ -911,10 +911,11 @@ class EtoroLiveMirrorService:
     def _save(self, state: dict[str, Any]) -> None:
         self.state.set(STATE_KEY, json.dumps(state))
 
-    def _halt(self, reason: str) -> None:
+    def _halt(self, reason: str, *, tell: bool = True) -> None:
         self.state.set(HALTED_KEY, json.dumps({"reason": reason, "at": utc_now().isoformat()}))
         self.logs.log("etoro_live_mirror_halted", {"reason": reason})
-        self._notify(f"{REAL_MONEY} new trades are HALTED: {reason}")
+        if tell:
+            self._notify(f"{REAL_MONEY} new trades are HALTED: {reason}")
 
     def _notify_skipped_for_spy(self, symbol: str) -> None:
         self._notify(

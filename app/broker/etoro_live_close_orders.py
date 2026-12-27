@@ -8,7 +8,8 @@ closed on that answer, so a sale that never went through left a real position no
 once the positions have left eToro's own list. Until then the caller keeps the stop and the trade
 stays open. While the order still waits no second sale is sent; when it has ended and the position
 is still there, what remains is sold. A close names one position, so it can never sell more than
-is held. The saved order also carries why the bot sold, for the scorecard.
+is held. The saved order also carries why the bot sold, for the scorecard. Two sales in a row that
+come to nothing halt new trades, and the operator is told at most once an hour.
 
 Every caller holds the mirror's lock.
 """
@@ -23,12 +24,20 @@ from app.broker.etoro_live_copy import REAL_MONEY
 from app.utils.time import utc_now
 
 CLOSE_ORDERS_KEY = "etoro_live:close_orders"
-# An order eToro cannot tell us about is taken as lost after this long; a slow one is reported.
-UNCONFIRMED_MINUTES = 15
+# Counted in market time: an order queued overnight is not late.
+UNCONFIRMED_MINUTES = 15  # an order eToro cannot tell us about is taken as lost; a slow one reported
+STUCK_MINUTES = 60  # a slow one is given up on
 FIRST_LOOK_SECONDS = 30  # the stop and the exit copy run seconds apart: one of them sells, not both
+NOTICE_MINUTES = 60
 KEEP_DAYS = 4  # a sale queued on Friday can fill on a Monday or Tuesday
 _WAITING = {1, 2, 5, 6, 11, 12}  # received, placed, filling, being cancelled, waiting for the market
-_ENDED = {4, 7, 8, 9, 10}  # rejected, cancelled, expired, or only a part sold
+_ENDED = {
+    4: "rejected it",
+    7: "cancelled it",
+    8: "let it expire",
+    9: "sold only a part",
+    10: "sold only a part",
+}
 _FILLED = 3
 _GONE_MARKERS = ("not found", "does not exist", "already closed")
 
@@ -43,25 +52,28 @@ def sell(
     from app.broker.etoro_live_backup_stop import raise_if_refused
 
     ids = [int(i) for i in position_ids]
-    orders = _load(mirror)
+    before = {i: order for i in ids if (order := _load(mirror).get(str(i)))}
     # The orders are read before the list, so the list is always the newer of the two.
-    ended = {i: _has_ended(mirror, i, orders[str(i)]) for i in ids if str(i) in orders}
-    if ended:
+    ended = {i: _ended(mirror, i, order) for i, order in before.items()}
+    if before:
         listed = _listed(mirror.client)
         if listed is None:
             return False
         ids = [i for i in ids if i in listed]
     sent, refused = False, None
     for position_id in ids:
-        if ended.get(position_id) is False:
-            continue
-        drop(mirror, [position_id])
+        failed = 0
+        if position_id in before:
+            what = ended[position_id]
+            if what is None or _market_shut(mirror):  # nothing sells before the open anyway
+                continue
+            failed = _sale_failed(mirror, position_id, symbol, what)
         try:
             answer = mirror.client.close_position_by_id(position_id, int(instrument_id))
             raise_if_refused(answer)
         except Exception as exc:  # noqa: BLE001 - "not found" is settled by the list below
             if not any(marker in str(exc).lower() for marker in _GONE_MARKERS):
-                raise
+                raise  # an earlier order's number is kept: it may be why this one is refused
             refused, sent = exc, True
             continue
         sent = True
@@ -72,6 +84,7 @@ def sell(
             "why": why,
             "rate": rate,
             "sent_at": utc_now().isoformat(),
+            "failed": failed,
         }
         _put(mirror, position_id, order)
         mirror.logs.log("etoro_live_close_sent", {"position_id": position_id, **order})
@@ -83,6 +96,18 @@ def sell(
     if refused is not None and any(i in listed for i in ids):
         raise refused
     return not any(i in listed for i in ids)
+
+
+def first_notice(mirror: Any, symbol: str) -> bool:
+    """Whether to tell the operator: once per ``NOTICE_MINUTES`` for a symbol, not at every
+    retry (in this process's memory)."""
+
+    told = mirror.__dict__.setdefault("_close_failures_told", {})
+    last, now = told.get(symbol), utc_now()
+    if last is not None and now - last < timedelta(minutes=NOTICE_MINUTES):
+        return False
+    told[symbol] = now
+    return True
 
 
 def asked(mirror: Any, position_ids: Any) -> dict[str, Any] | None:
@@ -117,43 +142,78 @@ def drop(mirror: Any, position_ids: Any) -> None:
         _save(mirror, kept)
 
 
-def _has_ended(mirror: Any, position_id: int, order: dict[str, Any]) -> bool:
-    """Whether nothing more can come of this order, so what is left may be sold again."""
+def drop_ended(mirror: Any, position_ids: Any, *, why: str) -> None:
+    """Forget a sale for ``why`` that came to nothing, once it is no longer wanted: whatever closes
+    the position later is then not taken for it."""
 
-    if str(order.get("sent_at") or "") > (utc_now() - timedelta(seconds=FIRST_LOOK_SECONDS)).isoformat():
-        return False
+    orders = _load(mirror)
+    for position_id in position_ids:
+        order = orders.get(str(position_id))
+        if order and order.get("why") == why and _status(mirror, order) in _ENDED:
+            drop(mirror, [position_id])
+
+
+def _status(mirror: Any, order: dict[str, Any]) -> int:
+    """eToro's status for the order; 0 when it has no number, no answer or no status."""
+
     try:
-        status = int(mirror.client.fetch_close_order(int(order["order_id"]))["statusID"])
-    except Exception:  # noqa: BLE001 - no number, no answer or not a status: unknown
-        status = 0
+        return int(mirror.client.fetch_close_order(int(order["order_id"]))["statusID"])
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def _ended(mirror: Any, position_id: int, order: dict[str, Any]) -> str | None:
+    """What became of an order that will sell nothing more, or None while it still can."""
+
+    now = utc_now()
+    if str(order.get("sent_at") or "") > (now - timedelta(seconds=FIRST_LOOK_SECONDS)).isoformat():
+        return None
+    status = _status(mirror, order)
     if status in _ENDED:
-        mirror.logs.log(
-            "etoro_live_close_ended", {"position_id": position_id, "status_id": status, **order}
-        )
-        return True
+        return _ENDED[status]
     if status == _FILLED:  # all of it was sold: give eToro's list a minute to say so too
         if order.get("filled_seen"):
-            return True
+            return "says it is sold, but still lists it"
         _put(mirror, position_id, {**order, "filled_seen": True})
-        return False
-    late = str(order.get("sent_at") or "") < (
-        utc_now() - timedelta(minutes=UNCONFIRMED_MINUTES)
-    ).isoformat()
-    if not late or _market_shut(mirror):
-        return False
-    lost = status not in _WAITING
-    if not order.get("told"):
-        _put(mirror, position_id, {**order, "told": True})
+        return None
+    seconds = float(order.get("open_seconds") or 0.0)
+    if not _market_shut(mirror):  # a gap longer than two minutes was not all market time
+        seconds += min(_since(order.get("looked_at") or order.get("sent_at"), now), 120.0)
+    order = {**order, "open_seconds": seconds, "looked_at": now.isoformat()}
+    waited = seconds / 60.0
+    slow = waited >= UNCONFIRMED_MINUTES and not order.get("told")
+    _put(mirror, position_id, {**order, "told": bool(order.get("told")) or slow})
+    if status not in _WAITING:
+        return "can't say what became of it" if waited >= UNCONFIRMED_MINUTES else None
+    if waited >= STUCK_MINUTES:
+        return "has not finished it in an hour"
+    if slow:
         mirror._notify(
             f"{REAL_MONEY} eToro accepted the sale of {order.get('symbol')} at "
-            f"{_clock(order.get('sent_at'))} but it is still open. "
-            + ("eToro can't say what became of the order, so I'm sending it again. " if lost else "")
-            + "Its stop stays in place and I check every minute."
+            f"{_clock(order.get('sent_at'))} but it is still open. Its stop stays in place and I "
+            "check every minute."
         )
-    mirror.logs.log(
-        "etoro_live_close_unconfirmed", {"position_id": position_id, "status_id": status, **order}
-    )
-    return lost
+    return None
+
+
+def _sale_failed(mirror: Any, position_id: int, symbol: str, what: str) -> int:
+    """Tell the operator that a sale came to nothing (hourly), and from the second one in a row
+    on halt new trades. Returns how many have failed in a row."""
+
+    order = _load(mirror).get(str(position_id)) or {}
+    failed = int(order.get("failed") or 0) + 1
+    # Counted from here again: if the next sale is refused too, this order is asked about first.
+    _put(mirror, position_id, {**order, "failed": failed, "open_seconds": 0.0})
+    mirror.logs.log("etoro_live_close_ended", {"position_id": position_id, "what": what, **order})
+    first = first_notice(mirror, symbol)
+    if failed >= 2:
+        mirror._halt(f"sale_not_going_through:{symbol}: eToro {what}", tell=first or failed == 2)
+    elif first:
+        mirror._notify(
+            f"{REAL_MONEY} the sale of {symbol} didn't go through: eToro {what}. "
+            "Its stop stays in place and I'm selling what is left now."
+        )
+    return failed
 
 
 def _listed(client: Any) -> set[int] | None:
@@ -176,6 +236,13 @@ def _market_shut(mirror: Any) -> bool:
         return read is not None and not read()
     except Exception:  # noqa: BLE001
         return False
+
+
+def _since(moment: Any, now: datetime) -> float:
+    try:
+        return max((now - datetime.fromisoformat(str(moment))).total_seconds(), 0.0)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def _clock(sent_at: Any) -> str:

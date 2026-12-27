@@ -11,8 +11,8 @@ import pytest
 
 from app.broker.etoro_client import EToroClient
 from app.broker.etoro_live_backup_stop import STOPS_KEY, check_backup_stops, remember_stop
-from app.broker.etoro_live_close_orders import CLOSE_ORDERS_KEY, UNCONFIRMED_MINUTES
-from app.broker.etoro_live_exit_copy import copy_paper_exits
+from app.broker.etoro_live_close_orders import CLOSE_ORDERS_KEY, STUCK_MINUTES, UNCONFIRMED_MINUTES
+from app.broker.etoro_live_exit_copy import KILL_SWITCH_KEY, copy_paper_exits
 from app.broker.etoro_live_guard import run_live_checks
 from app.broker.etoro_live_mirror import HALTED_KEY
 from app.broker.etoro_live_scorecard import SCORECARD_KEY, update_scorecard
@@ -22,12 +22,25 @@ from tests.conftest import make_settings
 from tests.test_etoro_live_backup_stop import _Client, _mirror
 from tests.test_etoro_live_exit_copy import _open_trade
 
+ORDERS = "app.broker.etoro_live_close_orders"
 WAITING, ENDED = (1, 2, 5, 6, 11, 12), (4, 7, 8, 9, 10)
 
 
 @pytest.fixture(autouse=True)
-def _ticks_are_a_minute_apart(monkeypatch):
-    monkeypatch.setattr("app.broker.etoro_live_close_orders.FIRST_LOOK_SECONDS", -1)
+def clock(monkeypatch):
+    """The sales' own clock: every guard tick (``_tick``) is a minute later than the last."""
+
+    now = SimpleNamespace(offset=timedelta(0))
+    monkeypatch.setattr(f"{ORDERS}.utc_now", lambda: utc_now() + now.offset)
+    monkeypatch.setattr("app.broker.etoro_live_backup_stop.CLOSE_RECHECK_SECONDS", 0.0)
+    monkeypatch.setattr(f"{ORDERS}.FIRST_LOOK_SECONDS", -1)
+    return now
+
+
+def _tick(clock, step, times=1, minutes=1):
+    for _ in range(times):
+        clock.offset += timedelta(minutes=minutes)
+        step()
 
 
 class _SlowClient(_Client):
@@ -88,13 +101,6 @@ def _stops(mirror):
 
 def _orders(mirror):
     return json.loads(mirror.state.get(CLOSE_ORDERS_KEY) or "{}")
-
-
-def _age(mirror, minutes):
-    orders = _orders(mirror)
-    for order in orders.values():
-        order["sent_at"] = (utc_now() - timedelta(minutes=minutes)).isoformat()
-    mirror.state.set(CLOSE_ORDERS_KEY, json.dumps(orders))
 
 
 def _paper_exit(mirror, paper):
@@ -173,7 +179,7 @@ def test_a_sale_that_finishes_after_the_close_of_the_market_keeps_its_reason(tmp
     assert _card(mirror)["exit_reason"] == "paper_exit" and _orders(mirror) == {}
 
 
-def test_the_stop_does_not_sell_again_while_the_paper_exit_is_under_way(tmp_path, monkeypatch) -> None:
+def test_the_stop_does_not_sell_again_while_the_paper_exit_is_under_way(tmp_path, monkeypatch, clock) -> None:
     mirror, client, paper, _, _ = _setup(tmp_path, rate=103.0)
     _paper_exit(mirror, paper)
     client.rates["AAPL"] = 94.0  # now under the stop
@@ -181,35 +187,154 @@ def test_the_stop_does_not_sell_again_while_the_paper_exit_is_under_way(tmp_path
         run_live_checks(mirror, None)
     assert client.closed == [(7, 1001)]
     client.status = 4  # refused after all: the stop still guards it, and sells, once a tick
-    monkeypatch.setattr("app.broker.etoro_live_close_orders.FIRST_LOOK_SECONDS", 30)
-    _age(mirror, 1)
-    run_live_checks(mirror, None)
+    monkeypatch.setattr(f"{ORDERS}.FIRST_LOOK_SECONDS", 30)
+    _tick(clock, lambda: run_live_checks(mirror, None))
     assert len(client.closed) == 2 and _orders(mirror)["7"]["why"] == "bot_backup_stop"
 
 
-def test_an_order_etoro_cannot_find_is_sent_again_after_a_while(tmp_path) -> None:
+def test_an_order_etoro_cannot_find_is_sent_again_after_a_while(tmp_path, clock) -> None:
     mirror, client, _, notes, _ = _setup(tmp_path)
     check_backup_stops(mirror)
     client.status = None
-    check_backup_stops(mirror)
-    assert client.closed == [(7, 1001)]  # unknown is not a reason to sell twice at once
-    _age(mirror, UNCONFIRMED_MINUTES + 1)
     mirror.market_open = lambda: False
-    check_backup_stops(mirror)
+    _tick(clock, lambda: check_backup_stops(mirror), times=600)
     assert client.closed == [(7, 1001)] and notes.sent == []  # it may be queued for the open
     mirror.market_open = lambda: True
-    check_backup_stops(mirror)
-    assert client.closed == [(7, 1001)] * 2 and "sending it again" in notes.sent[0]
+    _tick(clock, lambda: check_backup_stops(mirror), times=UNCONFIRMED_MINUTES - 2)
+    assert client.closed == [(7, 1001)]  # unknown is not a reason to sell twice at once
+    _tick(clock, lambda: check_backup_stops(mirror), times=2)
+    assert client.closed == [(7, 1001)] * 2 and "can't say what became of it" in notes.sent[0]
 
 
-def test_a_slow_order_is_reported_once_and_not_sent_twice(tmp_path) -> None:
+def test_a_slow_order_is_reported_and_then_given_up_on(tmp_path, clock) -> None:
     mirror, client, _, notes, _ = _setup(tmp_path)
     check_backup_stops(mirror)
-    _age(mirror, UNCONFIRMED_MINUTES + 1)
-    for _ in range(3):
-        check_backup_stops(mirror)
+    _tick(clock, lambda: check_backup_stops(mirror), times=STUCK_MINUTES - 1)
     assert client.closed == [(7, 1001)] and len(notes.sent) == 1
-    assert "still open" in notes.sent[0] and "again" not in notes.sent[0] and "Dubai" in notes.sent[0]
+    assert "still open" in notes.sent[0] and "Dubai" in notes.sent[0]
+    _tick(clock, lambda: check_backup_stops(mirror), times=2)
+    assert client.closed == [(7, 1001)] * 2 and not mirror.state.get(HALTED_KEY)
+    _tick(clock, lambda: check_backup_stops(mirror), times=STUCK_MINUTES + 1)
+    assert len(client.closed) == 3 and "sale_not_going_through:AAPL" in mirror.state.get(HALTED_KEY)
+
+
+@pytest.mark.parametrize("status", [4, 3])
+def test_sales_that_keep_failing_halt_new_trades_and_are_told_hourly(tmp_path, clock, status) -> None:
+    mirror, client, _, notes, _ = _setup(tmp_path)
+    client.status = status
+    check_backup_stops(mirror)
+    _tick(clock, lambda: check_backup_stops(mirror), times=2)
+    assert "didn't go through" in notes.sent[0] and "PAPER" not in notes.sent[0]
+    _tick(clock, lambda: check_backup_stops(mirror), times=118)
+    assert "sale_not_going_through:AAPL" in mirror.state.get(HALTED_KEY) and "AAPL" in _stops(mirror)
+    assert 3 <= len(notes.sent) <= 4  # the first, the halt, then once an hour
+    assert len(client.closed) > 50  # and it never stops trying to sell
+
+
+def test_nothing_is_sent_again_while_the_market_is_shut(tmp_path, clock) -> None:
+    mirror, client, _, notes, _ = _setup(tmp_path)
+    client.status, mirror.market_open = 4, lambda: False
+    _tick(clock, lambda: check_backup_stops(mirror), times=600)
+    assert client.closed == [(7, 1001)] and notes.sent == [] and "AAPL" in _stops(mirror)
+    mirror.market_open = lambda: True
+    _tick(clock, lambda: check_backup_stops(mirror))
+    assert client.closed == [(7, 1001)] * 2
+
+
+def test_a_refused_second_sale_keeps_the_first_orders_number(tmp_path, clock) -> None:
+    mirror, client, _, _, _ = _setup(tmp_path)
+    check_backup_stops(mirror)
+    client.status = None
+    client.fail_close = RuntimeError("status 400: a close order for this position exists")
+    _tick(clock, lambda: check_backup_stops(mirror), times=UNCONFIRMED_MINUTES + 1)
+    assert "backup_stop_close_failed:AAPL" in mirror.state.get(HALTED_KEY)
+    assert _orders(mirror)["7"]["order_id"] == "901" and "AAPL" in _stops(mirror)
+    client.settle()  # the first one fills after all
+    assert [c["symbol"] for c in check_backup_stops(mirror)] == ["AAPL"]
+
+
+def _history(client, *rows):
+    client.fetch_trade_history = lambda *a, **k: [{"positionId": 7, **row} for row in rows]
+
+
+def _opened_days_ago(mirror):
+    cards = json.loads(mirror.state.get(SCORECARD_KEY))
+    cards["e1"]["opened_at"] = (utc_now() - timedelta(days=5)).isoformat()
+    mirror.state.set(SCORECARD_KEY, json.dumps(cards))
+    stops = _stops(mirror)
+    stops["AAPL"]["recorded_at"] = cards["e1"]["opened_at"]
+    mirror.state.set(STOPS_KEY, json.dumps(stops))
+
+
+def test_a_failed_stop_sale_is_forgotten_when_the_price_recovers(tmp_path, clock) -> None:
+    mirror, client, _, notes, _ = _setup(tmp_path)
+    _opened_days_ago(mirror)
+    client.status = 4
+    run_live_checks(mirror, None)
+    client.rates["AAPL"] = 97.0  # back above the stop before it was sold again
+    _tick(clock, lambda: run_live_checks(mirror, None))
+    assert _orders(mirror) == {} and client.closed == [(7, 1001)]
+    client.rates["AAPL"] = 110.5  # eToro's own target closes it days later
+    client.settle()
+    _history(client, {"closeRate": 110.0, "units": 10.0, "netProfit": 100.0})
+    _tick(clock, lambda: run_live_checks(mirror, None), minutes=2_000)
+    assert (_card(mirror)["exit_reason"], _card(mirror)["pnl_usd"]) == ("target", 100.0)
+    assert not any("backup stop" in note for note in notes.sent)
+
+
+def test_a_waiting_stop_sale_overtaken_by_the_target_is_booked_at_the_target(tmp_path, clock) -> None:
+    mirror, client, _, _, _ = _setup(tmp_path)
+    _opened_days_ago(mirror)
+    run_live_checks(mirror, None)
+    client.rates["AAPL"] = 110.5
+    client.settle()
+    _history(client, {"closeRate": 110.0, "units": 10.0, "netProfit": 100.0})
+    _tick(clock, lambda: run_live_checks(mirror, None))
+    assert (_card(mirror)["exit_reason"], _card(mirror)["pnl_usd"]) == ("target", 100.0)
+
+
+def test_a_position_sold_in_parts_is_booked_as_their_sum(tmp_path) -> None:
+    mirror, client, _, _, _ = _setup(tmp_path)
+    _opened_days_ago(mirror)
+    check_backup_stops(mirror)
+    client.settle()
+    _history(
+        client, {"closeRate": 94.0, "units": 9.0, "netProfit": -54.0},
+        {"closeRate": 80.0, "units": 1.0, "netProfit": -20.0},
+    )
+    update_scorecard(mirror, check_backup_stops(mirror))
+    card = _card(mirror)
+    assert (card["pnl_usd"], card["etoro_net_profit_usd"], card["exit_reason"]) == (-74.0, -74.0, "bot_backup_stop")
+
+
+def test_a_row_without_an_id_does_not_stop_the_other_stops(tmp_path) -> None:
+    mirror, client, _, _, _ = _setup(tmp_path)
+    remember_stop(mirror, "ETH", 95.0, 100001)
+    client.rates["ETH"] = 90.0
+    client.positions = [{"instrumentID": 1001}, {"positionID": 9, "instrumentID": 100001}]
+    check_backup_stops(mirror)
+    assert client.closed == [(9, 100001)] and {"AAPL", "ETH"} == set(_stops(mirror))
+
+
+def test_the_kill_switch_does_not_disown_a_sale_under_way(tmp_path) -> None:
+    mirror, client, paper, notes, _ = _setup(tmp_path, rate=103.0)
+    _paper_exit(mirror, paper)
+    mirror.state.set(KILL_SWITCH_KEY, "true")
+    assert copy_paper_exits(mirror) == [] and _card(mirror).get("exit_copy") is None
+    client.settle()
+    assert copy_paper_exits(mirror) and _card(mirror)["exit_reason"] == "paper_exit"
+    assert not any("stays open" in note for note in notes.sent)
+
+
+def test_a_stop_sale_that_finishes_before_the_exit_copy_runs_keeps_its_reason(tmp_path) -> None:
+    mirror, client, paper, notes, _ = _setup(tmp_path)
+    copy_paper_exits(mirror)
+    paper["held"] = set()
+    copy_paper_exits(mirror)
+    check_backup_stops(mirror)
+    client.settle()
+    assert copy_paper_exits(mirror) and _card(mirror)["exit_reason"] == "bot_backup_stop"
+    assert "backup stop" in notes.sent[0] and check_backup_stops(mirror) in (None, []) and len(notes.sent) == 1
 
 
 def test_a_rate_limited_lookup_waits(tmp_path) -> None:
@@ -224,8 +349,7 @@ def test_a_rate_limited_lookup_waits(tmp_path) -> None:
     assert not mirror.state.get(HALTED_KEY)
 
 
-def test_not_found_for_a_listed_position_is_a_failure(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr("app.broker.etoro_live_backup_stop.CLOSE_RECHECK_SECONDS", 0.0)
+def test_not_found_for_a_listed_position_is_a_failure(tmp_path) -> None:
     mirror, client, _, _, _ = _setup(tmp_path)
     client.fail_close = RuntimeError("Broker request failed with status 404: position not found")
     assert check_backup_stops(mirror) == [] and "AAPL" in _stops(mirror)
@@ -248,6 +372,12 @@ def test_the_lookup_asks_etoro_for_that_order(tmp_path, monkeypatch) -> None:
         tmp_path, etoro_api_key="k", etoro_user_key="u", etoro_base_url="https://public-api.etoro.com",
     ))
     calls = []
-    monkeypatch.setattr(client, "_request", lambda method, path, **_: calls.append((method, path)) or {"statusID": 3})
+
+    def request(method, path, **kwargs):
+        calls.append((method, path, kwargs))
+        return {"statusID": 3}
+
+    monkeypatch.setattr(client, "_request", request)
     assert client.fetch_close_order(901) == {"statusID": 3}
-    assert calls == [("GET", "/trading/info/real/close-orders/901")]
+    # A block on this address must never pause the price reads the stops live on.
+    assert calls == [("GET", "/trading/info/real/close-orders/901", {"cooldown_on_rate_limit": False})]
