@@ -72,6 +72,10 @@ The goal is $1,300 by 2027-12-27. The odds of each choice are in OPS_LOG, 2026-1
   serve the goal, and what should replace it? One answer each, with a dollar figure. (The operator skipped a single unproven
   leverage trade on 12-27: it loses on average.)
 
+- **The January check (meeting of 2027-01-31), written down by Lina on 12-27:** the operator's copy at the 01-29 close, less its
+  value at the 12-31 close, less money added, plus money taken out; against the estimate of +$5 (range -$30 to +$40). Shown
+  separately: 12-28 to 12-31, and the $180 of SPY, bought after the estimate was given.
+
 ## Progress and plan, 2026-12-27 evening (operator: "what are their work progress now and what's the ahead plan with actions and impact")
 
 13 ideas tested, none passed. Impact is on the operator's own money.

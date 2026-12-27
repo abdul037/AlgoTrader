@@ -354,6 +354,15 @@ without explicit operator sign-off recorded here.
   - For Ravi, by 01-03: the evidence backtests (`app/backtesting/cost_model.py`) charge a 1x long 0.015% a day that eToro does not
     charge, and $1 a side where eToro takes about 0.15%. The two pull opposite ways. Measure what the right fees do to each daily key.
     Any change there touches the gate for real money, so it needs the operator's yes.
+- **The team set to work at once instead of on Sunday (operator: "what's on Team ?"; "start Lina's task now too"):**
+  - **Omar, does a short without a nightly fee change the answer? Still none.** eToro charges none while a share costs under 10% a
+    year to borrow, may change it at any time, and shorts pay the dividends; an S&P 500 index short pays about 0.7% a year. Across 162
+    published long-short rules 0.15% a month before borrowing fees, nothing without the expensive shares: about $2.70 a year on $150 a
+    side of the operator's money. No test.
+  - **Lina: 30% dividend tax confirmed** on AlgoBot's own PayPal dividend ($0.14 a share, $2.54 due, $1.78 paid 12-24); about $2.50 a
+    year on $761 of SPY. An Irish fund (CSPX.L) would save about $0.35 a year on the new $180: not worth it. **No interest** on client
+    money by eToro's UAE terms, 14.5; the Club offer starts at $10,000.
+  - Ravi, the daily keys with eToro's right fees: running.
 
 ## 2026-12-26 (Sat) — the week's end, and two corrections
 
