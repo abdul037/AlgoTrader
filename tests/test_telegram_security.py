@@ -102,6 +102,17 @@ def test_webhook_rejects_wrong_secret() -> None:
     assert service.updates == []
 
 
+def test_webhook_without_a_configured_secret_lets_nobody_in() -> None:
+    """Its chat id is all a sender would need otherwise, and that is not a secret."""
+
+    for secret in (None, ""):
+        client, notifier, service = _build_client(secret=secret)
+        for headers in ({}, {"X-Telegram-Bot-Api-Secret-Token": ""}, {"X-Telegram-Bot-Api-Secret-Token": "None"}):
+            response = client.post("/telegram/webhook", headers=headers, json=_telegram_update(1001, "/health"))
+            assert response.status_code == 403
+        assert service.updates == [] and notifier.sent == []
+
+
 def test_webhook_silently_ignores_unauthorized_chat() -> None:
     client, notifier, service = _build_client(secret="secret-token", allowed_chat_ids=[1001])
 

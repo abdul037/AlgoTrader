@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
+from hmac import compare_digest
 from threading import Lock
 from typing import Any
 
@@ -27,7 +28,10 @@ def telegram_webhook(
     secret_token: str | None = Header(default=None, alias="X-Telegram-Bot-Api-Secret-Token"),
 ) -> Any:
     settings = request.app.state.settings
-    if settings.telegram_webhook_secret and secret_token != settings.telegram_webhook_secret:
+    # This route is exempt from the control token, so its own secret is its only lock: without one
+    # configured nobody gets in. A chat id is not a secret (2026-12-27, before alerts were turned on).
+    expected = str(settings.telegram_webhook_secret or "")
+    if not expected or not compare_digest(str(secret_token or "").encode(), expected.encode()):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="invalid_secret")
 
     chat_id = _extract_sender_chat_id(payload)
