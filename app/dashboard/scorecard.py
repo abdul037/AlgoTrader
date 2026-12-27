@@ -16,6 +16,8 @@ trend-following study of app/research/fund_trend.py, computed on request in this
 Yahoo daily history. It reads and writes no database and nothing reads its answer.
 ``GET /scorecard/turn-of-month`` and ``GET /scorecard/earnings-drift`` are the same kind of
 thing for candidates 4 and 3 (app/research/turn_of_month.py, app/research/earnings_drift.py).
+``GET /scorecard/minute-prices`` (2026-12-27) hands out one past month of SPY's or QQQ's minute prices for
+candidate 14, whose study runs outside the bot (app/research/minute_prices.py).
 """
 
 from __future__ import annotations
@@ -31,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 
 router = APIRouter(tags=["scorecard"])
 logger = logging.getLogger(__name__)
@@ -57,6 +59,7 @@ EARNINGS_FAILURE_STREAK = 3
 EARNINGS_PAUSE_SECONDS = 1.0
 EARNINGS_STUDY_SECONDS = 24 * 3600.0  # the study does not answer from a set older than this
 _earnings_lock = threading.Lock()
+_minutes_lock = threading.Lock()
 _earnings_data: dict[str, Any] = {
     "began": 0.0, "at": 0.0, "as_of": None, "universe": [], "prices": {}, "reports": {}, "failed": {}, "pending": [],
     "sealed": False,
@@ -186,6 +189,37 @@ def _refused(request: Request, key: str) -> JSONResponse | None:
     if not allowed:
         return JSONResponse({"error": "forbidden"}, status_code=403)
     return None
+
+
+@router.get("/scorecard/minute-prices", include_in_schema=False)
+def scorecard_minute_prices(request: Request, key: str = "", symbol: str = "", month: str = "") -> Response:
+    """Research only (roadmap stage 3, candidate 14): one finished month of SPY's or QQQ's one-minute
+    prices as CSV, from the bot's Alpaca account. One request at a time and never around market hours
+    (409), so it cannot get in the way of the bot's own price requests. Nothing is stored."""
+
+    refused = _refused(request, key)
+    if refused is not None:
+        return refused
+    from app.research.minute_prices import fetch_month, market_busy
+    from app.utils.time import utc_now
+
+    client = getattr(request.app.state, "alpaca_client", None)
+    if client is None:
+        return JSONResponse({"error": "no Alpaca account"}, status_code=503)
+    now = utc_now()
+    if market_busy(now):
+        return JSONResponse({"error": "not while the market is open or about to open"}, status_code=409)
+    if not _minutes_lock.acquire(blocking=False):
+        return JSONResponse({"error": "one month at a time"}, status_code=409)
+    try:
+        frame = fetch_month(client, symbol, month, now)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)[:200]}, status_code=422)
+    except Exception as exc:  # noqa: BLE001 - research: a failure says so and changes nothing
+        return JSONResponse({"error": type(exc).__name__}, status_code=502)
+    finally:
+        _minutes_lock.release()
+    return PlainTextResponse(frame.to_csv(index=False), media_type="text/csv", headers={"Cache-Control": "no-store"})
 
 
 @router.get("/scorecard/turn-of-month", include_in_schema=False)
