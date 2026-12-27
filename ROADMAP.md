@@ -200,7 +200,7 @@ steps, leverage last.
 | When | Step | Goes on only if |
 |---|---|---|
 | Done 12-26 | Candidate 12, and the trades of the small real-money trial: both **failed** on past prices | - |
-| Until 02-26 | The operator's $1,000 copy stays as it is: about $580 SPY, $100 PYPL, $300 cash | - |
+| Until 02-26 | The operator's $1,000 copy stays as it is: about $580 SPY, $100 PYPL, $300 cash ("Leave the cash", operator 12-27) | - |
 | Skipped 12-26 | Ideas 13 (insider buying) and 14 (activist stakes): both need the filings on the SEC's site, which refuses automated readers without a contact address, and the operator chose to skip that ("Can we skip this"). Not to be raised again unless they do | - |
 | Sun 12-27, team meeting | Omar and Ravi: no idea is worth a test on data we hold or can read freely (the stock list leaves out failed companies; the nearest idea gets 3%). Vote: no test unless new free data with failed companies turns up; one look for it each week, reported at the Sunday meeting | such data turns up |
 | Within a week of that | ONE version of it written down and its events counted, WITHOUT looking at any result | enough events for a fair test, and at most 10% without prices (companies since delisted) |

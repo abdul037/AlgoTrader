@@ -47,6 +47,9 @@ without explicit operator sign-off recorded here.
   live.** It is the button of a question of 12-26 21:43 UTC, asked BEFORE the trial's two strategies were
   run on past prices; they failed at 22:28 UTC. Not taken as a yes to either: the operator is told the
   result in their own money and asked again. Nothing started, nothing pushed.
+- **Decisions (operator, in the meeting, after five votes of no to the trial and yes to the fixes):**
+  "Deploy fixes only": pushed to the live branch 08:41 UTC, `8cd82e9` to `8e9f48f`; the trial stays off.
+  "Leave the cash": about $298 of the operator's copy stays as cash until 02-26.
 
 ## 2026-12-26 (Sat) — the week's end, and two corrections
 

@@ -61,9 +61,11 @@ strategies failed on past prices. In the operator's money: about $100 in trades,
 | Sami | no | yes | -$20 is not a guarantee (an overnight jump). Before any trial: a fresh yes, both fixes live, a test alert received, one real sale followed to its end, no leverage. Has not checked the last small change |
 | Lina | no | yes | to act this week: half the cash (about $144) into SPY; over a year +$13 on average, -$27 in a bad one, -$54 in one like 2008; needs a small code change |
 
-- **Agreed, 5 to 0:** no trial; both fixes live while the market is shut. The operator decides both.
-- **Open:** the cash. Omar and Lina: some into SPY, if the operator wants to act; Noor: short Treasuries.
-  Lina's own preference of the morning (leave it until 02-26) stands if they do not.
+- **Agreed, 5 to 0:** no trial; both fixes live while the market is shut.
+- **Decided by the operator:** "Deploy fixes only" (pushed 08:41 UTC, `8e9f48f`; the trial stays off) and
+  "Leave the cash" (about $298 stays as cash until the checkpoint of 02-26).
+- **They had disagreed on the cash:** Omar and Lina: some into SPY, if the operator wanted to act; Noor:
+  short Treasuries; Lina's own first choice was to leave it.
 
 ## 2026-12-26 (Sat), first meeting
 
