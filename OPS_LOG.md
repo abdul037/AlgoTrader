@@ -90,6 +90,17 @@ without explicit operator sign-off recorded here.
   to 2026-11, dividends in (candidate 10's prices, read before): of 371 three-year stretches 16% ended below
   their start, the worst -41% (from 2000-03); the longest wait to be back at the start was 75 months (from
   2000-08); in 97% it was back at the start at least once within the three years. No rule changed by this.
+  - **Lina on that answer:** for the cash on 02-26, SPY drops out; so does the four-part mix (it once fell 17%);
+    cash or a short Treasury fund stay. So candidate 13 can now only speak for money that may stay longer;
+    its rule and mark are unchanged. For the SPY held: once it is in profit, sell what the operator needs
+    and keep that as cash.
+  - **What the live bot does with SPY today** (read in `etoro_live_spy_reserve.py`, `8e9f48f`): it keeps SPY,
+    may top it up to 60% of the account, and sells only when a copy needs cash and only lots at least 0.35%
+    above their own price. With `etoro_live_spy_reserve_enabled` off it buys no more and sells each lot once
+    it is that much in profit. Selling "enough for the operator, then stop" does not exist; it needs code.
+  - **Getting money out of a copy (eToro's help pages, not tried):** Remove Funds takes free cash out while
+    the copy goes on, down to the copy's minimum. Stopping the copy offers "sell all" or "keep all"; keep all
+    moves the positions into the operator's own portfolio, so SPY need not be sold at a loss.
 
 ## 2026-12-26 (Sat) — the week's end, and two corrections
 

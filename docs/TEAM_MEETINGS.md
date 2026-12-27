@@ -85,6 +85,13 @@ On "Accept steadier":
   sell SPY in a fall. It would steady only the cash; the SPY held would still fall with the market.
 - **Next:** candidate 13, that mix on 1975 to 1992 (OPS_LOG). Result by Sunday 01-03.
 
+On "Within 3 years":
+
+- **Lina:** SPY and the four-part mix both drop out for the cash on 02-26; cash or a short Treasury fund stay.
+  For the SPY held: once it is in profit, sell what is needed and keep that as cash. Wants to know how much, and when.
+- **Checked by the chair:** eToro lets a copy be ended with the positions kept, so ending it need not sell SPY
+  at a loss (its help pages; not tried).
+
 ## 2026-12-26 (Sat), first meeting
 
 - **Real money:** the copy is worth about $979 of the $1,000 put in. SPY fell 3.8% from its 10-02
