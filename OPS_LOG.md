@@ -400,6 +400,8 @@ without explicit operator sign-off recorded here.
     at the next open.
   - Full suite on `0734024`: 2,566 passed, 7 skipped, 0 failed. **Pushed 20:19 UTC with the leverage fee fix (`bf44e7c`)**: earlier
     than planned, because the market is shut until Mon 14:30 UTC and the yes was given tonight.
+  - **Live since 20:24 UTC:** Railway `13d79393` SUCCESS on `0734024`, health 200, guard and scheduler started, no errors, not halted,
+    PayPal's stop in place, account unchanged (cash 2,991.98, SPY 5,975.24 at cost).
   - PayPal's report date 2027-02-02 is also in the bot's own calendar. If $58.00 has not come by Fri 01-29, ask the operator what to do.
   - New money put into the copy buys a third lot and moves the average: read it again then.
 
