@@ -100,12 +100,12 @@ def test_the_idle_cash_above_the_buffer_buys_spy_once_a_day(tmp_path) -> None:
     service = _mirror(tmp_path, client)
     service.state.set(STATE_KEY, json.dumps({"last_equity": 9896.94, "last_cash": 6911.87, "open_symbols": ["MSFT"]}))
     result = reserve.top_up(service)
-    assert result["bought"] == round(6911.87 - reserve.CASH_BUFFER_USD - 100.0, 2) == 4311.87
+    assert result["bought"] == round(6911.87 - reserve.CASH_BUFFER_USD - 100.0, 2) == 5711.87
     order = client.orders[0]
     assert (order.symbol, order.leverage, order.stop_loss, order.take_profit) == ("SPY", 1, None, None)
     state = json.loads(service.state.get(STATE_KEY))
-    assert state["last_cash"] == 2600.0 and "SPY" in state["open_symbols"]
-    assert state["open_notional"]["SPY"]["cost_usd"] == 4311.87
+    assert state["last_cash"] == 1200.0 and "SPY" in state["open_symbols"]
+    assert state["open_notional"]["SPY"]["cost_usd"] == 5711.87
     assert reserve.load(service.state)["last_topup_day"] == "2026-11-05"
     assert reserve.top_up(service) is None and len(client.orders) == 1  # once a New York day
     assert "etoro_live_spy_reserve_bought" in _events(service)
@@ -136,14 +136,47 @@ def test_no_buy_while_the_mirror_is_halted(tmp_path) -> None:
     assert reserve.top_up(service) is None and client.orders == []
 
 
-def test_the_holding_never_exceeds_60_pct_of_equity(tmp_path) -> None:
-    client = _Etoro(credit=9000.0, positions=[_spy(5000.0)])  # equity 14,000
+def test_the_holding_never_exceeds_80_pct_of_equity(tmp_path) -> None:
+    client = _Etoro(credit=4000.0, positions=[_spy(5000.0)])  # equity 9,000
     service = _mirror(tmp_path, client)
-    assert reserve.top_up(service)["bought"] == 14_000 * 0.6 - 5000.0  # not the 6,400 of cash room
+    assert reserve.top_up(service)["bought"] == 9_000 * 0.8 - 5000.0  # not the 2,800 of cash room
+
+
+def test_the_holding_never_exceeds_its_ceiling_in_dollars(tmp_path) -> None:
+    client = _Etoro(credit=9000.0, positions=[_spy(5000.0)])  # equity 14,000: 80% would be 11,200
+    service = _mirror(tmp_path, client)
+    assert reserve.top_up(service)["bought"] == reserve.HARD_MAX_RESERVE_USD - 5000.0 == 2770.0
+
+
+def test_the_operators_choice_of_2026_12_27_once_and_paypals_money_does_not_follow(tmp_path, monkeypatch) -> None:
+    """The account of that day: about 1,792 more into SPY (about $180 of the operator's own), 1,200 kept
+    (about $120). Nothing more the next day, nor when the stock is sold and its money comes back."""
+
+    client = _Etoro(credit=2991.98, positions=[_spy(1663.37, pid=7), _spy(4311.87, pid=8), _trade(993.3)])
+    service = _mirror(tmp_path, client)
+    assert reserve.top_up(service)["bought"] == 1791.98
+    assert client.credit == pytest.approx(1200.0) and [o.symbol for o in client.orders] == ["SPY"]
+    held = sum(p["amount"] for p in client.positions if p["instrumentID"] == SPY_ID)
+    assert held == pytest.approx(7767.22) and held <= reserve.HARD_MAX_RESERVE_USD
+    monkeypatch.setattr(reserve, "utc_now", lambda: THURSDAY_10AM_NY + timedelta(days=1))
+    assert reserve.top_up(service)["bought"] == 0.0
+    client.positions = [p for p in client.positions if p["instrumentID"] == SPY_ID]
+    client.credit += 1030.0  # the stock sold
+    monkeypatch.setattr(reserve, "utc_now", lambda: THURSDAY_10AM_NY + timedelta(days=4))
+    assert reserve.top_up(service)["bought"] == 0.0 and len(client.orders) == 1
+
+
+def test_a_copy_the_kept_cash_pays_for_sells_no_spy_even_at_a_loss(tmp_path) -> None:
+    losing = [_spy(1663.37, pid=7, opened=RATE * 1.1), _spy(6103.85, pid=8, opened=RATE * 1.1)]
+    client = _Etoro(credit=1200.0, positions=[*losing, _trade(993.3)])
+    service = _mirror(tmp_path, client)
+    _copy_state(service, cash=1200.0, spy_cost=7767.22)
+    assert service.blockers(_proposal(), "alpaca") == []
+    assert _copy(service)["amount_usd"] == 1000.0 and client.closes == []  # its stop is 5% away
 
 
 def test_a_small_top_up_is_skipped_but_the_day_is_checked(tmp_path) -> None:
-    client = _Etoro(credit=2620.0)
+    client = _Etoro(credit=1220.0)
     service = _mirror(tmp_path, client)
     assert reserve.top_up(service)["bought"] == 0.0 and client.orders == []
     assert reserve.load(service.state)["last_topup_day"] == "2026-11-05"

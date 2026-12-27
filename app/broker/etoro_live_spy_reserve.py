@@ -8,9 +8,12 @@ position, always held, and sell just enough of it whenever a copy needs the cash
 * Top-up: once per New York trading day, between 09:45 and 15:45 New York while the market is
   open (Alpaca's clock, so holidays buy nothing), buy SPY with the cash above
   ``CASH_BUFFER_USD`` (kept free so the day's first copies need no sale) and the mirror's
-  ``CASH_RESERVE_USD``. The holding never goes above ``HARD_MAX_RESERVE_PCT`` of equity at
-  cost, and a top-up under ``MIN_TOPUP_USD`` is skipped. The day is written before the order
-  (write-ahead), so a timeout can never buy twice in one day.
+  ``CASH_RESERVE_USD``. The holding never goes above ``HARD_MAX_RESERVE_PCT`` of equity nor
+  above ``HARD_MAX_RESERVE_USD``, both at cost, and a top-up under ``MIN_TOPUP_USD`` is skipped.
+  The day is written before the order (write-ahead), so a timeout can never buy twice in one day.
+  The three limits are the operator's choice of 2026-12-27 ("i want it to be invested"): about
+  $180 more of their own money in SPY and about $120 kept free. That pays for a copy of up to
+  ``CASH_BUFFER_USD``; a larger one (a stop closer than about 4.5%) needs SPY lots in profit.
 * Release: a copy that needs more than the free cash first sells SPY units worth the shortfall
   plus ``RELEASE_MARGIN_PCT`` (a partial close; the whole lot when under ``MIN_LEFT_USD`` would
   be left), then waits up to ``RELEASE_WAIT_SECONDS`` for eToro's cash to show it. A failed sale
@@ -24,7 +27,7 @@ position, always held, and sell just enough of it whenever a copy needs the cash
   position without a stop skips SPY. It counts toward neither the 9-position cap nor the group
   cap, but it does count toward the 100%-of-equity exposure cap, where a copy's room is credited
   with ``SELLABLE_HAIRCUT`` of its cost (what the bot can count on selling it for).
-* Your copy follows: eToro copies AlgoBot's SPY buys and sales in proportion (5% of AlgoBot).
+* Your copy follows: eToro copies AlgoBot's SPY buys and sales in proportion (about a tenth of AlgoBot).
 
 ``etoro_live_spy_reserve_enabled`` off stops top-ups and sales and gives SPY back to reconcile's
 unprotected-position close, which sells each lot in market hours once it is in profit and keeps it
@@ -46,8 +49,9 @@ from app.utils.time import utc_now
 
 RESERVE_SYMBOL = "SPY"
 RESERVE_KEY = "etoro_live:spy_reserve"
-CASH_BUFFER_USD = 2_500.0
-HARD_MAX_RESERVE_PCT = 60.0
+CASH_BUFFER_USD = 1_100.0  # what one copy may spend with no SPY sold (operator 2026-12-27)
+HARD_MAX_RESERVE_PCT = 80.0
+HARD_MAX_RESERVE_USD = 7_770.0  # at cost; cash that another sale frees does not follow into SPY
 MIN_TOPUP_USD = 50.0
 SELLABLE_HAIRCUT = 0.9
 RELEASE_MARGIN_PCT = 1.0
@@ -273,7 +277,7 @@ def _top_up(mirror: Any, reserve: dict[str, Any], day: str, now: datetime) -> di
             mirror.logs.log("etoro_live_spy_reserve_skipped", {"reason": "spy_not_allowed", "error": str(exc)[:160]})
             return None
     held_cost = round(sum(_num(p.get("amount")) or 0.0 for p in _held(raw, instrument_id)), 2)
-    cap_room = equity * HARD_MAX_RESERVE_PCT / 100.0 - held_cost
+    cap_room = min(equity * HARD_MAX_RESERVE_PCT / 100.0, HARD_MAX_RESERVE_USD) - held_cost
     cash_room = cash - CASH_BUFFER_USD - CASH_RESERVE_USD
     amount = round(min(cap_room, cash_room), 2)
     summary = {"day": day, "equity": equity, "cash": cash, "held_cost": held_cost, "amount": amount}
