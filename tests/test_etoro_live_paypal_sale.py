@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -46,7 +46,7 @@ class _Account(_Etoro):
         self.quotes += 1
         if self.bid is None:
             raise RuntimeError("timeout")
-        at = (utc_now() - timedelta(seconds=self.age)).isoformat().replace("+00:00", "Z")
+        at = (sale.utc_now() - timedelta(seconds=self.age)).isoformat().replace("+00:00", "Z")
         return {"rates": [{"instrumentID": PYPL_ID, "bid": self.bid, "ask": self.bid + self.ask_over, "date": at}]}
 
     def close_position_by_id(self, position_id, instrument_id, *, units_to_deduct=None):
@@ -63,6 +63,11 @@ class _Account(_Etoro):
 
     def fetch_close_order(self, order_id):
         return {"statusID": 1}
+
+
+@pytest.fixture(autouse=True)
+def _ten_in_new_york(monkeypatch):
+    monkeypatch.setattr(sale, "utc_now", lambda: THURSDAY_10AM_NY)
 
 
 def _service(tmp_path, client, *, mark=58.10, card=None, **kw):
@@ -115,7 +120,7 @@ def test_a_dip_between_two_passes_starts_the_count_again(tmp_path) -> None:
     assert client.closes == []
 
 
-@pytest.mark.parametrize("odd", [{"bid": None}, {"age": 600}, {"ask_over": 0.60}, {"ask_over": -0.10}])
+@pytest.mark.parametrize("odd", [{"bid": None}, {"age": 60}, {"age": 600}, {"ask_over": 0.60}, {"ask_over": -0.10}])
 def test_an_unread_old_thin_or_crossed_price_sells_nothing(tmp_path, odd) -> None:
     client = _Account()
     for name, value in odd.items():
@@ -134,6 +139,30 @@ def test_nothing_while_the_market_is_shut_or_the_clock_is_unknown(tmp_path) -> N
         for _ in range(3):
             assert sale.sell_without_a_loss(service) == []
     assert client.closes == [] and client.quotes == 0
+
+
+@pytest.mark.parametrize("minute", ["14:30", "14:44", "20:45", "20:59"])  # UTC: 09:30 to 15:59 New York
+def test_not_on_the_first_prices_of_the_day_nor_so_late_it_could_wait_overnight(tmp_path, monkeypatch, minute) -> None:
+    client = _Account()
+    service = _service(tmp_path, client)
+    now = datetime.fromisoformat(f"2026-11-05T{minute}:00+00:00")
+    monkeypatch.setattr(sale, "utc_now", lambda: now)
+    for _ in range(3):
+        assert sale.sell_without_a_loss(service) == []
+    assert client.closes == [] and client.quotes == 0
+
+
+def test_a_pass_late_one_day_does_not_count_the_next_morning(tmp_path, monkeypatch) -> None:
+    client = _Account()
+    service = _service(tmp_path, client)
+    for now in (
+        datetime(2026, 11, 5, 20, 44, tzinfo=timezone.utc),  # 15:44: one good price
+        datetime(2026, 11, 5, 20, 45, tzinfo=timezone.utc),  # the hours end
+        datetime(2026, 11, 6, 14, 45, tzinfo=timezone.utc),  # the next morning: the first again
+    ):
+        monkeypatch.setattr(sale, "utc_now", lambda now=now: now)
+        assert sale.sell_without_a_loss(service) == []
+    assert client.closes == []
 
 
 def test_far_below_the_price_it_asks_etoro_nothing(tmp_path) -> None:

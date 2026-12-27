@@ -6,9 +6,12 @@ copy of it is two lots, bought at 60.42 and 54.84: 57.61 on average, about 57.78
 each way. ``SELL_AT`` is a little above that, so their own money comes back whole. (New money in the
 copy would buy a third lot and move that average: read it again then.)
 
-* Sells only while the US market is open, and only when eToro's own selling price (the bid, read
-  now) is at ``SELL_AT`` or more on ``READS_TO_SELL`` guard passes in a row. A price that is old,
-  missing or odd is no price.
+* Sells only while the US market is open, between 09:45 and 15:45 New York (the reserve's hours): not
+  on the first prices of a report morning, and not so late that the order could wait past the close
+  and fill at the next open (review 2026-12-27).
+* Sells only when eToro's own selling price (the bid, read now) is at ``SELL_AT`` or more on
+  ``READS_TO_SELL`` guard passes in a row on the same day. A price that is old, missing or odd is no
+  price, and one quote can never count for two passes (``MAX_PRICE_AGE_SECONDS`` is under a minute).
 * The sale is followed like every other one (``etoro_live_close_orders``): the stop stays until the
   position has left eToro's list, and an order is never sent twice.
 * Until then PayPal keeps its stop and its target at eToro; the stop can still sell at a loss.
@@ -29,7 +32,7 @@ SYMBOL = "PYPL"
 POSITION_ID = 3601582576
 SELL_AT = 58.00
 READS_TO_SELL = 2
-MAX_PRICE_AGE_SECONDS = 120
+MAX_PRICE_AGE_SECONDS = 55  # the guard passes once a minute
 MAX_SPREAD_PCT = 0.5  # a wider quote is a thin one: the sale could fill well under it
 EXIT_REASON = "operator_sale"
 READS_KEY = "etoro_live:paypal_sale_reads"
@@ -43,18 +46,21 @@ def sell_without_a_loss(mirror: Any) -> list[str]:
     from app.broker.etoro_live_exit_copy import _close
     from app.broker.etoro_live_mirror import client_problem
     from app.broker.etoro_live_scorecard import _load, _mark_closed, _save
+    from app.broker.etoro_live_spy_reserve import in_window
 
     with _lock(mirror):
         key, card = _card(_load(mirror))
         if card is None or card.get("status") != "open":
+            return []
+        if not in_window(utc_now())[0]:
+            _start_again(mirror)
             return []
         market_open = getattr(mirror, "market_open", None)
         if client_problem(mirror.client) or market_open is None or not market_open():
             return []
         bid = _bid(mirror, int(card.get("instrument_id") or 0)) if _near(mirror) else None
         if bid is None or bid < SELL_AT:
-            if mirror.state.get(READS_KEY) not in (None, "", "0"):
-                mirror.state.set(READS_KEY, "0")
+            _start_again(mirror)
             follow_unwanted(mirror, card["position_ids"], symbol=SYMBOL, why=EXIT_REASON)
             return []
         reads = int(mirror.state.get(READS_KEY) or 0) + 1
@@ -75,6 +81,11 @@ def sell_without_a_loss(mirror: Any) -> list[str]:
             f"{about((_num(card.get('units')) or 0.0) * bid)}. It goes into SPY at the next purchase."
         )
         return [SYMBOL]
+
+
+def _start_again(mirror: Any) -> None:
+    if mirror.state.get(READS_KEY) not in (None, "", "0"):
+        mirror.state.set(READS_KEY, "0")
 
 
 def freed_usd(runtime_state: Any) -> float:
