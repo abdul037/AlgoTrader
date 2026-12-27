@@ -350,6 +350,7 @@ without explicit operator sign-off recorded here.
   the page's note; stored results are computed again). It makes the rule harder for longs and a little easier for shorts held
   overnight; the rule itself is unchanged. **Not live: it goes with the next deploy, so the bot is not restarted again before
   Monday's SPY purchase.**
+  - Full suite on `bf44e7c`: 2,533 passed, 7 skipped, 0 failed. It sits on top of the live `2d36a29`.
   - For Ravi, by 01-03: the evidence backtests (`app/backtesting/cost_model.py`) charge a 1x long 0.015% a day that eToro does not
     charge, and $1 a side where eToro takes about 0.15%. The two pull opposite ways. Measure what the right fees do to each daily key.
     Any change there touches the gate for real money, so it needs the operator's yes.
