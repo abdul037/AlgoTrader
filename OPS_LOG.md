@@ -41,7 +41,7 @@ without explicit operator sign-off recorded here.
 - **Not proven:** the lookup (`GET /trading/info/real/close-orders/{id}`) has never been called with the
   live key. If it is refused, a normal sale is unaffected and a dead one is sent again every 15 market
   minutes. Check the log for `etoro_live_close_sent` and what follows it after the first real sale.
-- **Ready for the live branch, waiting for the operator's yes:** `47c31da` (Telegram lock) and `7645f5f`
+- **Ready for the live branch, waiting for the operator's yes:** `47c31da` (Telegram lock) and `8e9f48f`
   (this) on top of `8cd82e9`.
 
 ## 2026-12-26 (Sat) — the week's end, and two corrections
