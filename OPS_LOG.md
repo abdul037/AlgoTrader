@@ -102,6 +102,12 @@ without explicit operator sign-off recorded here.
     the copy goes on, down to the copy's minimum. Stopping the copy offers "sell all" or "keep all"; keep all
     moves the positions into the operator's own portfolio, so SPY need not be sold at a loss.
 
+- **"What is the expected amount of profit I might make in Jan 2027?" (operator).** An estimate, written down
+  so it can be compared at the end of January. In the operator's own money, from $981: **about +$5**, and
+  between about -$30 and +$40 in eight months of ten. SPY ($581): its average month since 1993 is +0.94%
+  (406 months, up in 65%, worst -16.5%). PYPL ($103): +$8 more at its target of 61.82, -$10 at its stop of
+  51.86, about even odds, so about 0. Cash: 0. No new real trade is expected, as no strategy has passed.
+
 ## 2026-12-26 (Sat) — the week's end, and two corrections
 
 - **12-24 14:32 UTC:** the PAPER NFLX short of 12-01 (`trend_following` 1d, main lane) closed at
