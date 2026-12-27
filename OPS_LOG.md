@@ -279,6 +279,8 @@ without explicit operator sign-off recorded here.
 
   2x and 5x on the whole $298 are outside the operator's own approved limits (about $100 in, stop for good at -$20, proven on
   practice first), so they are shown, not proposed. The chair's view: no leverage gives the best trade of gain against risk.
+- **The $298 is decided on Sun 2027-01-03 (operator: "Decide on Sunday")**, not on 02-26. Until then it stays cash. The choices and
+  the facts for them are at the top of `docs/TEAM_MEETINGS.md`. A yes there is needed before anything is bought.
 - **To check on Monday in the session:** eToro's real spread on SPX500 and NSDQ100 (a reading is set for
   15:05 UTC and with each hourly check), because the cost decides candidate 14.
 

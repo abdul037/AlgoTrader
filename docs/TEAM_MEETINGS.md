@@ -20,6 +20,25 @@ before; and on the day a test result lands. The members cannot join a call: they
 Every meeting shows three lines first (Noor): the operator's real dollars against SPY; ideas tested,
 passed and running; the next date and any decision needed.
 
+## Agenda for 2027-01-03 (Sun, 10:00 Dubai, in the chat)
+
+**One decision for the operator: what the $298 of cash does** ("Decide on Sunday", 12-27; it replaces "Leave the cash" to 02-26).
+The goal is $1,300 by 2027-12-27. The odds of each choice are in OPS_LOG, 2026-12-27 ("The goal keeps its date").
+
+| Choice | For | Against |
+|---|---|---|
+| A. Stays in cash | pays for the bot's own real trades; always free to take out | the goal is then out of reach unless the bot's own trades earn it |
+| B. All into SPY, no leverage (the chair's pick) | best middle result for the risk | the bot's own trades could then only be paid by selling SPY in profit, else they are skipped; money is stuck in a fall; needs a code change (today's limits: $2,500 of AlgoBot's virtual cash kept free, SPY at most 60%) |
+| C. About $200 into SPY, about $100 kept | leaves room for one own trade at a time | a smaller step; needs the same code change |
+
+- **Facts for it:** the bot's last new real trade was opened on 10-14, so since the operator's copy began on 11-04 this cash has paid
+  for none. The nine closed real trades together made about +$41 on AlgoBot's virtual balance (five gained). Of the two SPY lots only the
+  small one (bought at 730.66) is in profit at 740.23; the large one (767.96) is not.
+- **Ask each member before 10:00:** a vote on A, B or C with one reason. Sami also: is it safe to change those two limits? Ravi: how
+  likely is a new real trade in the next three months? Omar: hold PayPal through its next earnings report, or close before?
+- **If B or C:** built, reviewed and live the same Sunday, market shut; first purchase Mon 01-04 in the session.
+- **Also:** eToro's index spread read on 12-28; whether Telegram is on (the operator adds four settings in Railway).
+
 ## 2026-12-27 (Sun)
 
 - **Real money:** the copy is worth $981 of the $1,000 put in (-1.9% since 11-04; SPY -3.6%). Week of
