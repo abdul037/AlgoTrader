@@ -160,6 +160,19 @@ without explicit operator sign-off recorded here.
   $981 now). The five plans and the odds are in `docs/TEAM_MEETINGS.md`. No limit is loosened for it. Sami's
   limits for any leveraged real money, in the operator's dollars, tighter than those of 11-10: $100 put in,
   $280 in all positions together, $10 a day, -$20 for good, never overnight, never 10x.
+- **Candidate 14 on HistData: no test, by its own rule.** Ravi built it (`ad62405`, 37 tests on made-up prices) and
+  counted the days before any price was seen or any trade worked out: 41.2% of the S&P 500's test-year days have more
+  than 10 minutes missing, the Nasdaq-100's 6.4% (7.7% held back); the limit is 5%. The limit is not moved.
+- **Candidate 14, other prices, written down here before any of them is read.** SPY and QQQ, one-minute, every
+  exchange, as traded, from the bot's own Alpaca account, 2016-01 to 2026-11. They have volume, so the day's
+  average price is the volume-weighted one, as in the paper; the change forced by HistData falls away.
+  Test years 2016-01 to 2023-11, held back 2023-12 to 2026-11. The rule, the two sizes (four tries), the costs of
+  2.5 basis points (eToro's index CFDs), the 5% limit and the mark are unchanged, with Ravi's twelve readings
+  as listed at the top of his module (the trading prices from the bar a minute after the decision; no buying below
+  the day's average). Ravi saw the paper's monthly results to April 2024 while building; I read its yearly ones.
+  - The prices come through one new private page of the bot, `/scorecard/minute-prices` (read only, one past
+    month at a time, never from an hour before the open to the close; branch `claude/wip-minute-prices`).
+    It needs a deploy, so the operator's yes.
 - **To check on Monday in the session:** eToro's real spread on SPX500 and NSDQ100 (a reading is set for
   15:05 UTC and with each hourly check), because the cost decides candidate 14.
 
