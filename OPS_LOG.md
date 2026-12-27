@@ -191,6 +191,10 @@ without explicit operator sign-off recorded here.
        missing. This corrects the line above.
     3. The paper's 7,668 trades look like single orders, not round trips (the reviewer's inference). Its gain before costs is
        then about 4.7 basis points a round trip, not 2.5, so my forecast of "about zero after costs" was too low.
+  - **The halts, settled before any price is read** (Ravi's question, code `6f3bbdc`, full suite 2,800 passed): on 18 March
+    2020 the halt (12:56 to 13:11) covers the 13:00 decision and its fill. The decision uses the last price before
+    the halt and fills at the first price after it, as a live order would. The same holds for any decision inside one of the
+    four halts. On 16 March, if the 09:30 bar is missing, the day's open is the first price of the day.
   - **The mark is changed, before any price is read: the test years need 2 errors above zero, not 3.** The rest stays
     (worst fall at most 25% in both periods; held back above zero and at least half the return per unit of risk).
     Reason: with 7.9 test years, 3 errors would refuse the strategy most of the time even if the paper is right. On made-up
