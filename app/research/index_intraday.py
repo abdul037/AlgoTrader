@@ -1,0 +1,398 @@
+"""The S&P 500 and the Nasdaq-100 within the day, both ways, with leverage (roadmap stage 3, candidate 14)
+-- RESEARCH ONLY.
+
+Fixed in OPS_LOG on 2026-12-27 before any minute price was fetched. Source: Zarattini, Aziz and Barbon (2024),
+"Beat the Market", sections 2 and 3 (its last version: current band and average price as the stop, and the
+size by volatility). Implemented exactly:
+
+* the lines at a half hour: the average over the last ``LOOKBACK`` sessions of how far the price stood from
+  that day's open at that time, up or down. Upper: the higher of today's open and yesterday's close raised by
+  it; lower: the lower of the two lowered by it;
+* only at each full and half hour from 10:00 to 15:30: above the upper line buy, below the lower line sell
+  short; a long is closed when the price is below the higher of the upper line and the day's average price, a
+  short the other way round; it may turn round at once; everything is closed at 16:00;
+* the day's average price is the plain average of the minute prices since the open (no volume in the data);
+* four tries, all judged: each index at size A (1x) and B (``TARGET`` over the daily volatility of the last
+  ``LOOKBACK`` sessions, at most ``MOST``), of the account at the day's start, over the day's open;
+* costs: ``COST_BPS`` of the whole position there and back, once a position; nothing overnight;
+* early-close days are left out; a day with more than ``MOST_MISSING`` of its minutes missing, or a missing
+  trading time, is skipped and counted; over ``MOST_SKIPPED`` of a period's days skipped: no test;
+* mark, after costs. Test years: the average day at least ``MIN_ERRORS`` errors above zero and a worst fall of at
+  most ``WORST_FALL``. Held-back years: above zero, at least ``RISK_KEPT`` of the test years' return per unit of
+  risk, and the same limit on the worst fall.
+
+Left open by the written rule, and how it is read here until the team says otherwise:
+
+1. Which price is "the price" at 10:00: the close of the bar that starts at 09:59, the last one known.
+2. "The next minute's price": the open of the bar that starts at 10:01, a minute after the decision. The open
+   of the 10:00 bar would be a fill with no delay at all.
+3. A price above the upper line but under the day's average: the rule says buy and, at the same time, close.
+   Not bought here (``_wanted``). The other way round for shorts.
+4. 16:00 is the close of the 15:59 bar. A price exactly on a line neither opens nor closes.
+5. The 14 sessions of the lines are the last 14 that are neither early closes nor skipped. The 14 daily returns
+   are close to close over every session with a close (13:00 on an early-close day).
+6. Yesterday's close is the exchange session before's, early closes too. A day whose session before has none
+   (no price in its last ``MOST_MISSING`` minutes) is skipped and counted.
+7. The trading times that must be there: 09:30, the two bars of each decision (price and fill) and 15:59.
+8. A bar that cannot be right (open or close outside its low and high, zero) and a minute given twice with
+   different prices count as missing. Prices that jump and come back are counted and named, not removed.
+9. Whether a day is skipped is known only at its end: live, some of them would have been traded.
+10. "3 errors": the mean day over its plain standard error. Days without a trade count, as zero.
+11. The 5% of skipped days is read per index: one can have a test without the other.
+12. SPY held is shown as the index itself held, from the same prices, so without its dividends.
+
+It decides nothing, touches no database and is read by no gate, verdict or trading rule.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from app.research.vol_managed import CLOSED_AT_SHORT_NOTICE
+from app.utils import market_calendar
+
+MARKETS = {"sp500": "SPXUSD", "nasdaq100": "NSXUSD"}
+SIZES = ("1x", "by_volatility")
+TRIES = tuple(f"{market}_{size}" for market in MARKETS for size in SIZES)
+LOOKBACK = 14
+TARGET, MOST = 0.02, 4.0
+COST_BPS = 2.5
+SHOWN_COSTS_BPS = (0.4, 1.5, 4.0, 7.0)
+MIN_ERRORS, WORST_FALL, RISK_KEPT = 3.0, 0.25, 0.5
+MOST_MISSING, MOST_SKIPPED = 10, 0.05
+MINUTES = 390  # 09:30 to 15:59, by the minute each bar starts
+DECISIONS = tuple(range(30, 361, 30))  # minutes after 09:30: 10:00 to 15:30
+DELAY = 1
+NEEDED = tuple(sorted({0, MINUTES - 1, *(at - 1 for at in DECISIONS), *(at + DELAY for at in DECISIONS)}))
+TEST, HELD_BACK = "test", "held_back"
+HELD_BACK_FROM, HELD_BACK_END = date(2023, 12, 1), date(2026, 12, 1)
+SOURCE_CLOCK = "Etc/GMT+5"  # New York's standard time all year, no summer time
+YEAR = 252
+JUMP = 0.01  # a minute's price this far from both beside it, the same way, is counted and its day named
+
+
+@dataclass
+class Session:
+    """One exchange session: its minutes (NaN where there is none) and what became of it."""
+
+    day: date
+    opens: np.ndarray
+    closes: np.ndarray
+    length: int
+    kind: str = ""  # traded, warm_up, early_close, gaps, no_close_before
+    close: float | None = None
+    before: float | None = None
+    moves: np.ndarray | None = None  # the average move at each decision, over the sessions before
+    volatility: float | None = None
+    decisions: list[int] = field(default_factory=list)  # the side held after each decision
+    trades: list[dict[str, Any]] = field(default_factory=list)
+
+
+def clock(minute: int) -> str:
+    return f"{(570 + minute) // 60:02d}:{(570 + minute) % 60:02d}"
+
+
+def in_new_york(stamps: pd.Series) -> pd.Series:
+    """The source's times (New York's standard time all year) as New York's own."""
+
+    return stamps.dt.tz_localize(SOURCE_CLOCK).dt.tz_convert(market_calendar.NEW_YORK)
+
+
+def tidy(bars: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, int]]:
+    """The bars that can be right, one a minute, and how many were not (reading 8)."""
+
+    prices = bars[["open", "high", "low", "close"]].astype("float64")
+    fine = np.isfinite(prices).all(axis=1) & (prices > 0).all(axis=1)
+    for name in ("open", "close"):
+        fine &= (prices[name] <= prices["high"]) & (prices[name] >= prices["low"])
+    kept = bars.loc[fine].drop_duplicates(["stamp", "open", "high", "low", "close"])
+    twice = kept["stamp"].duplicated(keep=False)
+    return kept.loc[~twice], {"impossible": int((~fine).sum()), "given_twice": int(twice.sum())}
+
+
+def sessions_of(bars: pd.DataFrame, until: date) -> tuple[list[Session], dict[str, int]]:
+    """Every exchange session from the first bar's day to the day before ``until``, with or without bars,
+    from the bars before ``until`` alone."""
+
+    good, counts = tidy(bars)
+    local = in_new_york(good["stamp"])
+    minute = (local.dt.hour * 60 + local.dt.minute - 570).to_numpy()
+    days = local.dt.date.to_numpy()
+    if len(days) == 0:
+        raise ValueError("no bars")
+    first = min(days)
+    inside = (minute >= 0) & (minute < MINUTES) & (days < until)
+    minute, days = minute[inside], days[inside]
+    opens, closes = good["open"].to_numpy("float64")[inside], good["close"].to_numpy("float64")[inside]
+    listed = [first + timedelta(days=step) for step in range((until - first).days)]
+    listed = [day for day in listed if market_calendar.is_session_day(day) and day not in CLOSED_AT_SHORT_NOTICE]
+    place = {day: at for at, day in enumerate(listed)}
+    row = np.array([place.get(day, -1) for day in days], dtype=int)
+    table = {name: np.full((len(listed), MINUTES), np.nan) for name in ("open", "close")}
+    table["open"][row[row >= 0], minute[row >= 0]] = opens[row >= 0]
+    table["close"][row[row >= 0], minute[row >= 0]] = closes[row >= 0]
+    out = []
+    for at, day in enumerate(listed):
+        length = MINUTES - int(market_calendar.early_close_shift(day).total_seconds() // 60)
+        out.append(Session(day, table["open"][at], table["close"][at], length))
+    return out, counts
+
+
+def _wanted(side: int, price: float, upper: float, lower: float, average: float) -> int:
+    """The side to hold after a decision: 1 long, -1 short, 0 none."""
+
+    long_stop, short_stop = max(upper, average), min(lower, average)
+    if (side == 1 and price < long_stop) or (side == -1 and price > short_stop):
+        side = 0
+    if side == 0 and price > upper and price >= long_stop:
+        return 1
+    if side == 0 and price < lower and price <= short_stop:
+        return -1
+    return side
+
+
+def trade_day(session: Session) -> None:
+    """The decisions and trades of one day, from its own minutes up to each one, and what came before it."""
+
+    opens, closes = session.opens, session.closes
+    top, bottom = max(opens[0], session.before), min(opens[0], session.before)
+    side, entry = 0, None
+
+    def close_at(minute: int, price: float) -> None:
+        session.trades.append(
+            {"day": session.day.isoformat(), "side": side, "in": clock(entry[0]), "out": clock(minute), "entry": entry[1], "exit": float(price)}
+        )
+
+    for at, move in zip(DECISIONS, session.moves, strict=True):
+        average = float(np.nanmean(closes[:at]))
+        wanted = _wanted(side, closes[at - 1], top * (1.0 + move), bottom * (1.0 - move), average)
+        if wanted != side:
+            fill = at + DELAY
+            if side:
+                close_at(fill, opens[fill])
+            entry = (fill, float(opens[fill])) if wanted else None
+        side = wanted
+        session.decisions.append(side)
+    if side:
+        close_at(MINUTES, closes[MINUTES - 1])
+
+
+def prepare(bars: pd.DataFrame, until: date, *, trade: bool = True) -> tuple[list[Session], dict[str, int]]:
+    """The sessions before ``until``, each with what became of it, and the trades of those traded (without
+    ``trade`` none is worked out: for the counts)."""
+
+    listed, counts = sessions_of(bars, until)
+    moves: list[np.ndarray] = []  # of the sessions with whole minutes, oldest first
+    closes: list[float] = []  # of every session with a close
+    previous: Session | None = None
+    for session in listed:
+        tail = session.closes[session.length - MOST_MISSING : session.length]
+        found = tail[np.isfinite(tail)]
+        session.close = float(found[-1]) if len(found) else None
+        session.before = previous.close if previous is not None else None
+        there = np.isfinite(session.opens) & np.isfinite(session.closes)
+        whole = session.length == MINUTES and MINUTES - int(there.sum()) <= MOST_MISSING and bool(there[list(NEEDED)].all())
+        if session.length != MINUTES:
+            session.kind = "early_close"
+        elif not whole:
+            session.kind = "gaps"
+        elif previous is None or len(moves) < LOOKBACK or len(closes) < LOOKBACK + 1:
+            session.kind = "warm_up"
+        elif session.before is None:
+            session.kind = "no_close_before"
+        else:
+            session.kind = "traded"
+            session.moves = np.mean(moves[-LOOKBACK:], axis=0)
+            last = np.array(closes[-(LOOKBACK + 1) :])
+            session.volatility = float(np.std(last[1:] / last[:-1] - 1.0, ddof=1))
+            if trade:
+                trade_day(session)
+        if whole:
+            moves.append(np.abs(session.closes[[at - 1 for at in DECISIONS]] / session.opens[0] - 1.0))
+        if session.close is not None:
+            closes.append(session.close)
+        previous = session
+    return listed, counts
+
+
+def in_period(listed: list[Session], period: str) -> list[Session]:
+    if period == TEST:
+        return [session for session in listed if session.day < HELD_BACK_FROM]
+    return [session for session in listed if HELD_BACK_FROM <= session.day < HELD_BACK_END]
+
+
+def coverage(listed: list[Session]) -> dict[str, Any]:
+    """Counts and dates only: what became of each session, and whether there can be a test."""
+
+    kinds = {kind: sum(session.kind == kind for session in listed) for kind in ("traded", "warm_up", "early_close", "gaps", "no_close_before")}
+    full = len(listed) - kinds["early_close"]
+    skipped = kinds["gaps"] + kinds["no_close_before"]
+    share = skipped / full if full else 1.0
+    return {
+        "from": str(listed[0].day) if listed else None, "to": str(listed[-1].day) if listed else None,
+        "sessions": len(listed), **kinds, "skipped_pct": round(share * 100.0, 2), "enough_days": bool(full and share <= MOST_SKIPPED),
+    }
+
+
+def size_of(session: Session, size: str) -> float:
+    if size == "1x":
+        return 1.0
+    return min(MOST, TARGET / session.volatility) if session.volatility else MOST
+
+
+def day_return(session: Session, size: str, cost_bps: float, side: int | None = None) -> float:
+    """The day's change of the account: units bought with ``size`` times the account at the day's open, each
+    position paying ``cost_bps`` of its whole value once (``side``: that side's trades alone)."""
+
+    gained = sum(
+        trade["side"] * (trade["exit"] - trade["entry"]) - cost_bps / 10_000.0 * trade["entry"]
+        for trade in session.trades if side in (None, trade["side"])
+    )
+    return size_of(session, size) * gained / float(session.opens[0])
+
+
+def worst_fall(returns: list[float]) -> float:
+    value, top, worst = 1.0, 1.0, 0.0
+    for change in returns:
+        value = max(0.0, value * (1.0 + change))
+        top = max(top, value)
+        worst = max(worst, 1.0 - value / top)
+    return worst
+
+
+def exact(returns: list[float]) -> dict[str, float | None]:
+    """The figures the mark is read on, not rounded."""
+
+    count = len(returns)
+    mean = sum(returns) / count if count else 0.0
+    spread = math.sqrt(sum((change - mean) ** 2 for change in returns) / (count - 1)) if count > 1 else 0.0
+    return {
+        "mean": mean, "error": spread / math.sqrt(count) if spread else None,
+        "per_risk": mean / spread if spread else None, "worst_fall": worst_fall(returns),
+    }
+
+
+def shown(returns: list[float]) -> dict[str, Any]:
+    figures, value = exact(returns), 1.0
+    for change in returns:
+        value = max(0.0, value * (1.0 + change))
+    error, per_risk = figures["error"], figures["per_risk"]
+    return {
+        "days": len(returns), "mean_day_bps": round(figures["mean"] * 1e4, 3),
+        "error_bps": None if error is None else round(error * 1e4, 3),
+        "errors_above_zero": None if error is None else round(figures["mean"] / error, 2),
+        "yearly_return_pct": round((value ** (YEAR / len(returns)) - 1.0) * 100.0, 2) if returns else None,
+        "per_risk_a_year": None if per_risk is None else round(per_risk * math.sqrt(YEAR), 3),
+        "worst_fall_pct": round(figures["worst_fall"] * 100.0, 2), "total_pct": round((value - 1.0) * 100.0, 2),
+    }
+
+
+def mark(returns: list[float], period: str, enough_days: bool, test_per_risk: float | None = None) -> dict[str, Any]:
+    """The pass mark fixed in OPS_LOG before any price. No test, and so no pass, without enough days."""
+
+    figures = exact(returns)
+    fall = figures["worst_fall"] <= WORST_FALL
+    if period == TEST:
+        parts = {"three_errors_above_zero": bool(figures["error"] and figures["mean"] >= MIN_ERRORS * figures["error"]), "worst_fall_in_limit": fall}
+    else:
+        half = figures["per_risk"] is not None and test_per_risk is not None and figures["per_risk"] >= RISK_KEPT * test_per_risk
+        parts = {"above_zero": figures["mean"] > 0, "half_the_test_years_per_risk": bool(half), "worst_fall_in_limit": fall}
+    return {"enough_days": enough_days, **parts, "passed": bool(enough_days and all(parts.values()))}
+
+
+def _side(days: list[Session], size: str, side: int) -> dict[str, Any]:
+    trades = [trade for session in days for trade in session.trades if trade["side"] == side]
+    gross = [side * (trade["exit"] / trade["entry"] - 1.0) * 1e4 for trade in trades]
+    count = len(trades)
+    return {
+        "trades": count,
+        "mean_trade_before_costs_bps": round(sum(gross) / count, 3) if count else None,
+        "mean_trade_after_costs_bps": round(sum(gross) / count - COST_BPS, 3) if count else None,
+        "share_gaining_pct": round(100.0 * sum(gain > COST_BPS for gain in gross) / count, 1) if count else None,
+        **{name: value for name, value in shown([day_return(session, size, COST_BPS, side) for session in days]).items() if name in ("mean_day_bps", "error_bps", "yearly_return_pct")},
+    }
+
+
+def jumps(listed: list[Session]) -> list[str]:
+    """The days with a minute's price far from the ones beside it, the same way: never a price."""
+
+    out = []
+    for session in listed:
+        there = session.closes[np.isfinite(session.closes)]
+        if len(there) > 2:
+            before, after = there[1:-1] / there[:-2] - 1.0, there[1:-1] / there[2:] - 1.0
+            if ((np.minimum(before, after) > JUMP) | (np.maximum(before, after) < -JUMP)).any():
+                out.append(session.day.isoformat())
+    return out
+
+
+def held(listed: list[Session], first: date) -> dict[str, Any]:
+    """The index itself, held from the session before ``first``: without dividends (reading 12)."""
+
+    before = [session.close for session in listed if session.day < first and session.close is not None][-1:]
+    closes = before + [session.close for session in listed if session.day >= first and session.close is not None]
+    return shown([now / then - 1.0 for then, now in zip(closes, closes[1:], strict=False)])
+
+
+def market_report(bars: pd.DataFrame, market: str, period: str, *, test_per_risk: dict[str, float | None] | None = None) -> dict[str, Any]:
+    """One index in one period: its days, its two tries with their mark, and what is shown beside them."""
+
+    listed, counts = prepare(bars, HELD_BACK_FROM if period == TEST else HELD_BACK_END)
+    judged = in_period(listed, period)
+    covered, days = coverage(judged), [session for session in judged if session.kind == "traded"]
+    if not days:
+        raise ValueError(f"{market}: no day to trade in the period")
+    tries = {}
+    for size in SIZES:
+        name = f"{market}_{size}"
+        returns = [day_return(session, size, COST_BPS) for session in days]
+        years = sorted({session.day.year for session in days})
+        tries[name] = {
+            **shown(returns),
+            "mark": mark(returns, period, covered["enough_days"], (test_per_risk or {}).get(name)),
+            "per_risk_exact": exact(returns)["per_risk"],
+            "mean_size": round(sum(size_of(session, size) for session in days) / len(days), 3),
+            "longs": _side(days, size, 1), "shorts": _side(days, size, -1),
+            "years": {
+                str(year): shown([day_return(session, size, COST_BPS) for session in days if session.day.year == year]) for year in years
+            },
+            "other_costs_no_mark": {str(cost): shown([day_return(session, size, cost) for session in days]) for cost in SHOWN_COSTS_BPS},
+        }
+    trades = [trade for session in days for trade in session.trades]
+    return {
+        "days": covered, "bars_left_out": counts, "days_with_a_jump": jumps(judged),
+        "trades": len(trades), "trades_a_day": round(len(trades) / len(days), 2), "tries": tries,
+        "index_held_no_dividends": held(listed, days[0].day),
+        "every_trade": [
+            {"day": t["day"], "side": t["side"], "in": t["in"], "out": t["out"], "before_costs_bps": round(t["side"] * (t["exit"] / t["entry"] - 1.0) * 1e4, 3)}
+            for t in trades
+        ],
+    }
+
+
+def study(bars: dict[str, pd.DataFrame], period: str, *, test_per_risk: dict[str, float | None] | None = None) -> dict[str, Any]:
+    """Both indexes in one period. The held-back years need the test years' return per unit of risk."""
+
+    if period == HELD_BACK and test_per_risk is None:
+        raise ValueError("the held-back years are judged against the test years' figures")
+    if period == TEST and any((frame["stamp"] >= pd.Timestamp(HELD_BACK_FROM)).any() for frame in bars.values()):
+        raise ValueError("the test years were given bars of the held-back ones")
+    markets = {market: market_report(bars[market], market, period, test_per_risk=test_per_risk) for market in MARKETS}
+    return {
+        "research_only": True, "period": period,
+        "rule": {
+            "lookback": LOOKBACK, "decisions": [clock(at) for at in DECISIONS], "fill_after_minutes": DELAY, "target_volatility": TARGET, "most": MOST,
+            "cost_bps": COST_BPS, "min_errors": MIN_ERRORS, "worst_fall": WORST_FALL, "risk_kept": RISK_KEPT, "held_back_from": str(HELD_BACK_FROM),
+        },
+        "passed": {name: entry["mark"]["passed"] for report in markets.values() for name, entry in report["tries"].items()},
+        "markets": markets,
+    }
+
+
+__all__ = ["DECISIONS", "MARKETS", "TRIES", "coverage", "day_return", "in_new_york", "mark", "prepare", "size_of", "study", "tidy", "trade_day"]
