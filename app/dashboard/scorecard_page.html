@@ -1367,7 +1367,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       ` Updated ${x.computed_at ? dubai(x.computed_at) : "—"}.`));
     fill($("explore"), rows, true, "Strategies appear here after their first closed exploration trade.");
     fill($("explore-others"), others, false, "No other closed paper trades read yet.");
-    $("explore-note").textContent = `Each cell: total result after costs, then the average R per trade, the win rate and how many trades a forced close would have wiped out. Overnight fee ${num(cost.financing_daily_pct) ?? 0.015}% a night on the leveraged amount (a Friday night counts ${num(cost.weekend_multiplier) ?? 3}), none at 1x. The worst price comes from the bot's minute-by-minute paper prices, so a quick dip between two readings can be missed; "approximate" counts trades without readings for the whole hold. The rule is provisional until you confirm it. Display only: nothing trades on this table.`;
+    $("explore-note").textContent = `Each cell: total result after costs, then the average R per trade, the win rate and how many trades a forced close would have wiped out. eToro's fees: ${num(cost.commission_pct_each_way) ?? 0.15}% to open and to close, and ${num(cost.financing_daily_pct) ?? 0.0288}% a night on the leveraged amount of a trade that bets on a rise (a Friday night counts ${num(cost.weekend_multiplier) ?? 3}), none at 1x. The worst price comes from the bot's minute-by-minute paper prices, so a quick dip between two readings can be missed; "approximate" counts trades without readings for the whole hold. The rule is provisional until you confirm it. Display only: nothing trades on this table.`;
   }
 
   function renderClosed(d, trades) {

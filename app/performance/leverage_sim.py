@@ -7,11 +7,13 @@ the result at ``LEVERAGES`` (1x, 2x, 5x, 10x) of the SAME margin (the 1x trade's
 
 * price result: the paper trade's realized P/L x L (paper's own fills, so its spread and slippage
   scale with the exposure, as they would);
-* overnight financing (L > 1 only: a leveraged eToro position is a CFD; a 1x real stock pays none):
-  the cost model's daily rate (``CostModel.overnight_fee_daily_pct``, 0.015%) on the leveraged
+* overnight financing (a LONG at L > 1 only: a leveraged eToro position is a CFD; a 1x real stock
+  pays none, and eToro quotes none for a short): ``LONG_NIGHT_PCT`` of the leveraged
   notional (L x margin) for every night held, a Friday night ``weekend_multiplier`` (3) times and
   Saturday and Sunday nights not again (eToro's weekend charge); New York dates, US holidays
   counted as ordinary nights;
+* eToro's commission on a leveraged position or a short: ``COMMISSION_PCT`` of the notional (at
+  least $1) to open and again to close;
 * forced close: when the worst price during the hold moved 1/L or more against the entry (the
   loss reached the margin), the position is closed with the whole margin lost (plus financing up
   to the time of that worst mark, or the whole hold when that time is unknown).
@@ -22,15 +24,18 @@ open (``track_marks``: no extra market-data reads), with the entry and exit pric
 marks is missed, a pre- or after-market print is counted, and a trade closed before the marks
 existed (or opened before them) has only its entry and exit ("entry_exit", "partial_marks").
 
-Shorts (paper shorts, 2026-11-16): a short on eToro is always a CFD, so a short pays the overnight
-financing at 1x too and is force-closed at 1x when the price has doubled against it (an adverse
+Both rates are eToro's own quotes of 2026-12-27 for SPY and MSFT (until then this used 0.015% a
+night, half the real fee, for longs and shorts alike, and no commission: too kind to longs).
+
+Shorts (paper shorts, 2026-11-16): a short on eToro is always a CFD, so a short pays the
+commission at 1x too and is force-closed at 1x when the price has doubled against it (an adverse
 move of 100 %: the margin is gone; a long at 1x can never lose more than its margin). Its rows are
 keyed ``<strategy>:short:<timeframe>`` with ``side`` "short" (a long's row has ``side`` "long"),
 and a short its own short verdict admitted has its own lane (``short``); an exploration short
 is in the exploration lane.
 
 Not modelled (approximations, stated): eToro's own spread (paper's Alpaca fills are used), eToro's
-$1 a leg on a real 1x stock, financing rates other than the cost model's, the margin call before a
+commission on a real 1x stock, later changes of eToro's rates, the margin call before a
 full stop-out, and the order in which a stop and a forced close would have been hit within a bar.
 
 R = the simulated result over the 1x trade's dollar risk at its stop (|entry - stop| x quantity):
@@ -57,7 +62,10 @@ from app.utils.time import utc_now
 
 LEVERAGES = (1, 2, 5, 10)
 SIM_FIELD = "leverage_sim"
-SIM_VERSION = 1
+SIM_VERSION = 2  # 2: eToro's quoted fees (2026-12-27); older stored results are computed again
+LONG_NIGHT_PCT = 0.0288  # % of the position a night: $1.44 on $5,000
+COMMISSION_PCT = 0.15  # % of the position each way: $7.44 on $5,000, $1.50 on $1,000
+MIN_COMMISSION_USD = 1.0
 LEADERBOARD_KEY = "paper_exploration:leaderboard"
 REFRESHED_KEY = "paper_exploration:leaderboard_refreshed_at"
 LEADERBOARD_REFRESH_MINUTES = 60
@@ -156,7 +164,7 @@ def simulate(
     worst, basis, worst_time = _worst(short, entry, exit_, opened, worst_price, worst_at, marks_since)
     adverse = max((worst - entry) / entry if short else (entry - worst) / entry, 0.0)
     model = CostModel()
-    rate, weekend = float(model.overnight_fee_daily_pct), float(model.weekend_multiplier)
+    rate, weekend = 0.0 if short else LONG_NIGHT_PCT / 100.0, float(model.weekend_multiplier)
     nights = financing_nights(opened, closed, weekend_multiplier=weekend)
     by_leverage: dict[str, dict[str, Any]] = {}
     for leverage in LEVERAGES:
@@ -167,11 +175,13 @@ def simulate(
         if forced and worst_time is not None:
             held = financing_nights(opened, worst_time, weekend_multiplier=weekend)
         financing = margin * leverage * rate * held if cfd else 0.0
-        net = gross - financing
+        commission = 2.0 * max(margin * leverage * COMMISSION_PCT / 100.0, MIN_COMMISSION_USD) if cfd else 0.0
+        net = gross - financing - commission
         by_leverage[str(leverage)] = {
             "pnl_usd": round(net, 2),
             "gross_usd": round(gross, 2),
             "financing_usd": round(financing, 2),
+            "commission_usd": round(commission, 2),
             "r": round(net / risk, 4) if risk else None,
             "forced_close": forced,
         }
@@ -295,7 +305,9 @@ def compute_leaderboard(trades: Any, *, now: datetime | None = None) -> dict[str
             "rule": "at that leverage: total $ > 0 and mean R > 0 after simulated costs",
         },
         "cost_basis": {
-            "financing_daily_pct": round(float(model.overnight_fee_daily_pct) * 100.0, 6),
+            "financing_daily_pct": LONG_NIGHT_PCT,
+            "short_financing_daily_pct": 0.0,
+            "commission_pct_each_way": COMMISSION_PCT,
             "weekend_multiplier": float(model.weekend_multiplier),
             "financing_at_1x": False,
             "forced_close": "adverse move of 1/L against the entry: the margin is lost",

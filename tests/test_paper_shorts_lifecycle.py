@@ -27,7 +27,6 @@ import pytest
 from app.automation.intraday_exit import flatten_intraday_before_close
 from app.automation.max_hold_exit import close_held_past_max_hold
 from app.automation.reconciliation import AlpacaReconciliationService
-from app.backtesting.cost_model import CostModel
 from app.main import create_app
 from app.models.execution import ExecutionRecord, PortfolioPosition
 from app.performance.leverage_sim import compute_leaderboard, lane_of, simulate
@@ -156,7 +155,7 @@ def test_a_filled_buy_leg_closes_the_short_with_its_sign(tmp_path, legs, outcome
     assert (trade.side, trade.outcome, trade.realized_pnl_usd) == ("sell", outcome, pnl)
     assert trade.payload["realized_r_multiple"] == r
     assert trade.closed_at.startswith("2026-11-18T15:30:00")
-    assert trade.payload["leverage_sim"]["by_leverage"]["1"]["financing_usd"] > 0  # a CFD on eToro
+    assert trade.payload["leverage_sim"]["by_leverage"]["1"]["commission_usd"] > 0  # a CFD on eToro
     (record,) = service.broker_executions(limit=10)
     assert record.realized_pnl_usd == pnl  # the lifecycle view signs it too
 
@@ -356,7 +355,6 @@ def test_the_max_hold_exit_closes_a_short() -> None:
 
 
 MON = datetime(2026, 11, 9, 15, 0, tzinfo=UTC)
-RATE = CostModel().overnight_fee_daily_pct
 
 
 def _sim(side, *, worst=None, days=3, exit_=98.0):
@@ -367,12 +365,14 @@ def _sim(side, *, worst=None, days=3, exit_=98.0):
     )
 
 
-def test_a_short_pays_overnight_financing_at_1x_and_a_long_does_not() -> None:
+def test_a_short_pays_etoro_s_commission_at_1x_and_never_a_night_and_a_long_the_other_way() -> None:
+    """eToro's quotes of 2026-12-27 (SPY and MSFT, shorts at 1x, 2x and 5x: no overnight fee)."""
+
     short, long = _sim("sell"), _sim("buy", exit_=102.0)
-    assert short["by_leverage"]["1"]["financing_usd"] == round(5_000.0 * RATE * 3, 2)
-    assert short["by_leverage"]["1"]["pnl_usd"] == round(100.0 - 5_000.0 * RATE * 3, 2)
+    assert short["by_leverage"]["1"]["financing_usd"] == 0.0
+    assert short["by_leverage"]["1"]["pnl_usd"] == 85.0  # $7.50 each way on $5,000
     assert long["by_leverage"]["1"]["financing_usd"] == 0.0 and long["by_leverage"]["1"]["pnl_usd"] == 100.0
-    assert short["by_leverage"]["2"]["financing_usd"] == long["by_leverage"]["2"]["financing_usd"]
+    assert short["by_leverage"]["2"]["financing_usd"] == 0.0 < long["by_leverage"]["2"]["financing_usd"]
 
 
 def test_a_short_whose_price_doubled_loses_its_margin_even_at_1x() -> None:
@@ -409,7 +409,7 @@ def test_the_leaderboard_keys_shorts_on_their_own_with_the_side() -> None:
     short = rows[("short", "trend_following:short:1d")]
     assert (short["strategy"], short["timeframe"], short["side"]) == ("trend_following", "1d", "short")
     assert rows[("exploration", "trend_following:1d")]["side"] == "long"
-    assert rows[("exploration", "trend_following:short:1d")]["by_leverage"]["1"]["total_usd"] == -20.0
+    assert rows[("exploration", "trend_following:short:1d")]["by_leverage"]["1"]["total_usd"] == -23.0  # $3 of commission
     assert lane_of(SHORT_TAGS) == "short" and lane_of({}) == "normal"
 
 

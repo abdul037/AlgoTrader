@@ -1,7 +1,8 @@
 """Leverage simulation of closed paper trades and the exploration leaderboard (Phase 1, 2026-11-10).
 
-* the price result scales with the leverage; financing is charged on the leveraged notional for
-  each New York night held (a Friday three times, the weekend not again), never at 1x;
+* the price result scales with the leverage; a long pays financing on the leveraged notional for
+  each New York night held (a Friday three times, the weekend not again), never at 1x; a short
+  pays none; a leveraged position and a short pay eToro's commission twice;
 * a move of 1/L against the entry over the hold wipes the margin out (a forced close);
 * the worst price comes from the marks the paper refresh keeps (exact when they cover the hold,
   else flagged approximate);
@@ -39,7 +40,13 @@ from tests.conftest import make_settings
 from tests.test_workflow_service import FakeLogs, FakeState
 
 MON = datetime(2026, 11, 9, 15, 0, tzinfo=UTC)  # Monday 10:00 New York
-RATE = CostModel().overnight_fee_daily_pct
+RATE = 0.000288  # eToro's quote of 2026-12-27: $1.44 a night on $5,000
+
+
+def _commission(notional: float) -> float:
+    return 2 * max(notional * 0.0015, 1.0)
+
+
 EXPLORATION = {"paper_only": True, "paper_only_reason": "exploration"}
 OOS_ONLY = {"paper_only": True, "paper_only_reason": "oos_only"}
 
@@ -63,10 +70,11 @@ def test_an_intraday_trade_scales_with_the_leverage_and_pays_no_financing() -> N
     assert sim["adverse_move_pct"] == 0.5
     assert {lev: (r["pnl_usd"], r["r"], r["financing_usd"], r["forced_close"]) for lev, r in sim["by_leverage"].items()} == {
         "1": (100.0, 2.0, 0.0, False),
-        "2": (200.0, 4.0, 0.0, False),
-        "5": (500.0, 10.0, 0.0, False),
-        "10": (1_000.0, 20.0, 0.0, False),
+        "2": (170.0, 3.4, 0.0, False),  # $15 each way on $10,000
+        "5": (425.0, 8.5, 0.0, False),
+        "10": (850.0, 17.0, 0.0, False),
     }
+    assert [r["commission_usd"] for r in sim["by_leverage"].values()] == [0.0, 30.0, 75.0, 150.0]
     assert [int(k) for k in sim["by_leverage"]] == list(LEVERAGES) == [1, 2, 5, 10]
 
 
@@ -93,9 +101,28 @@ def test_overnight_financing_is_charged_on_the_leveraged_notional_from_2x() -> N
         result = sim["by_leverage"][str(leverage)]
         financing = 0.0 if leverage == 1 else round(5_000.0 * leverage * RATE * 3, 2)
         assert result["financing_usd"] == financing
-        assert result["pnl_usd"] == round(100.0 * leverage - financing, 2)
-        assert result["r"] == round((100.0 * leverage - financing) / 250.0, 4)
-    assert sim["by_leverage"]["10"]["financing_usd"] == 22.5  # 0.015% a night on $50,000
+        commission = 0.0 if leverage == 1 else _commission(5_000.0 * leverage)
+        assert result["pnl_usd"] == round(100.0 * leverage - financing - commission, 2)
+        assert result["r"] == round((100.0 * leverage - financing - commission) / 250.0, 4)
+    assert sim["by_leverage"]["10"]["financing_usd"] == 43.2  # 0.0288% a night on $50,000
+
+
+def test_a_short_pays_the_commission_from_1x_and_no_overnight_fee() -> None:
+    sim = _sim(side="sell", exit_=98.0, closed=MON + timedelta(days=3), stop_loss=103.0, pnl_usd=100.0)
+    assert sim["nights"] == 3.0
+    for leverage in LEVERAGES:
+        result = sim["by_leverage"][str(leverage)]
+        assert result["financing_usd"] == 0.0
+        assert result["pnl_usd"] == round(100.0 * leverage - _commission(5_000.0 * leverage), 2)
+    small = _sim(side="sell", exit_=98.0, qty=1.0, stop_loss=103.0)  # $100: eToro's $1 minimum each way
+    assert small["by_leverage"]["1"]["commission_usd"] == 2.0
+
+
+def test_a_result_stored_with_the_old_fees_is_computed_again() -> None:
+    trade = _trade("a", 10.0, 0)
+    fresh = trade_simulation(trade)
+    trade.payload[SIM_FIELD] = {**fresh, "version": 1, "by_leverage": {}}
+    assert trade_simulation(trade) == fresh
 
 
 def test_a_move_of_one_over_the_leverage_against_the_entry_wipes_out_the_margin() -> None:
@@ -113,7 +140,7 @@ def test_a_move_of_one_over_the_leverage_against_the_entry_wipes_out_the_margin(
     assert ten["forced_close"] is True and five["forced_close"] is False and not two["forced_close"]
     assert ten["gross_usd"] == -5_000.0  # the whole margin
     assert ten["financing_usd"] == round(50_000.0 * RATE * 1, 2)  # until the worst mark, 1 night
-    assert ten["pnl_usd"] == round(-5_000.0 - 50_000.0 * RATE, 2)
+    assert ten["pnl_usd"] == round(-5_000.0 - 50_000.0 * RATE - 150.0, 2)
     assert ten["r"] == round(ten["pnl_usd"] / 750.0, 4)
     assert five["gross_usd"] == 1_000.0 and five["financing_usd"] == round(25_000.0 * RATE * 3, 2)
     assert sim["adverse_move_pct"] == 11.0 and sim["approximate"] is False
@@ -129,7 +156,7 @@ def test_a_gap_through_the_stop_counts_without_marks_and_is_approximate() -> Non
     assert sim["pnl_1x_usd"] == -600.0  # computed from the fills when no P/L is given
     assert sim["by_leverage"]["10"]["forced_close"] is True
     assert sim["by_leverage"]["10"]["financing_usd"] == round(50_000.0 * RATE, 2)  # whole hold
-    assert sim["by_leverage"]["5"]["pnl_usd"] == round(-3_000.0 - 25_000.0 * RATE, 2)
+    assert sim["by_leverage"]["5"]["pnl_usd"] == round(-3_000.0 - 25_000.0 * RATE - 75.0, 2)
     late = _sim(worst_price=99.0, marks_since=(MON + timedelta(hours=1)).isoformat())
     assert late["worst_basis"] == "partial_marks" and late["approximate"] is True
 
@@ -138,7 +165,7 @@ def test_a_short_s_worst_price_is_its_highest() -> None:
     sim = _sim(side="sell", exit_=98.0, pnl_usd=100.0, stop_loss=103.0, worst_price=111.0, marks_since=MON.isoformat())
     assert sim["worst_price"] == 111.0 and sim["adverse_move_pct"] == 11.0
     assert sim["by_leverage"]["10"]["forced_close"] is True
-    assert sim["by_leverage"]["2"]["pnl_usd"] == 200.0
+    assert sim["by_leverage"]["2"]["pnl_usd"] == 170.0
 
 
 @pytest.mark.parametrize(
@@ -207,7 +234,7 @@ def test_the_paper_ledger_keeps_each_closed_trade_s_simulation(tmp_path) -> None
     assert trade.payload["paper_only_reason"] == "exploration"
     assert sim["worst_price"] == 96.0 and sim["worst_basis"] == "marks" and not sim["approximate"]
     assert sim["margin_usd"] == 5_000.0 and sim["risk_usd"] == 250.0
-    assert sim["by_leverage"]["2"]["pnl_usd"] == 1_000.0 and sim["by_leverage"]["2"]["r"] == 4.0
+    assert sim["by_leverage"]["2"]["pnl_usd"] == 970.0 and sim["by_leverage"]["2"]["r"] == 3.88
     assert trade_simulation(trade) == sim  # the stored one is read back as it is
 
 
@@ -225,7 +252,7 @@ def test_an_older_trade_is_simulated_from_its_row() -> None:
     sim = trade_simulation(trade)
     assert sim["risk_usd"] == 50.0 and sim["approximate"] is True and sim["nights"] == 1.0
     assert sim["by_leverage"]["1"]["r"] == -1.0
-    assert sim["by_leverage"]["2"]["r"] == round((-100.0 - 2_000.0 * RATE) / 50.0, 4)
+    assert sim["by_leverage"]["2"]["r"] == round((-100.0 - 2_000.0 * RATE - _commission(2_000.0)) / 50.0, 4)
     trade.payload = {"realized_r_multiple": 0.0}  # no stop known: R unknown, $ still simulated
     assert trade_simulation(trade)["by_leverage"]["2"]["r"] is None
 
@@ -266,7 +293,7 @@ def test_the_leaderboard_aggregates_per_lane_and_strategy_timeframe() -> None:
     assert (row["trades"], one["wins"], one["win_rate"], one["total_usd"]) == (4, 2, 50.0, -25.0)
     assert (one["mean_usd"], one["total_r"], one["mean_r"], one["r_trades"]) == (-6.25, -0.5, -0.125, 4)
     assert one["max_drawdown_usd"] == 35.0  # +10, -30, +5, -10: from +10 down to -25
-    assert row["by_leverage"]["2"]["total_usd"] == -50.0  # same-day trades: no financing
+    assert row["by_leverage"]["2"]["total_usd"] == -74.0  # same-day: no financing, $6 a trade in commission
     assert row["meets_proof_rule"] == {"1": False, "2": False, "5": False, "10": False}
     normal = _row(board, "normal", "a:1d")
     assert normal["trades"] == 1 and normal["meets_proof_rule"] == {"1": None, "2": None, "5": None, "10": None}
@@ -291,7 +318,7 @@ def test_the_provisional_proof_rule_per_leverage() -> None:
     board = compute_leaderboard(dipped, now=MON)
     row = _row(board, "exploration", "d:1d")
     assert row["by_leverage"]["10"]["forced_closes"] == 15
-    assert row["by_leverage"]["10"]["total_usd"] == 15 * 500.0 - 15 * 1_000.0  # same-day: no fee
+    assert row["by_leverage"]["10"]["total_usd"] == 15 * 500.0 - 15 * 1_000.0 - 30 * 30.0  # commission only
     assert row["meets_proof_rule"] == {"1": True, "2": True, "5": True, "10": False}
     assert row["proven_leverages"] == [1, 2, 5]
     assert row["approximate_trades"] == 15  # the rows without marks
