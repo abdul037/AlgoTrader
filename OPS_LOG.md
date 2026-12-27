@@ -28,6 +28,21 @@ without explicit operator sign-off recorded here.
   push to the live branch was refused by the session's permission check, so it is NOT live. Until it is,
   `TELEGRAM_WEBHOOK_SECRET` set in Railway closes the same hole in the live build `8cd82e9` (checked).
   Never set `TELEGRAM_POLLING_ENABLED`: it stops the scheduler and the eToro backup stops.
+- **Sales are followed until the position has gone (Sami's open point; built, NOT live).** eToro answers a
+  close with "accepted"; the backup stop was dropped and the trade booked closed on that answer. New
+  `app/broker/etoro_live_close_orders.py`: the order's number is saved, the stop stays and the trade stays
+  open until the position has left eToro's list. No second sale while the order can still go through; one
+  that came to nothing (or is still waiting after 60 market minutes, or that eToro cannot tell us about
+  after 15) is sent again, in market hours. Failed sales are told at most hourly; the second in a row halts
+  new trades. Used by the backup stop, the paper-exit copy and the retired trial; the scorecard books why
+  the bot sold, and eToro's own fill comes first.
+- **Two safety reviews, 14 findings, all changed:** the worst was that a block on the lookup's address would
+  have paused every eToro read, and with it every stop. Work branch `f54e558`, `ae10972`, `08bad78`.
+- **Not proven:** the lookup (`GET /trading/info/real/close-orders/{id}`) has never been called with the
+  live key. If it is refused, a normal sale is unaffected and a dead one is sent again every 15 market
+  minutes. Check the log for `etoro_live_close_sent` and what follows it after the first real sale.
+- **Ready for the live branch, waiting for the operator's yes:** `47c31da` (Telegram lock) and `7645f5f`
+  (this) on top of `8cd82e9`.
 
 ## 2026-12-26 (Sat) — the week's end, and two corrections
 
