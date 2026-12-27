@@ -334,6 +334,14 @@ without explicit operator sign-off recorded here.
     5x that risks about $20, even though nothing is proven?". So: ONE trade, long, about $100 of the operator's money ($1,000 of
     AlgoBot's virtual balance), 5x, closed at about +$20 or -$20 of the operator's money. It sets the 11-10 proof rule aside for this
     one trade only; every other limit stands. Not placed before it is built, tested and reviewed.
+  - **Correction, before anything was built: the odds the operator said yes to were wrong.** They used 5.5% a year (also written
+    above, this morning, and wrong there) and no trading fees. eToro's own quotes tonight (read only, $1,000 at 5x): SPY $7.44 each way
+    and $1.44 a night (10.5% a year of the whole position); SPX500 $0.35 each way, $3.73 spread (Sunday), $1.19 a night (8.7%).
+    Same test with those: SPY won 43%, average **-$3.9** of the operator's money; the index 48%, **-$1.6** (since 2010: 47% and -$2.3;
+    52% and -$0.1). About one in ten still lost $26 or more, worst -$58. Shorts: 25% and 28% won, -$10.7 and -$9.3.
+    **The yes is not used. Put to the operator again with the right figures; nothing is built or placed.**
+  - For any version: SPY itself would mix with the SPY reserve (same instrument), so it would have to be the index (SPX500), and whether
+    AlgoBot's own account may trade that at 5x is not checked (the quotes are for the operator's account).
 
 ## 2026-12-26 (Sat) — the week's end, and two corrections
 
