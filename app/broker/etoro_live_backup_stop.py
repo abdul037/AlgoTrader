@@ -129,6 +129,7 @@ def portfolio_positions(raw: Any) -> list[dict[str, Any]] | None:
 
 
 def _check(mirror: Any) -> list[dict[str, Any]] | None:
+    from app.broker.etoro_live_close_orders import asked, asked_for, sell
     from app.broker.etoro_live_mirror import client_problem
 
     from app.broker.etoro_live_spy_reserve import RESERVE_SYMBOL, reserve_instrument_id
@@ -162,6 +163,14 @@ def _check(mirror: Any) -> list[dict[str, Any]] | None:
             # a pending order (queued before the open): keep it until it ages out.
             if not info.get("seen") and str(info.get("recorded_at") or "") > grace:
                 remaining[symbol] = info
+            order = info.get("seen") and asked_for(
+                mirror, int(instrument_id), why="bot_backup_stop", since=str(info.get("recorded_at") or "")
+            )
+            if order:  # sold by this stop on an earlier tick, and gone from eToro's list now
+                closed.append(_report_closed(mirror, {
+                    "symbol": symbol, "rate": order.get("rate"), "stop": info["stop"],
+                    "position_ids": order["position_ids"],
+                }))
             continue
         info["seen"] = True
         try:
@@ -173,13 +182,17 @@ def _check(mirror: Any) -> list[dict[str, Any]] | None:
         if rate is None or rate > float(info["stop"]):
             remaining[symbol] = info
             continue
-        record = {"symbol": symbol, "rate": rate, "stop": info["stop"], "position_ids": []}
+        ids = [int(position["positionID"]) for position in held]
+        record = {"symbol": symbol, "rate": rate, "stop": info["stop"], "position_ids": ids}
         try:
-            for position in held:
-                raise_if_refused(
-                    client.close_position_by_id(int(position["positionID"]), int(instrument_id))
-                )
-                record["position_ids"].append(position["positionID"])
+            if not sell(
+                mirror, symbol=symbol, instrument_id=int(instrument_id), position_ids=ids,
+                why="bot_backup_stop", rate=rate,
+            ):
+                remaining[symbol] = info  # accepted, not sold yet: the stop stays until it is
+                continue
+            if asked(mirror, ids) is None:  # gone, and not by a sale of this container
+                record["closed_elsewhere"] = True
         except Exception as exc:  # noqa: BLE001 - stop new risk, ask for a manual close
             if isinstance(exc, EToroRateLimitError):  # nothing was sent; retry next tick
                 remaining[symbol] = info
@@ -187,21 +200,15 @@ def _check(mirror: Any) -> list[dict[str, Any]] | None:
                     "etoro_live_backup_stop_rate_limited", {**record, "error": str(exc)}
                 )
                 continue
-            if not _still_open(client, int(instrument_id)):  # e.g. the old container closed it
-                record["closed_elsewhere"] = True
-            else:
+            if _still_open(client, int(instrument_id)):
                 remaining[symbol] = info
                 mirror.logs.log(
                     "etoro_live_backup_stop_close_failed", {**record, "error": str(exc)}
                 )
                 mirror._halt(f"backup_stop_close_failed:{symbol}:{exc}")
                 continue
-        mirror.logs.log("etoro_live_backup_stop_closed", record)
-        mirror._notify(
-            f"{REAL_MONEY} the bot's backup stop closed {symbol} at about {rate:,.2f} "
-            f"(stop {info['stop']:,.2f})."
-        )
-        closed.append(record)
+            record["closed_elsewhere"] = True  # e.g. the old container closed it
+        closed.append(_report_closed(mirror, record))
     # Merge, don't overwrite: another container (deploy overlap) or the execution thread may
     # have recorded a stop since the snapshot. Drop only what this pass closed or aged out.
     current = _load(mirror)
@@ -224,6 +231,15 @@ def _check(mirror: Any) -> list[dict[str, Any]] | None:
     _save_marks(mirror, marks, held_symbols=set(remaining) | ({RESERVE_SYMBOL} if spy_held else set()))
     _save_value(mirror, raw, positions, stops, spy_id, marks)
     return closed
+
+
+def _report_closed(mirror: Any, record: dict[str, Any]) -> dict[str, Any]:
+    mirror.logs.log("etoro_live_backup_stop_closed", record)
+    mirror._notify(
+        f"{REAL_MONEY} the bot's backup stop closed {record['symbol']} at about "
+        f"{float(record['rate'] or 0.0):,.2f} (stop {float(record['stop']):,.2f})."
+    )
+    return record
 
 
 def _instrument(position: Any) -> int:

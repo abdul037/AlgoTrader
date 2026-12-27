@@ -88,6 +88,7 @@ def update_scorecard(mirror: Any, bot_closes: list[dict[str, Any]] | None = None
     """
 
     from app.broker.etoro_live_backup_stop import fresh_rate, portfolio_positions
+    from app.broker.etoro_live_close_orders import asked, drop
     from app.broker.etoro_live_mirror import client_problem
 
     with _lock(mirror):
@@ -138,6 +139,10 @@ def update_scorecard(mirror: Any, bot_closes: list[dict[str, Any]] | None = None
             if rate is None:
                 continue
             _mark_closed(trade, rate, source)
+            order = asked(mirror, trade.get("position_ids"))
+            if order and order.get("why") in _BOT_EXITS:  # the bot's own sale, finished since
+                trade["exit_reason"] = order["why"]
+            drop(mirror, trade.get("position_ids"))
             trade.update(_etoro_fields(filled))
             if source != HISTORY_SOURCE:  # re-read once eToro has had time to list it
                 trade["history_checked_at"] = trade["closed_seen_at"]

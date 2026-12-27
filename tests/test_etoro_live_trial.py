@@ -52,6 +52,10 @@ class _TrialClient(_Client):
             raise RuntimeError("eToro 500")
         self.closed.append(position_id)
 
+    def fetch_raw_portfolio(self):
+        left = [p for p in self.raw_positions if p.get("positionID") not in self.closed]
+        return {"clientPortfolio": {"credit": 9_000.0, "positions": left}}
+
 
 def _account(cash=3_000.0, passing=(), **live):
     state = _state(passing=passing)

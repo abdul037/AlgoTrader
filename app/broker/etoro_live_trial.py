@@ -372,13 +372,14 @@ def check_stop(mirror: Any) -> list[str]:
 
 def _close_all(mirror: Any) -> list[str]:
     from app.broker.etoro_live_backup_stop import forget_stop, fresh_rate
+    from app.broker.etoro_live_close_orders import drop
     from app.broker.etoro_live_exit_copy import _close
     from app.broker.etoro_live_scorecard import _load, _mark_closed, _save
 
     closed: list[str] = []
     for key, card in _open_cards(mirror).items():
         symbol = str(card.get("symbol") or "").upper()
-        if _close(mirror, card, symbol, why="after the trial's loss stop") is None:
+        if _close(mirror, card, symbol, why="after the trial's loss stop", reason=EXIT_REASON) is None:
             continue  # logged; retried on the next tick
         try:
             rate = fresh_rate(mirror.client, symbol)
@@ -391,6 +392,7 @@ def _close_all(mirror: Any) -> list[str]:
         cards[key] = card
         _save(mirror, cards)
         forget_stop(mirror, symbol)
+        drop(mirror, card.get("position_ids"))
         mirror.logs.log("etoro_live_trial_closed", {"symbol": symbol, "rate": rate})
         mirror._notify(
             f"{REAL_MONEY} closed {symbol}: the trial reached its loss limit.{result_line(card)}"
