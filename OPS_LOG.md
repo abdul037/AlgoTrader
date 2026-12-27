@@ -220,6 +220,23 @@ without explicit operator sign-off recorded here.
     2021-05-05, QQQ 2016-02-22; 0.05%, limit 5%); held back: none of 751. No impossible or doubled bars; no morning over
     25% from the last close. Prices far from the minutes beside them: 23 in SPY, 11 in QQQ, mostly March 2020, among them 18
     March's 09:30 open and 15:59 close in both funds. They stay in, as fixed beforehand. The test runs next, once.
+  - **Test years 2016-01 to 2023-11, run once (code `54bb6b8`), after 2.5 basis points a round trip: one of four passes.**
+    Report SHA-256 `2471c40e61fbdecaa153ac42af4f978a320f07b5ff11ca88102a237168f54c74`.
+
+    | try | a year | errors above zero | worst fall | return per risk | mark |
+    |---|---|---|---|---|---|
+    | SPY 1x | +1.2% | 0.60 | 16.8% | 0.21 | fails |
+    | SPY by volatility (2.6x on average) | +0.7% | 0.34 | 47.1% | 0.12 | fails |
+    | QQQ 1x | +7.3% | 2.46 | 12.5% | 0.88 | **passes** |
+    | QQQ by volatility (2.1x on average) | +9.6% | 1.97 | 35.1% | 0.71 | fails, on both |
+    | held, without dividends: SPY / QQQ | +12.0% / +18.6% | | 34.2% / 35.6% | 0.70 / 0.86 | |
+
+    - **At the first mark of 3 errors QQQ 1x would have failed as well.** The mark was changed before any price was read, for
+      the reason given above; it still made the difference here, so the held-back years must carry the decision.
+    - QQQ 1x: longs +3.9 basis points a trade after costs (897), shorts +2.9 (793); 41% and 35% of trades gain. By year, 2016
+      to 2023: -6.3, -0.3, +32.8, -1.7, +6.7, +7.1, +11.5, +11.5%. 2018 is close to half of the whole gain.
+    - Costs decide it: QQQ 1x makes 9.7% a year at 1.5 basis points a round trip, 3.9% at 4, and loses 2.7% at 7.
+    - Leverage did not help: at about 2x the yearly gain rose by a third and the worst fall nearly tripled.
 - **To check on Monday in the session:** eToro's real spread on SPX500 and NSDQ100 (a reading is set for
   15:05 UTC and with each hourly check), because the cost decides candidate 14.
 
