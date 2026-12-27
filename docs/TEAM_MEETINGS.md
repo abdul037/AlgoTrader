@@ -48,6 +48,23 @@ A = no test unless new free data that includes failed companies turns up, with o
 - **To do now (Sami):** after a sale eToro accepts, keep the stop until the position has left eToro's
   list. The PYPL position is real money today, so this does not wait for a strategy.
 
+### The same day, with the operator in the chat (from 08:40 UTC)
+
+Item: the operator's "Start small trial", the button of a question asked before the trial's two
+strategies failed on past prices. In the operator's money: about $100 in trades, a stop at about -$20.
+
+| Name | Start the trial Monday | Two fixes live now | Also said |
+|---|---|---|---|
+| Ravi | no | yes | a few weeks would show whether orders and stops work, not whether the strategies earn: with no edge, 30 trades end up ahead about half the time |
+| Noor | no | yes | if the operator still wants it, they should say so knowing the result; the decision of the week is the idle cash |
+| Omar | no | yes | the one sensible step this week: $100 of the cash into SPY at 1x, about $10 a year on average in the past, only money that can stay for years |
+| Sami | no | yes | -$20 is not a guarantee (an overnight jump). Before any trial: a fresh yes, both fixes live, a test alert received, one real sale followed to its end, no leverage. Has not checked the last small change |
+| Lina | no | yes | to act this week: half the cash (about $144) into SPY; over a year +$13 on average, -$27 in a bad one, -$54 in one like 2008; needs a small code change |
+
+- **Agreed, 5 to 0:** no trial; both fixes live while the market is shut. The operator decides both.
+- **Open:** the cash. Omar and Lina: some into SPY, if the operator wants to act; Noor: short Treasuries.
+  Lina's own preference of the morning (leave it until 02-26) stands if they do not.
+
 ## 2026-12-26 (Sat), first meeting
 
 - **Real money:** the copy is worth about $979 of the $1,000 put in. SPY fell 3.8% from its 10-02
