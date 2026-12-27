@@ -344,6 +344,15 @@ without explicit operator sign-off recorded here.
     Do not offer it again unless the fees or the odds change.
   - For any version: SPY itself would mix with the SPY reserve (same instrument), so it would have to be the index (SPX500), and whether
     AlgoBot's own account may trade that at 5x is not checked (the quotes are for the operator's account).
+- **Found with it: the practice leverage results, which the 11-10 proof rule reads, charged about half of eToro's nightly fee and no
+  commission.** eToro's quotes (read only, 19:10 to 19:25 UTC; SPY and MSFT): a leveraged long 0.0288% of the position a night, a short
+  none at 1x, 2x and 5x, and about 0.15% each way for both. Corrected on `claude/wip-real-fees` (`app/performance/leverage_sim.py`,
+  the page's note; stored results are computed again). It makes the rule harder for longs and a little easier for shorts held
+  overnight; the rule itself is unchanged. **Not live: it goes with the next deploy, so the bot is not restarted again before
+  Monday's SPY purchase.**
+  - For Ravi, by 01-03: the evidence backtests (`app/backtesting/cost_model.py`) charge a 1x long 0.015% a day that eToro does not
+    charge, and $1 a side where eToro takes about 0.15%. The two pull opposite ways. Measure what the right fees do to each daily key.
+    Any change there touches the gate for real money, so it needs the operator's yes.
 
 ## 2026-12-26 (Sat) — the week's end, and two corrections
 
