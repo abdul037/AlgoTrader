@@ -16,8 +16,8 @@ position, always held, and sell just enough of it whenever a copy needs the cash
   ``CASH_BUFFER_USD``; a larger one (a stop closer than about 4.5%) needs SPY lots in profit.
 * Release: a copy that needs more than the free cash first sells SPY units worth the shortfall
   plus ``RELEASE_MARGIN_PCT`` (a partial close; the whole lot when under ``MIN_LEFT_USD`` would
-  be left), then waits up to ``RELEASE_WAIT_SECONDS`` for eToro's cash to show it. A failed sale
-  refuses that copy only (no halt); the paper trade is never touched.
+  be left), then waits up to ``RELEASE_WAIT_SECONDS`` for eToro's cash to show it. A failed sale,
+  or cash not seen in that time, refuses that copy only (no halt); the paper trade is never touched.
 * Never at a loss (operator 2026-12-26: "skip the trade, never sell SPY at a loss"): only a lot whose
   price is ``NO_LOSS_MARGIN_PCT`` above its own purchase price may be sold, and more on a small sale,
   where eToro's smallest fee weighs more. A copy that would need more than those lots is skipped and
@@ -59,6 +59,7 @@ MIN_LEFT_USD = 20.0
 NO_LOSS_MARGIN_PCT = 0.35  # both commissions (0.15% each way) and the spread
 MIN_FEE_USD = 1.0  # eToro's smallest commission, each way
 AT_A_LOSS = "etoro_live_spy_would_sell_at_a_loss"  # not a room reason: paper decides for itself
+CASH_LATE = "etoro_live_spy_sold_but_cash_not_seen"  # the copy is skipped; the next top-up buys SPY back
 RELEASE_WAIT_SECONDS = 15.0
 RELEASE_POLL_SECONDS = 3.0
 _NEW_YORK = ZoneInfo("America/New_York")
@@ -404,4 +405,10 @@ def release_for_copy(mirror: Any, state: dict[str, Any], amount: float) -> dict[
     event = {"short_usd": short, "sold": sold, "rate": rate, "value_usd": value, "cash_confirmed": confirmed is not None}
     _save(mirror.state, {**reserve, "instrument_id": instrument_id, "last_release": {**event, "at": utc_now().isoformat()}})
     mirror.logs.log("etoro_live_spy_reserve_released", event)
+    if confirmed is None:  # an order eToro has no cash for is refused there, and that halts new copies
+        mirror._notify(
+            f"{REAL_MONEY} sold some SPY in profit to pay for a trade (your share: {about(value)}), but the cash "
+            "came too late, so the trade is skipped. SPY is bought again on the next trading day."
+        )
+        raise ReserveError(CASH_LATE)
     return state

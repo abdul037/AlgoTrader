@@ -298,6 +298,24 @@ def test_a_copy_that_needs_the_cash_sells_just_enough_spy_first(tmp_path) -> Non
     assert released["cash_confirmed"] is True and released["short_usd"] == 100.0
 
 
+def test_a_sale_whose_cash_comes_late_skips_the_copy_and_halts_nothing(tmp_path, monkeypatch) -> None:
+    """Review of 2026-12-27: the copy went out without its cash, was refused, and halted new trades."""
+
+    monkeypatch.setattr(reserve, "RELEASE_WAIT_SECONDS", 0.01)
+    client = _Etoro(credit=1000.0, positions=[_spy(6000.0)], settle=False)
+    service = _mirror(tmp_path, client)
+    _copy_state(service, cash=1000.0)
+    sent = _messages(service)
+    assert _copy(service) is None
+    assert len(client.closes) == 1 and client.orders == []  # SPY sold, nothing bought with cash not there
+    assert not service.state.get(HALTED_KEY)
+    blocked = dict(service.logs.events)["etoro_live_mirror_blocked"]
+    assert blocked["reasons"] == [f"etoro_live_spy_reserve_release_failed:{reserve.CASH_LATE}"]
+    assert len(sent) == 1 and sent[0].startswith(reserve.REAL_MONEY) and "came too late" in sent[0]
+    state = json.loads(service.state.get(STATE_KEY))
+    assert state["last_cash"] == 1000.0 and state["open_notional"]["SPY"]["cost_usd"] == pytest.approx(6000.0 - 101.0)
+
+
 def _messages(service):
     sent: list[str] = []
     service._notify = sent.append
