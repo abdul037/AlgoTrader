@@ -108,6 +108,53 @@ without explicit operator sign-off recorded here.
   (406 months, up in 65%, worst -16.5%). PYPL ($103): +$8 more at its target of 61.82, -$10 at its stop of
   51.86, about even odds, so about 0. Cash: 0. No new real trade is expected, as no strategy has passed.
 
+- **Operator, about 08:52 UTC: "find the best way to make more profit - and also, I think we need to start
+  leverage trading; this is my aim and goal now; and also it should be both side (book profits and short
+  trading as well)".** The main aim from here. No rule changes by it: leverage (11-10) and shorts (11-16)
+  stay approved for a strategy proven on practice money first (30 closed trades of one key, up in total and
+  on average after costs), at most 5x, at most about $100 of the operator's money, a stop for good at about
+  -$20.
+  - Where practice stands (computed 07:50 UTC, exploration lane): 26 closed trades, 18 long -$2,323 and 8
+    short -$283 at 1x; the same at 2x -$4,770 and -$567, at 5x -$11,924 and -$1,417. Leverage on these
+    only makes the loss larger.
+  - Holding for days or weeks with eToro's leverage costs about 5.5% a year of the whole position. A trade
+    opened and closed the same day pays no overnight fee.
+  - eToro, read only: SPX500 and NSDQ100 (index CFDs) can be bought and sold short at 1x, 2x, 5x, 10x or 20x
+    in the operator's account; no commission, spread from 0.015% on eToro's fee page (5.2 and 24 points this
+    Sunday, wider than in the week). SPY and QQQ: 1x, 2x or 5x both ways, with a commission.
+- **Candidate 14, the index within the day, both ways, with leverage; written down here before any
+  minute price is fetched.** Source, read in full: Zarattini, Aziz and Barbon (2024, Swiss Finance Institute
+  24-97), "Beat the Market". Whole indexes, so failed companies do not matter to it.
+  - **Rule (theirs):** New York session 09:30 to 16:00. For each half hour, the average over the last 14
+    sessions of how far the price stood from that day's open, up or down. Upper line: the higher of today's
+    open and yesterday's close, raised by that average; lower line: the lower of the two, lowered by it.
+    Only at each full and half hour from 10:00 to 15:30: above the upper line buy, below the lower line
+    sell short. A long is closed when, at such a time, the price is below the higher of the upper line and
+    the day's average price; a short the other way round; it may turn round at the same time. Everything
+    is closed at 16:00. Orders fill at the next minute's price.
+  - **One change, forced by the data:** free index prices have no volume, so the day's volume-weighted
+    average is replaced by the plain average of the minute prices since the open.
+  - **Markets and sizes, four tries, all judged:** S&P 500 and Nasdaq-100; A at 1x, B at their size,
+    2% divided by the daily volatility of the last 14 sessions, at most 4x.
+  - **Costs:** 2.5 basis points of the whole position there and back (eToro's 1.5 plus 1 for slippage);
+    no overnight fee. Shown, no mark: 0.4 (about the paper's own), 1.5, 4 and 7.
+  - **Prices:** HistData's free one-minute index prices from 2010-11. Early-close days are left out. A day with
+    more than 10 of its 390 minutes missing, or a missing trading time, is skipped and counted; more than 5%
+    of days skipped in a period means no test.
+  - **Years:** to 2023-11 the test; 2023-12 to 2026-11 held back, read once after the test figures and
+    the report's SHA-256 are here. The paper's own data end in early 2024, so the held-back years are the
+    ones its authors could not have fitted.
+  - **Mark, after costs:** test years: average day at least 3 errors above zero and worst fall at most 25%;
+    held-back years: above zero, at least half the test years' return per unit of risk, worst fall at
+    most 25%. Shown, no mark: longs and shorts apart, each year, and SPY held.
+  - **What a pass gives:** practice money with leverage, both ways, at about one or two trades a day, so
+    30 closed trades can be there before 02-26. No real money from a pass alone.
+  - **What I already know:** the paper made about 2.5 basis points a trade before costs at 1x (9.7% a year,
+    7,668 trades in 17 years), about what I charge here for eToro. So after costs I expect about zero, and
+    put a pass at about 1 in 10. It is still the best fit to the operator's aim that we have not tested.
+- **Candidate 13 is put behind candidate 14:** the mix is out for money needed within 3 years, so its result
+  decides nothing now. Its rule stays as written.
+
 ## 2026-12-26 (Sat) — the week's end, and two corrections
 
 - **12-24 14:32 UTC:** the PAPER NFLX short of 12-01 (`trend_following` 1d, main lane) closed at
