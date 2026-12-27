@@ -40,7 +40,8 @@ Left open by the written rule, and how it is read here until the team says other
 7. The trading times that must be there: 09:30, the two bars of each decision (price and fill) and 15:59.
 8. A bar that cannot be right (open or close outside its low and high, zero, no volume) and a minute given twice
    with different figures count as missing. A price far from the minutes beside it is counted and named
-   with its time, not removed (``far_prices``: open, high, low and close, the first and the last minute too).
+   with its time, not removed (``far_prices``: open, high, low and close, the first and the last minute too). Known limit: two bad minutes
+   in a row are not seen.
 9. Whether a day is skipped is known only at its end: live, some of them would have been traded.
 10. "2 errors": the mean day over its plain standard error. Days without a trade count, as zero.
 11. The 5% of skipped days is read per fund: one can have a test without the other.
@@ -50,9 +51,10 @@ Left open by the written rule, and how it is read here until the team says other
 14. Prices are as traded, so on the four mornings a year a fund goes without its dividend, that fall counts as an
     overnight gap in the lines and as a loss in the daily volatility. Not corrected.
 15. The market-wide halts of March 2020 (9, 12, 16 and 18) took 15 minutes each. Those days count: the minutes
-    wholly inside a halt are not missing, on those dates only. A day still needs its trading times, and on 18 March
-    two of them, the 12:59 price and the 13:01 fill, are inside the halt: without bars there it is still skipped,
-    until the team says how the 13:00 decision is to be read. On 16 March 09:30 had one second of trading.
+    wholly inside a halt are not missing, on those dates only. Settled in OPS_LOG on 2026-12-27 before any price was
+    read: a decision inside a halt (13:00 on 18 March alone) reads the close of the last bar before it, for the
+    lines' averages too, and fills, in and out, at the open of the first bar after it, as a live order would. On
+    those dates a missing 09:30 bar (16 March had one second of trading) makes the first bar's open the day's.
 16. The 09:30 open and the 15:59 close are the first and last trades of those minutes, not the exchange's opening
     and closing auctions.
 17. A morning more than ``OVERNIGHT`` away from the close before is a split or a fault: named, and no test until
@@ -86,7 +88,6 @@ MOST_MISSING, MOST_SKIPPED = 10, 0.05
 MINUTES = 390  # 09:30 to 15:59, by the minute each bar starts
 DECISIONS = tuple(range(30, 361, 30))  # minutes after 09:30: 10:00 to 15:30
 DELAY = 1
-NEEDED = tuple(sorted({0, MINUTES - 1, *(at - 1 for at in DECISIONS), *(at + DELAY for at in DECISIONS)}))
 TEST, HELD_BACK = "test", "held_back"
 HELD_BACK_FROM, HELD_BACK_END = date(2023, 12, 1), date(2026, 12, 1)
 FIGURES = ("open", "high", "low", "close", "volume")
@@ -114,6 +115,9 @@ class Session:
     paid: np.ndarray  # each minute's (high + low + close) / 3 times its volume
     length: int
     kind: str = ""  # traded, warm_up, early_close, gaps, no_close_before
+    open: float | None = None
+    seen: list[int] = field(default_factory=list)  # the bar each decision reads, by its minute
+    fills: list[int] = field(default_factory=list)  # and the bar it fills on
     close: float | None = None
     before: float | None = None
     moves: np.ndarray | None = None  # the average move at each decision, over the sessions before
@@ -137,6 +141,28 @@ def lacking(session: Session) -> np.ndarray:
     """Which of the day's minutes have no bar and should have one."""
 
     return ~np.isfinite(session.closes) & ~in_halt(session.day)
+
+
+def set_times(session: Session) -> None:
+    """The day's open and the bars its decisions read and fill on: the minute before and the one after, but around
+    a halt and on its date as reading 15 says."""
+
+    there, halted = np.flatnonzero(np.isfinite(session.closes)), np.flatnonzero(in_halt(session.day))
+    first = there[0] if len(halted) and len(there) else 0
+    session.open = float(session.opens[first]) if np.isfinite(session.opens[first]) else None
+    session.seen, session.fills = [at - 1 for at in DECISIONS], [at + DELAY for at in DECISIONS]
+    for place, at in enumerate(DECISIONS):
+        if at in halted:
+            before, after = there[there < halted[0]], there[there > halted[-1]]
+            if len(before) and len(after):
+                session.seen[place], session.fills[place] = int(before[-1]), int(after[0])
+
+
+def lacking_times(session: Session) -> list[int]:
+    """The trading times with no bar: the open, each decision's two, and the last minute."""
+
+    needed = {MINUTES - 1, *session.seen, *session.fills}
+    return [*([] if session.open is not None else [0]), *(at for at in sorted(needed) if not np.isfinite(session.closes[at]))]
 
 
 def tidy(bars: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, int]]:
@@ -205,7 +231,7 @@ def trade_day(session: Session) -> None:
     """The decisions and trades of one day, from its own minutes up to each one, and what came before it."""
 
     opens, closes = session.opens, session.closes
-    top, bottom = max(opens[0], session.before), min(opens[0], session.before)
+    top, bottom = max(session.open, session.before), min(session.open, session.before)
     side, entry = 0, None
 
     def close_at(minute: int, price: float) -> None:
@@ -213,10 +239,9 @@ def trade_day(session: Session) -> None:
             {"day": session.day.isoformat(), "side": side, "in": clock(entry[0]), "out": clock(minute), "entry": entry[1], "exit": float(price)}
         )
 
-    for at, move in zip(DECISIONS, session.moves, strict=True):
-        wanted = _wanted(side, closes[at - 1], top * (1.0 + move), bottom * (1.0 - move), average_price(session, at))
+    for seen, fill, move in zip(session.seen, session.fills, session.moves, strict=True):
+        wanted = _wanted(side, closes[seen], top * (1.0 + move), bottom * (1.0 - move), average_price(session, seen + 1))
         if wanted != side:
-            fill = at + DELAY
             if side:
                 close_at(fill, opens[fill])
             entry = (fill, float(opens[fill])) if wanted else None
@@ -239,8 +264,8 @@ def prepare(bars: pd.DataFrame, until: date, *, trade: bool = True) -> tuple[lis
         found = tail[np.isfinite(tail)]
         session.close = float(found[-1]) if len(found) else None
         session.before = previous.close if previous is not None else None
-        there = np.isfinite(session.opens) & np.isfinite(session.closes)
-        whole = session.length == MINUTES and int(lacking(session).sum()) <= MOST_MISSING and bool(there[list(NEEDED)].all())
+        set_times(session)
+        whole = session.length == MINUTES and int(lacking(session).sum()) <= MOST_MISSING and not lacking_times(session)
         if session.length != MINUTES:
             session.kind = "early_close"
         elif not whole:
@@ -257,7 +282,7 @@ def prepare(bars: pd.DataFrame, until: date, *, trade: bool = True) -> tuple[lis
             if trade:
                 trade_day(session)
         if whole:
-            moves.append(np.abs(session.closes[[at - 1 for at in DECISIONS]] / session.opens[0] - 1.0))
+            moves.append(np.abs(session.closes[session.seen] / session.open - 1.0))
         if session.close is not None:
             closes.append(session.close)
         previous = session
@@ -291,12 +316,9 @@ def skipped(listed: list[Session]) -> dict[str, str]:
         if session.kind == "no_close_before":
             out[session.day.isoformat()] = "no close the session before"
         elif session.kind == "gaps":
-            missing, halted = lacking(session), in_halt(session.day)
-            times = [clock(at) for at in NEEDED if missing[at]]
+            times = [clock(at) for at in lacking_times(session)]
             named = f", {times[0]} among them" if len(times) == 1 else f", {len(times)} trading times among them" if times else ""
-            stopped = [clock(at) for at in NEEDED if halted[at] and not np.isfinite(session.closes[at])]
-            named += f"; no price at {' and '.join(stopped)}, inside the halt" if stopped else ""
-            out[session.day.isoformat()] = f"{int(missing.sum())} minutes missing{named}"
+            out[session.day.isoformat()] = f"{int(lacking(session).sum())} minutes missing{named}"
     return out
 
 
@@ -305,7 +327,7 @@ def far_mornings(listed: list[Session]) -> list[str]:
 
     return [
         session.day.isoformat() for session in listed
-        if session.before is not None and np.isfinite(session.opens[0]) and abs(session.opens[0] / session.before - 1.0) > OVERNIGHT
+        if session.before is not None and session.open is not None and abs(session.open / session.before - 1.0) > OVERNIGHT
     ]
 
 
@@ -323,7 +345,7 @@ def day_return(session: Session, size: str, cost_bps: float, side: int | None = 
         trade["side"] * (trade["exit"] - trade["entry"]) - cost_bps / 10_000.0 * trade["entry"]
         for trade in session.trades if side in (None, trade["side"])
     )
-    return size_of(session, size) * gained / float(session.opens[0])
+    return size_of(session, size) * gained / session.open
 
 
 def worst_fall(returns: list[float]) -> float:

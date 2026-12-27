@@ -298,7 +298,7 @@ def _gappy(day_at: int, minutes: list[int]) -> list:
 
 
 def test_days_with_gaps_are_skipped_and_counted() -> None:
-    ten = [at for at in range(100, 120) if at not in study_code.NEEDED][:10]
+    ten = [at for at in range(100, 120) if at % 30 not in (1, 29)][:10]
     assert _gappy(20, ten)[20].kind == "traded"  # ten missing minutes are allowed
     assert _gappy(20, [*ten, 125])[20].kind == "gaps"  # eleven are not
     for needed in (0, 29, 31, 359, 361, 389):  # nor is any trading time
@@ -414,13 +414,81 @@ def test_a_halted_day_counts_and_its_other_missing_minutes_still_do(day, first, 
     assert _halted(after, halted)[after].kind == "gaps"
 
 
-def test_the_halt_of_18_march_holds_two_trading_times_so_the_day_is_still_skipped_and_says_why() -> None:
-    when = date(2020, 3, 18)
-    listed = _halted(when, _times("12:57", "13:10"))
-    assert listed[when].kind == "gaps"
-    assert study_code.skipped(list(listed.values())) == {"2020-03-18": "0 minutes missing; no price at 12:59 and 13:01, inside the halt"}
-    inside = [day for day in study_code.HALTS for at in study_code.NEEDED if study_code.in_halt(day)[at]]
-    assert inside == [when, when]  # no other halt holds one
+MARCH_18 = date(2020, 3, 18)
+HALT_18 = range(207, 221)  # 12:57 to 13:10
+
+
+def _day_of_halt(day: date, closes: np.ndarray, gone, fills: dict[int, float] | None = None, extra: pd.DataFrame | None = None):
+    """``day`` after sixteen quiet sessions (upper line 101, lower 98.01), without the bars that start in ``gone``."""
+
+    days = [each for each in _days("2020-02-03", 40) if each <= day][-17:]
+    last = _frame(day, closes, fills=fills)
+    listed, _ = prepare(pd.concat([*_before(days[:-1]), last.drop(index=list(gone)), *([] if extra is None else [extra])]), day + timedelta(days=1))
+    assert days[-1] == day and listed[-1].day == day
+    return listed[-1]
+
+
+def test_a_position_held_into_the_halt_is_closed_at_the_first_price_after_it() -> None:
+    # Bought at 10:01. 97 at 12:56, the last price before the halt: at 13:00 it is under both lines, so the long is
+    # closed and a short opened, both at the 95 the 13:11 bar opens at. The short is bought back at 16:00's 94.
+    closes = _path((0, 100.0), (29, 102.0), (206, 97.0), (221, 95.5), (389, 94.0))
+    session = _day_of_halt(MARCH_18, closes, HALT_18, fills={221: 95.0})
+    assert session.kind == "traded"
+    assert _trades(session) == [(1, "10:01", "13:11", 102.0, 95.0), (-1, "13:11", "16:00", 95.0, 94.0)]
+    assert session.decisions == [1] * 6 + [-1] * 6  # 13:00 is the seventh
+    assert day_return(session, "1x", 2.5) == pytest.approx((-7.0 + 1.0 - 0.00025 * (102.0 + 95.0)) / 100.0)
+
+
+def test_a_position_held_through_the_halt() -> None:
+    # Still over the line at 12:56: nothing is done at 13:00, though it opens far lower after the halt. 13:30 closes it.
+    closes = _path((0, 100.0), (29, 102.0), (206, 103.0), (221, 96.0))
+    session = _day_of_halt(MARCH_18, closes, HALT_18)
+    assert session.decisions[:8] == [1] * 7 + [-1]
+    assert _trades(session) == [(1, "10:01", "13:31", 102.0, 96.0), (-1, "13:31", "16:00", 96.0, 96.0)]
+
+
+def test_a_decision_in_the_halt_opens_after_it_and_never_at_a_price_from_before_or_inside() -> None:
+    # Quiet to 12:55, 102 at 12:56: bought at 13:00, filled at 13:11's open.
+    closes = _path((0, 100.0), (206, 102.0), (221, 104.0))
+    assert _trades(_day_of_halt(MARCH_18, closes, HALT_18, fills={221: 103.5})) == [(1, "13:11", "16:00", 103.5, 104.0)]
+    # No bar at 12:56 and none until 13:14: the last before is 12:55's, the first after 13:14's.
+    closes = _path((0, 100.0), (205, 102.0), (221, 104.0))
+    late = _day_of_halt(MARCH_18, closes, [*range(206, 224)], fills={224: 105.0})
+    assert _trades(late) == [(1, "13:14", "16:00", 105.0, 104.0)]
+    # Bars that print inside the halt are neither read nor filled on, though 12:59 and 13:01 are among them.
+    closes = _path((0, 100.0), (206, 102.0), (207, 90.0), (221, 104.0))
+    assert _trades(_day_of_halt(MARCH_18, closes, [], fills={221: 103.5})) == [(1, "13:11", "16:00", 103.5, 104.0)]
+    for day, (_, last) in study_code.HALTS.items():
+        session = _day_of_halt(day, np.full(390, 100.0), np.flatnonzero(study_code.in_halt(day)))
+        for at, seen, fill in zip(DECISIONS, session.seen, session.fills, strict=True):
+            if study_code.in_halt(day)[at]:
+                assert (day, study_code.clock(at), study_code.clock(seen)) == (MARCH_18, "13:00", "12:56") and study_code.clock(fill) > last
+            else:
+                assert (seen, fill) == (at - 1, at + 1)
+
+
+def test_the_averages_of_the_days_after_read_the_same_last_price() -> None:
+    bars = _random(9, first="2020-02-20", count=35)
+    bars = bars[~bars["stamp"].isin([pd.Timestamp(f"2020-03-18 {time}") for time in _times("12:57", "13:10")])]
+    listed = {session.day: session for session in prepare(bars, date(2020, 4, 1))[0]}
+    after = [session for day, session in listed.items() if day < date(2020, 3, 25)][-14:]
+    assert MARCH_18 in [session.day for session in after] and listed[date(2020, 3, 25)].kind == "traded"
+    moves = [abs(session.closes[206 if session.day == MARCH_18 else 209] / session.opens[0] - 1) for session in after]
+    assert listed[date(2020, 3, 25)].moves[6] == pytest.approx(np.mean(moves))
+
+
+def test_without_a_first_bar_the_day_opens_at_its_first_price_on_the_halt_dates_only() -> None:
+    # 16 March: the first bar is 09:45's, which opens at 98. The lines are 99 (yesterday's close) x 1.01 and 98 x 0.99.
+    closes = _path((0, 100.0), (15, 98.0), (29, 99.98), (59, 100.0), (89, 97.0), (389, 96.0))
+    session = _day_of_halt(date(2020, 3, 16), closes, range(15), fills={15: 98.0, 61: 100.5, 91: 97.1})
+    assert session.kind == "traded" and session.open == 98.0
+    # 99.98 at 10:00 is under 99.99, 100 at 10:30 over it, 97 at 11:00 under 97.02.
+    assert _trades(session) == [(1, "10:31", "11:01", 100.5, 97.1), (-1, "11:01", "16:00", 97.1, 96.0)]
+    assert day_return(session, "1x", 0.0) == pytest.approx((-3.4 + 1.1) / 98.0)  # of the day's open
+    # The day after, the same gap is a gap; so is 09:30 alone.
+    assert _day_of_halt(date(2020, 3, 17), closes, range(15)).kind == "gaps"
+    alone = _day_of_halt(date(2020, 3, 17), closes, [0])
+    assert alone.kind == "gaps" and study_code.skipped([alone]) == {"2020-03-17": "1 minutes missing, 09:30 among them"}
 
 
 def _returns(errors: float) -> list[float]:
