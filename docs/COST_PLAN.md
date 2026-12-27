@@ -1,7 +1,9 @@
 # Cutting the bot's running costs (written 2026-12-27, operator: "start the cost cutting plan now, not Sunday")
 
-**The operator said yes on 12-27 ("Move the database")** to: a new database on their Railway account, everything needed copied across and the bot
-restarted, on Fri 01-01, if Sami approves. Closing the old database is a separate yes, not given yet. Nothing has been moved.
+**ON HOLD until Fri 2027-02-26 (operator, 12-27: "Wait until February").** The move saves about $66 to $96 a year only if the bot keeps running; if it is
+switched off on 02-26 the move would have saved about $10. A strategy passes by then: the bot stays on and the database moves. None passes:
+switch the bot off (about $150 a year), nothing to move. The yes given earlier the same evening ("Move the database") no longer stands.
+Nothing was moved, created or closed. Sami's review was stopped before it finished: the plan below has NOT been approved for safety.
 
 ## What the bot costs now
 
@@ -33,7 +35,7 @@ Not visible from here and not counted: the operator's Claude plan and any Vercel
 | **Postgres on Railway, next to the bot** | **$2 to $4.50** (disk 2 to 4 GB at $0.15, memory 0.1 to 0.3 GB, a little processor) | **$66 to $96** | **Recommended:** same database type, no code change needed to run |
 | Switch the bot off | $0 | about $150 | Decision for later: after PayPal is sold, or on Fri 02-26 if no strategy has passed. SPY stays at eToro without it |
 
-## The move (US market shut Fri 01-01 to Mon 01-04, 14:30 UTC)
+## The move (on hold; needs a weekend with the US market shut, a new yes and a finished safety review)
 
 1. Done 12-27: size and largest tables read.
 2. Sami's review of this plan. No yes, no move.

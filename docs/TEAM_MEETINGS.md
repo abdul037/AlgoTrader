@@ -76,8 +76,8 @@ The goal is $1,300 by 2027-12-27. The odds of each choice are in OPS_LOG, 2026-1
   value at the 12-31 close, less money added, plus money taken out; against the estimate of +$5 (range -$30 to +$40). Shown
   separately: 12-28 to 12-31, and the $180 of SPY, bought after the estimate was given.
 
-- **From the team's five ideas of 12-27 evening (OPS_LOG):** the bot costs about $185 a year to run, more than SPY's normal year: a written
-  plan for a cheaper database; the proof rule for leverage (30 practice trades alone are weak: 4 in 10 by luck); dollar/yen, if
+- **From the team's five ideas of 12-27 evening (OPS_LOG):** the bot costs about $185 a year to run, more than SPY's normal year. Answered 12-27:
+  the database stays where it is until Fri 02-26, then keep the bot or switch it off (docs/COST_PLAN.md); the proof rule for leverage (30 practice trades alone are weak: 4 in 10 by luck); dollar/yen, if
   eToro's cost at 09:55 Tokyo allows a test.
 
 ## Progress and plan, 2026-12-27 evening (operator: "what are their work progress now and what's the ahead plan with actions and impact")
