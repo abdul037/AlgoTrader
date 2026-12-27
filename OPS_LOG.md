@@ -12,6 +12,23 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-27 (Sun) — the weekly summary and the team meeting
+
+- **Daily safety check 04:41 UTC:** quiet (three `workflow_cadence` timeouts, each within 15 minutes of
+  a deploy, the known kind).
+- **Weekly summary, 12-21 to 12-24:** the operator's copy $981 (-1.9% since 11-04, SPY -3.6%; about +$13
+  on the week, +1.4%, SPY +1.8%), no trade. AlgoBot's virtual balance $9,733.11 to $9,868.81. PAPER: META
+  +$625.82 (the page's row still says $580.86), BAC +$12.84, NFLX -$505.44; equity $98,311.50 to
+  $98,539.41. Nothing close to qualifying.
+- **Team meeting:** docs/TEAM_MEETINGS.md. No idea is worth a test on the data we hold; the search goes
+  on as a weekly look for free data that includes failed companies.
+- **Telegram, found while preparing the operator's steps:** `/telegram/webhook` is exempt from the control
+  token and its own secret was optional, so with a chat id set anyone who knew it could have sent the bot
+  commands. Harmless while Telegram is off. Fixed (`47c31da` in the live set, 2,452 tests passed); the
+  push to the live branch was refused by the session's permission check, so it is NOT live. Until it is,
+  `TELEGRAM_WEBHOOK_SECRET` set in Railway closes the same hole in the live build `8cd82e9` (checked).
+  Never set `TELEGRAM_POLLING_ENABLED`: it stops the scheduler and the eToro backup stops.
+
 ## 2026-12-26 (Sat) — the week's end, and two corrections
 
 - **12-24 14:32 UTC:** the PAPER NFLX short of 12-01 (`trend_following` 1d, main lane) closed at
