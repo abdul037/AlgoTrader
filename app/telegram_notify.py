@@ -20,8 +20,9 @@ logger = logging.getLogger(__name__)
 
 ALERTS_ON_KEY = "telegram_alerts_on_announced"
 ALERTS_ON_TEXT = (
-    "Phone alerts are on. You will hear from your bot here when it buys or sells, "
-    "when a sale gets stuck and when it stops trading."
+    "Phone alerts are on. I write when I open or close a trade, when a sale gets stuck "
+    "or when I halt new trades. If I am down I cannot write: no eToro report by 1:30am "
+    "Dubai, Tuesday to Saturday, means check me."
 )
 
 
