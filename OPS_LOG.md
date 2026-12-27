@@ -306,7 +306,10 @@ without explicit operator sign-off recorded here.
     the interest tier for the UAE are not confirmed. A withdrawal of the $981 in dirhams would cost about $7 to $30.
   - **Sami, phone alerts:** steps written. **Found: a failed send wrote the bot token into the Railway log.** Telegram is off,
     so no token was ever there. Fixed in `988e43b` (both files, with tests that fail on the old code), plus one message, once, that
-    alerts are on. **The four settings wait until that version is live.**
+    alerts are on (its wording corrected on Sami's review, `2d36a29`). **LIVE: `2d36a29`**, pushed 18:32 UTC, up 18:36, market
+    shut; 2,531 passed, 7 skipped, 0 failed; Sami: safe, yes. One `workflow_cadence` timeout in the old copy as it shut down,
+    the known kind. The steps went to the operator the same evening. Three settings are enough: without a webhook secret the
+    live build lets nobody in. To do once they are set: check the restart, and that no "Telegram refused" line is in the log.
   - **Ravi, one published rule that clears a higher bar: none.** 26 rules looked at, mostly abstracts and other people's retests.
     Nearest: buying weak Nasdaq closes (closed ideas 8 and 9 with another trigger, odds under 10%); TLT in each month's last
     five days (about $14 a year on $300 against $24 of eToro minimum fees); short VIX notes (nothing found after publication).
