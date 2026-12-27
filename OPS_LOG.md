@@ -368,6 +368,26 @@ without explicit operator sign-off recorded here.
     +0.297R, error 0.061), but none beats holding the same stock, even without fees: about $22 to $34 a year on $298 of the
     operator's money against about $28 in SPY. Shorts: all six keys lose, -0.29R or worse. Estimates: the fee change was measured on
     14 stocks, test years only, and added to the published results. Closes the question left for 01-03; the gate stays as it is.
+- **Each member's better idea (operator: "ask the team for their better ideas now, not Sunday"), about 20:00 UTC:**
+  - **Noor:** keep SPY, stop new tests, cut the running costs, switch the bot off once PayPal is sold. Asked what the bot costs.
+  - **What the bot costs (read only, 12-27):** Railway about $5.60 of a bill of about $7.55 a month (memory 0.4 GB, 0.08 of a processor);
+    the database is one of several on a paid Supabase plan, about $10 a month by the price list at the smallest size (the bill itself not
+    seen). **Together about $185 a year, more than the about $109 SPY earns the operator in a normal year.** The $3.50 a year
+    said earlier was eToro's fees only. Stopping only the bot would save about $150, because the paid plans stay for the other projects.
+  - **Lina:** PayPal's $103 into SPY once it can be sold without a loss: a normal year $1,105 instead of $1,090, $1,300 in 4 of 100
+    instead of 2. With $25 a month of the operator's own savings 79 of 100, of which $300 is savings, not profit.
+  - **Omar:** nothing better to practise; open no new practice trades. A strategy without an edge is still up after 30 trades about 4
+    times in 10. **Consequence for the 11-10 proof rule, for the operator on 01-03: 30 practice trades alone are weak proof; ask for a
+    pass on past prices as well.**
+  - **Ravi:** dollar/yen on Japan's payment days, short at 09:55 Tokyo, out 25 minutes later: a market never read here, about 1,150
+    past days, 30 live trades in five months. Ravi's own chance 10%; about $13 a year per $1,000 position, so about $6.50 at the
+    approved limit ($500 of the operator's money in position at 5x). eToro's $1,000 minimum fits AlgoBot's approved $1,000; whether the
+    copy may be smaller is to be checked. Cost first: quote read Mon 12-28 00:55 UTC (Sunday's, market closed, was 0.12% against a
+    claimed gain of 0.024%); above 0.008% no test.
+  - **Sami:** every real-money rule earns its place today (the 13 practice trades kept from real money since 10-07 come to about -$4 of
+    the operator's money). After a pass, the "buy now" label and the per-stock backtest check would block even a proven strategy.
+  - **Next, no approval needed:** a written plan for moving the bot's database to a cheaper place (sizes, risks, way back); nothing is
+    moved without the operator's yes.
 
 ## 2026-12-26 (Sat) — the week's end, and two corrections
 
