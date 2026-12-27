@@ -330,7 +330,10 @@ without explicit operator sign-off recorded here.
     whole position, trading fees left out, closed at +$20 or -$20): 5x long won 55%, on average +$1.2, one in ten lost $26 or
     more, worst -$57, median about a month; 2x long 54% won, 33% stopped; 5x short won 31%, average -$7.6.
   - Put to the operator as a choice: SPY only (the chair's advice), or one such trade, which would change their own 11-10 rule and has to
-    be built and checked first. **Not answered yet; nothing is built or placed.**
+    be built and checked first. **Operator: "Try one small trade"**, in answer to "build one small leverage trade, $100 on SPY at
+    5x that risks about $20, even though nothing is proven?". So: ONE trade, long, about $100 of the operator's money ($1,000 of
+    AlgoBot's virtual balance), 5x, closed at about +$20 or -$20 of the operator's money. It sets the 11-10 proof rule aside for this
+    one trade only; every other limit stands. Not placed before it is built, tested and reviewed.
 
 ## 2026-12-26 (Sat) — the week's end, and two corrections
 
