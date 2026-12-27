@@ -41,6 +41,13 @@ Left open by the written rule, and how it is read here until the team says other
 11. The 5% of skipped days is read per index: one can have a test without the other.
 12. SPY held is shown as the index itself held, from the same prices, so without its dividends.
 
+The source's clock is not what its site says (New York's standard time all year). Seen on 2026-12-27 from the
+times alone, before any price was read: the market's daily pause ends at 18:00, minutes without a row get rare at
+09:30, and the early closes of 3 July stop at 13:15, in the files' own time, summer and winter alike. So to 2018
+the files carry New York's own time. From 2019 they carry London's less five hours: the same, except in the weeks
+when only New York is on summer time, when they are an hour behind. Read as the site says, every summer session
+would have started an hour early. ``in_new_york`` follows what was seen; the ``coverage`` step shows the check.
+
 It decides nothing, touches no database and is read by no gate, verdict or trading rule.
 """
 
@@ -72,7 +79,7 @@ DELAY = 1
 NEEDED = tuple(sorted({0, MINUTES - 1, *(at - 1 for at in DECISIONS), *(at + DELAY for at in DECISIONS)}))
 TEST, HELD_BACK = "test", "held_back"
 HELD_BACK_FROM, HELD_BACK_END = date(2023, 12, 1), date(2026, 12, 1)
-SOURCE_CLOCK = "Etc/GMT+5"  # New York's standard time all year, no summer time
+LONDON_CLOCK_FROM = pd.Timestamp("2019-01-01")  # before it the files carry New York's own time (see above)
 YEAR = 252
 JUMP = 0.01  # a minute's price this far from both beside it, the same way, is counted and its day named
 
@@ -99,9 +106,13 @@ def clock(minute: int) -> str:
 
 
 def in_new_york(stamps: pd.Series) -> pd.Series:
-    """The source's times (New York's standard time all year) as New York's own."""
+    """The files' times as New York's (see the note on the source's clock above). A time in the hour a clock
+    change repeats or leaves out, a Sunday night with no trading, is none."""
 
-    return stamps.dt.tz_localize(SOURCE_CLOCK).dt.tz_convert(market_calendar.NEW_YORK)
+    later = stamps >= LONDON_CLOCK_FROM
+    local = stamps.dt.tz_localize(market_calendar.NEW_YORK, ambiguous="NaT", nonexistent="NaT")
+    london = (stamps + pd.Timedelta(5, "h")).dt.tz_localize("Europe/London", ambiguous="NaT", nonexistent="NaT")
+    return local.where(~later, london.dt.tz_convert(market_calendar.NEW_YORK))
 
 
 def tidy(bars: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, int]]:
@@ -122,6 +133,7 @@ def sessions_of(bars: pd.DataFrame, until: date) -> tuple[list[Session], dict[st
 
     good, counts = tidy(bars)
     local = in_new_york(good["stamp"])
+    good, local = good[local.notna()], local[local.notna()]
     minute = (local.dt.hour * 60 + local.dt.minute - 570).to_numpy()
     days = local.dt.date.to_numpy()
     if len(days) == 0:
@@ -341,13 +353,18 @@ def held(listed: list[Session], first: date) -> dict[str, Any]:
 
 
 def market_report(bars: pd.DataFrame, market: str, period: str, *, test_per_risk: dict[str, float | None] | None = None) -> dict[str, Any]:
-    """One index in one period: its days, its two tries with their mark, and what is shown beside them."""
+    """One index in one period: its days, its two tries with their mark, and what is shown beside them. With too
+    many days skipped there is no test: then its days alone, and no trade is worked out."""
 
-    listed, counts = prepare(bars, HELD_BACK_FROM if period == TEST else HELD_BACK_END)
+    listed, counts = prepare(bars, HELD_BACK_FROM if period == TEST else HELD_BACK_END, trade=False)
     judged = in_period(listed, period)
     covered, days = coverage(judged), [session for session in judged if session.kind == "traded"]
     if not days:
         raise ValueError(f"{market}: no day to trade in the period")
+    if not covered["enough_days"]:
+        return {"no_test": True, "days": covered, "bars_left_out": counts, "tries": {}}
+    for session in days:
+        trade_day(session)
     tries = {}
     for size in SIZES:
         name = f"{market}_{size}"
@@ -366,7 +383,7 @@ def market_report(bars: pd.DataFrame, market: str, period: str, *, test_per_risk
         }
     trades = [trade for session in days for trade in session.trades]
     return {
-        "days": covered, "bars_left_out": counts, "days_with_a_jump": jumps(judged),
+        "no_test": False, "days": covered, "bars_left_out": counts, "days_with_a_jump": jumps(judged),
         "trades": len(trades), "trades_a_day": round(len(trades) / len(days), 2), "tries": tries,
         "index_held_no_dividends": held(listed, days[0].day),
         "every_trade": [
@@ -390,7 +407,10 @@ def study(bars: dict[str, pd.DataFrame], period: str, *, test_per_risk: dict[str
             "lookback": LOOKBACK, "decisions": [clock(at) for at in DECISIONS], "fill_after_minutes": DELAY, "target_volatility": TARGET, "most": MOST,
             "cost_bps": COST_BPS, "min_errors": MIN_ERRORS, "worst_fall": WORST_FALL, "risk_kept": RISK_KEPT, "held_back_from": str(HELD_BACK_FROM),
         },
-        "passed": {name: entry["mark"]["passed"] for report in markets.values() for name, entry in report["tries"].items()},
+        "passed": {
+            f"{market}_{size}": not report["no_test"] and report["tries"][f"{market}_{size}"]["mark"]["passed"]
+            for market, report in markets.items() for size in SIZES
+        },
         "markets": markets,
     }
 

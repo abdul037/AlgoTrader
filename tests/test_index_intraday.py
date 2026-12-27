@@ -33,10 +33,17 @@ def _days(first: str, count: int) -> list[date]:
 
 
 def _stamps(day: date, minutes: int = 390) -> pd.DatetimeIndex:
-    """The minutes of a New York session as the source writes them: standard time all year."""
+    """The minutes of a New York session as the files write them: New York's own time, from 2019 London's
+    less five hours."""
 
     opens = pd.Timestamp(datetime(day.year, day.month, day.day, 9, 30), tz="America/New_York")
-    return pd.date_range(opens, periods=minutes, freq="min").tz_convert("Etc/GMT+5").tz_localize(None)
+    return _written(pd.date_range(opens, periods=minutes, freq="min"))
+
+
+def _written(moments: pd.DatetimeIndex) -> pd.DatetimeIndex:
+    if moments[0].year < 2019:
+        return moments.tz_localize(None)
+    return moments.tz_convert("Europe/London").tz_localize(None) - pd.Timedelta(5, "h")
 
 
 def _frame(day: date, closes: np.ndarray, first: float = 100.0, fills: dict[int, float] | None = None) -> pd.DataFrame:
@@ -89,15 +96,21 @@ def test_the_rule_is_the_one_written_down() -> None:
     assert (str(study_code.HELD_BACK_FROM), str(study_code.HELD_BACK_END)) == ("2023-12-01", "2026-12-01")
 
 
-def test_the_source_s_clock_on_both_sides_of_each_clock_change() -> None:
-    # The source has no summer time, so New York's 09:30 is its 09:30 in winter and its 08:30 in summer.
-    for day, source in (("2015-03-06", "09:30"), ("2015-03-09", "08:30"), ("2015-10-30", "08:30"), ("2015-11-02", "09:30")):
+def test_the_files_clock_on_both_sides_of_each_clock_change() -> None:
+    # To 2018 the files carry New York's own time; from 2019 London's less five hours, which is New York's too
+    # but for the weeks when New York alone is on summer time (from 10 March and from 27 October 2019).
+    for day, source in (
+        ("2015-03-06", "09:30"), ("2015-03-09", "09:30"), ("2015-10-30", "09:30"), ("2015-11-02", "09:30"),
+        ("2019-03-08", "09:30"), ("2019-03-11", "08:30"), ("2019-03-29", "08:30"), ("2019-04-01", "09:30"),
+        ("2019-10-25", "09:30"), ("2019-10-28", "08:30"), ("2019-11-01", "08:30"), ("2019-11-04", "09:30"),
+    ):
         stamps = pd.Series(pd.to_datetime([f"{day} {source}", f"{day} {source}"])) + pd.to_timedelta([-1, 0], unit="min")
         local = study_code.in_new_york(stamps)
         assert list(local.dt.strftime("%Y-%m-%d %H:%M")) == [f"{day} 09:29", f"{day} 09:30"]
         bars = pd.DataFrame({"stamp": stamps, "open": [7.0, 8.0], "high": 9.0, "low": 6.0, "close": [7.0, 8.0]})
         listed, _ = study_code.sessions_of(bars, date.fromisoformat(day) + timedelta(days=1))
         assert listed[0].opens[0] == 8.0 and np.isfinite(listed[0].opens).sum() == 1
+    assert study_code.in_new_york(pd.Series(pd.to_datetime(["2015-03-08 02:30", "2015-11-01 01:30"]))).isna().all()
 
 
 def test_a_long_kept_to_the_close_by_hand() -> None:
@@ -199,8 +212,8 @@ def test_no_later_minute_changes_an_earlier_decision(seed) -> None:
 def _plain(bars: pd.DataFrame) -> dict[date, list[tuple]]:
     """The trades again from the rule's words, minute by minute from a dictionary of prices."""
 
-    local = bars["stamp"].dt.tz_localize("Etc/GMT+5").dt.tz_convert("America/New_York")
     opens, closes = {}, {}
+    local = bars["stamp"]  # before 2019: New York's own time
     for moment, first, last in zip(local, bars["open"], bars["close"], strict=True):
         opens.setdefault(moment.date(), {})[moment.strftime("%H:%M")] = first
         closes.setdefault(moment.date(), {})[moment.strftime("%H:%M")] = last
@@ -483,6 +496,26 @@ def test_the_test_step_opens_no_later_file_and_is_refused_until_all_is_in_place(
     assert _main(monkeypatch, directory, "test") == 4
 
 
+def test_an_index_with_too_many_days_skipped_gets_no_figures(ready, monkeypatch, capsys) -> None:
+    directory, log, site = ready
+    assert runner.fetch(directory, site) == 0
+    log.write_text(runner._sha(directory / runner.MANIFEST))
+    capsys.readouterr()
+    with monkeypatch.context() as patch:
+        patch.setattr(study_code, "MOST_SKIPPED", -0.01)
+        patch.setattr(study_code, "trade_day", lambda _: pytest.fail("a trade was worked out"))
+        assert _main(patch, directory, "test") == 13
+    assert "bps" not in capsys.readouterr().out and not (directory / runner.TEST_REPORT).exists()
+    # One index alone: it has its days and no figure, cannot pass, and the other is judged.
+    whole = {market: runner._bars(directory, held_back=False)[market] for market in study_code.MARKETS}
+    opens = whole["nasdaq100"]["stamp"].dt.strftime("%H%M") == "0930"
+    whole["nasdaq100"] = whole["nasdaq100"][~(opens & (whole["nasdaq100"]["stamp"].dt.day < 5))]
+    result = study(whole, "test")
+    left = result["markets"]["nasdaq100"]
+    assert set(left) == {"no_test", "days", "bars_left_out", "tries"} and left["no_test"] and left["tries"] == {}
+    assert result["passed"] == {"sp500_1x": True, "sp500_by_volatility": True, "nasdaq100_1x": False, "nasdaq100_by_volatility": False}
+
+
 def test_the_held_back_step(ready, monkeypatch) -> None:
     directory, log, site = ready
     assert runner.fetch(directory, site) == 0
@@ -524,19 +557,20 @@ def test_a_changed_file_is_refused(ready, monkeypatch) -> None:
         _main(monkeypatch, directory, "test")
 
 
-def test_the_daily_pause_shows_the_source_s_clock() -> None:
-    def around(first: str, count: int, source_is_new_york: bool = False) -> pd.Series:
+def test_the_daily_pause_shows_whether_the_clock_is_read_rightly() -> None:
+    def around(first: str, count: int, *, as_the_site_says: bool = False) -> pd.Series:
         kept = []
         for day in _days(first, count):
             local = pd.date_range(pd.Timestamp(day, tz="America/New_York"), periods=1440, freq="min")
-            local = local[(local.hour != 17)]  # shut from 17:00 to 18:00 in New York
-            kept.append(local.tz_localize(None) if source_is_new_york else local.tz_convert("Etc/GMT+5").tz_localize(None))
+            local = local[local.hour != 17]  # shut from 17:00 to 18:00 in New York
+            kept.append(local.tz_convert("Etc/GMT+5").tz_localize(None) if as_the_site_says else _written(local))
         return pd.Series(np.concatenate(kept))
 
-    right = pd.concat([around("2015-01-12", 8), around("2015-07-06", 8)])
-    assert runner.pause_times(right) == {"2015 winter": "17:00 to 18:00", "2015 summer": "17:00 to 18:00"}
-    wrong = pd.concat([around("2015-01-12", 8, True), around("2015-07-06", 8, True)])
-    assert runner.pause_times(wrong) == {"2015 winter": "17:00 to 18:00", "2015 summer": "18:00 to 19:00"}
+    weeks = (("2015-01-12", 8), ("2015-07-06", 8), ("2020-01-13", 8), ("2020-07-06", 8), ("2020-03-10", 8))
+    names = ("2015 winter", "2015 summer", "2020 winter", "2020 summer", "2020 New York alone")
+    assert runner.pause_times(pd.concat([around(*week) for week in weeks])) == dict.fromkeys(names, "17:00 to 18:00")
+    wrong = runner.pause_times(pd.concat([around(*week, as_the_site_says=True) for week in weeks]))
+    assert [wrong[name] for name in names] == ["17:00 to 18:00", "16:00 to 17:00"] * 2 + ["17:00 to 18:00"]
 
 
 def test_the_coverage_step_shows_counts_dates_and_times_only(ready, monkeypatch, capsys) -> None:

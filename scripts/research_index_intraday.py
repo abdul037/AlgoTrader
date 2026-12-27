@@ -9,7 +9,7 @@ Research only, offline. The steps and guards of candidates 10 and 11's runner:
   market's daily pause falls in summer and in winter (a check of the source's clock). Counts, dates and times
   only: no price, no trade;
 * ``test``: refused unless the manifest's SHA-256 is in OPS_LOG and the code is committed; reads no line of
-  the held-back years; once; prints the saved report's SHA-256, which goes into OPS_LOG with the figures;
+  the held-back years; works out no trade of an index with more than 5% of its days skipped; once; prints the saved report's SHA-256, which goes into OPS_LOG with the figures;
 * ``held-back``: refused until that SHA-256 is in OPS_LOG, unless the files and the study's code are the ones
   the report was made with, and when no try passed its test years: they cannot change the answer then, and
   stay unread for a later idea.
@@ -30,8 +30,9 @@ import urllib.parse
 import urllib.request
 import zipfile
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
@@ -180,19 +181,26 @@ def _bars(directory: Path, *, held_back: bool) -> dict[str, pd.DataFrame]:
     return out
 
 
+def season_of(day: date) -> str:
+    noon = datetime(day.year, day.month, day.day, 12)
+    new_york, london = (bool(noon.replace(tzinfo=ZoneInfo(place)).dst()) for place in ("America/New_York", "Europe/London"))
+    return {(True, True): "summer", (False, False): "winter"}.get((new_york, london), "New York alone")
+
+
 def pause_times(stamps: pd.Series) -> dict[str, str]:
     """The New York times between which the market's daily pause falls (the longest run of minutes with a bar
-    on under a tenth of the weekdays), in each year's winter and summer: the same in both when the source's
-    clock is what it says."""
+    on under a fifth of the days), in each year's winter, summer and the weeks when only New York is on summer
+    time: it ends at 18:00 in all three when ``in_new_york`` reads the files' clock rightly."""
 
-    local = study_code.in_new_york(stamps)
+    local = study_code.in_new_york(stamps).dropna()
     local = local[local.dt.dayofweek < 4]  # Monday to Thursday: whole days on both sides
-    summer = local.map(lambda moment: bool(moment.dst()))
+    days_of = local.dt.date
+    seasons = {day: season_of(day) for day in days_of.unique()}
     out = {}
-    for (year, warm), group in local.groupby([local.dt.year, summer]):
+    for (year, season), group in local.groupby([local.dt.year, days_of.map(seasons)]):
         days = group.dt.date.nunique()
         minutes = (group.dt.hour * 60 + group.dt.minute).value_counts()
-        quiet = [minutes.get(minute % 1440, 0) < 0.1 * days for minute in range(2 * 1440)]
+        quiet = [minutes.get(minute % 1440, 0) < 0.2 * days for minute in range(2 * 1440)]
         best, start = (0, 0), None
         for minute, still in enumerate([*quiet, False]):
             if still and start is None:
@@ -201,7 +209,7 @@ def pause_times(stamps: pd.Series) -> dict[str, str]:
                 best, start = max(best, (minute - start, start)), None
         length, at = best
         shown = "none" if not length else f"{at // 60 % 24:02d}:{at % 60:02d} to {(at + length) // 60 % 24:02d}:{(at + length) % 60:02d}"
-        out[f"{year} {'summer' if warm else 'winter'}"] = shown
+        out[f"{year} {season}"] = shown
     return out
 
 
@@ -233,6 +241,9 @@ def run_test(directory: Path) -> int:
         print(f"refused: {TEST_REPORT} exists; the test years are run once")
         return 4
     result = study_code.study(_bars(directory, held_back=False), study_code.TEST)
+    if all(report["no_test"] for report in result["markets"].values()):
+        print("refused: too many days skipped in both indexes, so by the written rule there is no test; no trade was worked out")
+        return 13
     result |= {"computed_at": datetime.now(UTC).isoformat(), "prices_sha256": _sha(directory / MANIFEST), "code": code_state()}
     _save(directory, TEST_REPORT, result)
     return 0
