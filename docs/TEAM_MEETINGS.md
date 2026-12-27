@@ -34,6 +34,20 @@ The goal is $1,300 by 2027-12-27. The odds of each choice are in OPS_LOG, 2026-1
 - **Facts for it:** the bot's last new real trade was opened on 10-14, so since the operator's copy began on 11-04 this cash has paid
   for none. The nine closed real trades together made about +$41 on AlgoBot's virtual balance (five gained). Of the two SPY lots only the
   small one (bought at 730.66) is in profit at 740.23; the large one (767.96) is not.
+- **Votes, taken early on 12-27 at the operator's request, each without seeing the others':**
+
+  | Name | Vote | Reason | Would change it |
+  |---|---|---|---|
+  | Noor | C | idle money works, about $100 stays free for a trade or to take out | needing more than $100 within a year: A |
+  | Omar | C | keeps one bot trade possible; this cash has paid for none so far | needing it within a year: A |
+  | Lina | D, a short-Treasury fund (about +$10 a year, new code); else A | SPY lifts the goal's odds only from under 1% to 5% and could lock the money in | leaving it five years or more: B |
+  | Ravi | B | middle year $42 better, bad year (1 in 10) $36 worse; SPY was back at cost within three years in 97% of past stretches | needing it within a year: A |
+  | Sami | A | the only part that can be taken out in a fall without selling SPY at a loss | not needing it for three years: B |
+
+  Sami: both limits can be changed safely, with a ceiling on SPY as well, since buying repeats daily and PayPal's money would follow. Keeping
+  only $100 leaves about $90 usable, too little for one bot trade of about $100: C has to keep about $120. Omar: close PayPal before its
+  earnings report (the price can jump past the stop). Ravi: a new real trade within three months about 20% likely. The chair moves
+  from B to C with $120 kept: the operator may need money within three years and does not want trades blocked.
 - **Ask each member before 10:00:** a vote on A, B or C with one reason. Sami also: is it safe to change those two limits? Ravi: how
   likely is a new real trade in the next three months? Omar: hold PayPal through its next earnings report, or close before?
 - **If B or C:** built, reviewed and live the same Sunday, market shut; first purchase Mon 01-04 in the session.
