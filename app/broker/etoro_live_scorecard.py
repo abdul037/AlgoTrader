@@ -134,8 +134,11 @@ def update_scorecard(mirror: Any, bot_closes: list[dict[str, Any]] | None = None
             else:
                 try:
                     rate, source = fresh_rate(client, trade["symbol"]), "rate_when_seen_closed"
-                except Exception:  # noqa: BLE001 - retry next tick
+                except Exception:  # noqa: BLE001 - no price: settled just below, or next tick
                     rate, source = None, ""
+                if rate is None:  # better eToro's rows as they stand than a trade never booked
+                    filled = history.close(trade.get("position_ids"))
+                    rate, source = (filled["rate"], HISTORY_SOURCE) if filled else (None, "")
             if rate is None:
                 continue
             _mark_closed(trade, rate, source)

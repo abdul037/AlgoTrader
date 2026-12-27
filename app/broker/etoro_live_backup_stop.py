@@ -14,6 +14,7 @@ crypto test keeps its stop in its own state and calls ``fresh_rate`` directly.
 from __future__ import annotations
 
 import json
+import logging
 import time
 from contextlib import nullcontext
 from datetime import timedelta
@@ -22,6 +23,8 @@ from typing import Any
 from app.broker.etoro_live_copy import REAL_MONEY
 from app.broker.etoro_rate_limit import EToroRateLimitError
 from app.utils.time import utc_now
+
+logger = logging.getLogger(__name__)
 
 STOPS_KEY = "etoro_live:intended_stops"
 # eToro's own price per open live position, saved each tick for the scorecard page's live P/L
@@ -187,7 +190,10 @@ def _check(mirror: Any) -> list[dict[str, Any]] | None:
             remaining[symbol] = info
             if rate is not None:  # above its stop: a sale sent earlier is no longer wanted
                 ids = [p["positionID"] for p in held if p.get("positionID")]
-                follow_unwanted(mirror, ids, symbol=symbol, why="bot_backup_stop")
+                try:
+                    follow_unwanted(mirror, ids, symbol=symbol, why="bot_backup_stop")
+                except Exception as exc:  # noqa: BLE001 - the other shares' stops come first
+                    logger.warning("Following the sale of %s failed: %s", symbol, exc)
             continue
         record = {"symbol": symbol, "rate": rate, "stop": info["stop"], "position_ids": []}
         try:

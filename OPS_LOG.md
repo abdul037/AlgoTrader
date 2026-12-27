@@ -36,7 +36,7 @@ without explicit operator sign-off recorded here.
   after 15) is sent again, in market hours. Failed sales are told at most hourly; the second in a row halts
   new trades. Used by the backup stop, the paper-exit copy and the retired trial; the scorecard books why
   the bot sold, and eToro's own fill comes first.
-- **Two safety reviews, 14 findings, all changed:** the worst was that a block on the lookup's address would
+- **Three safety reviews, 16 findings, all changed:** the worst was that a block on the lookup's address would
   have paused every eToro read, and with it every stop. Work branch `f54e558`, `ae10972`, `08bad78`.
 - **Not proven:** the lookup (`GET /trading/info/real/close-orders/{id}`) has never been called with the
   live key. If it is refused, a normal sale is unaffected and a dead one is sent again every 15 market

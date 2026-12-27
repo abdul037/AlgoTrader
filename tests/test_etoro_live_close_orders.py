@@ -319,6 +319,38 @@ def test_a_stuck_order_ages_while_the_price_is_above_the_stop(tmp_path, clock) -
     assert client.closed == [(7, 1001)] * 2
 
 
+def test_a_state_that_cannot_be_written_does_not_stop_the_other_stops(tmp_path, clock) -> None:
+    mirror, client, _, _, _ = _setup(tmp_path)
+    remember_stop(mirror, "ETH", 95.0, 100001)
+    client.rates["ETH"] = 100.0
+    client.positions.append({"positionID": 9, "instrumentID": 100001})
+    check_backup_stops(mirror)  # AAPL's sale is under way
+    client.rates.update(AAPL=97.0, ETH=90.0)
+    write = mirror.state.set
+
+    def read_only(key, value):
+        if key == CLOSE_ORDERS_KEY:
+            raise RuntimeError("database is read-only")
+        write(key, value)
+
+    mirror.state.set = read_only
+    _tick(clock, lambda: check_backup_stops(mirror))
+    assert (9, 100001) in client.closed
+
+
+def test_a_trade_is_booked_from_what_etoro_lists_when_there_is_no_price(tmp_path) -> None:
+    mirror, client, _, _, _ = _setup(tmp_path)
+    _opened_days_ago(mirror)
+    cards = json.loads(mirror.state.get(SCORECARD_KEY))
+    cards["e1"]["units"] = 10.0
+    mirror.state.set(SCORECARD_KEY, json.dumps(cards))
+    client.settle()
+    client.rates = {}
+    _history(client, {"closeRate": 94.0, "units": 6.0, "netProfit": -36.0})
+    assert update_scorecard(mirror, []) == 1
+    assert (_card(mirror)["status"], _card(mirror)["close_rate"]) == ("closed", 94.0)
+
+
 def test_a_late_history_corrects_the_reason_too(tmp_path, clock) -> None:
     mirror, client, _, notes, _ = _setup(tmp_path)
     _opened_days_ago(mirror)
