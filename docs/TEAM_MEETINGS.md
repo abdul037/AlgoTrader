@@ -55,6 +55,15 @@ The goal is $1,300 by 2027-12-27. The odds of each choice are in OPS_LOG, 2026-1
 - **If B or C:** built, reviewed and live the same Sunday, market shut; first purchase Mon 01-04 in the session.
 - **Also:** eToro's index spread read on 12-28; whether Telegram is on (the operator adds four settings in Railway).
 
+## Added to the agenda of 2027-01-03, from Noor's product list of 12-27 (OPS_LOG, same day)
+
+- **DBMF with PayPal's money, once PayPal is sold:** likely +$5 a year, bad year -$10. It uses leverage inside the fund, so it
+  needs the operator's yes. Stop at -$20 of the operator's money.
+- **SGOV for the $120 kept as cash:** about +$3 a year for a bot change; not if it can delay a trade.
+- **eToro's referral reward:** did the operator find the offer in the app, and does AlgoBot count as a second account? Only for
+  people already joining, said openly that it is paid, nothing posted in public.
+- **PayPal:** the operator's answer on selling Mon 02-01, only if not at a loss, if not given before.
+
 ## Progress and plan, 2026-12-27 evening (operator: "what are their work progress now and what's the ahead plan with actions and impact")
 
 13 ideas tested, none passed. Impact is on the operator's own money.

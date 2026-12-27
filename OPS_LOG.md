@@ -289,6 +289,34 @@ without explicit operator sign-off recorded here.
     far six would fit at today's sizing; a larger one needs SPY lots in profit, else it is skipped. The operator was told.
 - **To check on Monday in the session:** eToro's real spread on SPX500 and NSDQ100 (a reading is set for
   15:05 UTC and with each hourly check), because the cost decides candidate 14.
+- **The SPY change for choice C is LIVE: `89b252a`** (pushed 18:18 UTC, answering from 18:23, 22:23 in Dubai; market shut;
+  2,515 passed, 7 skipped, 0 failed; start-up log clean). Cash kept 1,100 (was 2,500), SPY at most 80% and never above
+  7,770 at cost; Sami: "Yes, safe to put live tonight". Expected Mon 12-28 after 14:45 UTC: one buy of about 1,792 virtual,
+  about $180 of the operator's. Fixed on Sami's findings before the push: SPY sold for a copy whose cash is not seen in time skips
+  the copy and halts nothing; a failed account read afterwards still records the sale. Left, known: a second copy before the
+  next account read sells SPY again, in profit only.
+- **Operator: "not very happy with the work"; and "I want Noor to help me build more product strategies to get the most
+  profits".** One task each, due at once, each with a dollar figure:
+  - **Omar, PayPal:** next report Tue 2027-02-02, 08:00 New York, from PayPal's investor page (my own request was refused with
+    403: to be confirmed before anything is done). Last eight report days: -13.2, +2.1, -8.7, +3.9, -20.3, -7.7, +4.0, +2.0%.
+    On the operator's $103 the average move is about $8, the worst -$21. The operator's own average is about 57.64, not AlgoBot's
+    54.84 (half was added at 60.44 on 11-04), so they are about $1 down. Asked: sell on Mon 02-01 only if not at a loss.
+    **Not answered; nothing is built or sold.**
+  - **Lina, costs:** about $3.50 a year in all, mostly US dividend tax; no interest on a balance this size. The 30% rate and
+    the interest tier for the UAE are not confirmed. A withdrawal of the $981 in dirhams would cost about $7 to $30.
+  - **Sami, phone alerts:** steps written. **Found: a failed send wrote the bot token into the Railway log.** Telegram is off,
+    so no token was ever there. Fixed in `988e43b` (both files, with tests that fail on the old code), plus one message, once, that
+    alerts are on. **The four settings wait until that version is live.**
+  - **Ravi, one published rule that clears a higher bar: none.** 26 rules looked at, mostly abstracts and other people's retests.
+    Nearest: buying weak Nasdaq closes (closed ideas 8 and 9 with another trigger, odds under 10%); TLT in each month's last
+    five days (about $14 a year on $300 against $24 of eToro minimum fees); short VIX notes (nothing found after publication).
+    No test. Do not bring these back without new evidence.
+  - **Noor, product strategies, likely dollars a year on top of SPY:** 1. eToro's referral reward, $50 a friend who joins, at most
+    ten ($50; Noor read the UAE terms, eToro refused my own request, so the operator checks the offer in the app); 2. DBMF, a
+    fund that bets both ways, with PayPal's $103 once sold (+$5; it uses leverage inside, needs a yes); 3. SGOV for the $120
+    cash (+$3); 4. publishing the safety code ($0); 5. eToro's paid investor programme ($0 this year: needs $10,000 of own
+    money). Turned down: selling signals, Bitcoin, WorldQuant. A middle year with one friend is about $1,150, not $1,300.
+    2 and 3 go to the meeting of 01-03. Nothing is bought or built.
 
 ## 2026-12-26 (Sat) — the week's end, and two corrections
 
