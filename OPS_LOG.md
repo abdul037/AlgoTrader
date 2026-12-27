@@ -388,6 +388,20 @@ without explicit operator sign-off recorded here.
     the operator's money). After a pass, the "buy now" label and the per-stock backtest check would block even a proven strategy.
   - **Next, no approval needed:** a written plan for moving the bot's database to a cheaper place (sizes, risks, way back); nothing is
     moved without the operator's yes.
+- **PayPal into SPY (operator: "Move PayPal to SPY", in answer to "When PayPal can be sold without a loss, should I sell it and put the
+  money into SPY?").** `app/broker/etoro_live_paypal_sale.py`: one position (3601582576, 18.112691 shares at 54.84), sold when
+  eToro's bid is at $58.00 or more on two guard passes in a row, 09:45 to 15:45 New York, price under 55 seconds old, spread under
+  0.5%. The operator's copy is two lots (60.42 and 54.84, 57.61 on average, about 57.78 with fees), so $58.00 leaves about +$0.40 of
+  their own money. Its stop (51.86, a loss of about $10 for the operator) and target (61.82) stay. The money goes into SPY at the next
+  purchase: the dollar limit rises by what the sale brought in, the other limit from 80% to 90%, the cash kept free is unchanged. A
+  sale at the stop lifts neither.
+  - Safety review (Sami): two changes asked for and made (no sale in the first and last 15 minutes; one quote cannot count twice),
+    then "yes, safe tonight". Left as is: a fall of over 0.4% while it sells; an order eToro leaves waiting past the close fills
+    at the next open.
+  - Full suite on `0734024`: 2,566 passed, 7 skipped, 0 failed. **Pushed 20:19 UTC with the leverage fee fix (`bf44e7c`)**: earlier
+    than planned, because the market is shut until Mon 14:30 UTC and the yes was given tonight.
+  - PayPal's report date 2027-02-02 is also in the bot's own calendar. If $58.00 has not come by Fri 01-29, ask the operator what to do.
+  - New money put into the copy buys a third lot and moves the average: read it again then.
 
 ## 2026-12-26 (Sat) — the week's end, and two corrections
 

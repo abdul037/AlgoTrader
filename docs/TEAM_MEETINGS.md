@@ -57,12 +57,12 @@ The goal is $1,300 by 2027-12-27. The odds of each choice are in OPS_LOG, 2026-1
 
 ## Added to the agenda of 2027-01-03, from Noor's product list of 12-27 (OPS_LOG, same day)
 
-- **DBMF with PayPal's money, once PayPal is sold:** likely +$5 a year, bad year -$10. It uses leverage inside the fund, so it
+- **DROPPED 12-27 (its money goes to SPY). DBMF with PayPal's money, once PayPal is sold:** likely +$5 a year, bad year -$10. It uses leverage inside the fund, so it
   needs the operator's yes. Stop at -$20 of the operator's money.
 - **SGOV for the $120 kept as cash:** about +$3 a year for a bot change; not if it can delay a trade.
 - **eToro's referral reward:** did the operator find the offer in the app, and does AlgoBot count as a second account? Only for
   people already joining, said openly that it is paid, nothing posted in public.
-- **PayPal:** the operator's answer on selling Mon 02-01, only if not at a loss, if not given before.
+- **PayPal: ANSWERED 12-27, "Move PayPal to SPY":** the bot sells at $58.00 or more (no loss for the operator, fees included) and buys SPY with it; see OPS_LOG. Only if $58.00 has not come by Fri 01-29: hold it through the 02-02 report or not.
 
 - **Phone alerts: skipped by the operator on 12-27 ("let's skip telegram for now").** Not on the agenda; raised again only
   when a leverage trade with real money is close.
@@ -75,6 +75,10 @@ The goal is $1,300 by 2027-12-27. The odds of each choice are in OPS_LOG, 2026-1
 - **The January check (meeting of 2027-01-31), written down by Lina on 12-27:** the operator's copy at the 01-29 close, less its
   value at the 12-31 close, less money added, plus money taken out; against the estimate of +$5 (range -$30 to +$40). Shown
   separately: 12-28 to 12-31, and the $180 of SPY, bought after the estimate was given.
+
+- **From the team's five ideas of 12-27 evening (OPS_LOG):** the bot costs about $185 a year to run, more than SPY's normal year: a written
+  plan for a cheaper database; the proof rule for leverage (30 practice trades alone are weak: 4 in 10 by luck); dollar/yen, if
+  eToro's cost at 09:55 Tokyo allows a test.
 
 ## Progress and plan, 2026-12-27 evening (operator: "what are their work progress now and what's the ahead plan with actions and impact")
 
