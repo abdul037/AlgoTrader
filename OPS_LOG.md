@@ -19,6 +19,69 @@ without explicit operator sign-off recorded here.
   then may be wider): spread $0.06, $0.06, $0.03 (0.2 pips), fee $0.10. There and back, with the fee counted twice: **about $0.25,
   0.005% of the position** (0.8 pips). The limit set beforehand was 0.008%, a third of the claimed gain: **it passes, so the idea gets a test.**
   Nothing overnight, so no night fee. Next: Ravi writes the rule and the mark here before any past price is read.
+- **Candidate 15, dollar/yen on Japan's payment days, short only; written down here before any past dollar/yen price is fetched.**
+  - **Source.** The reason, from papers: Japanese firms pay dollar bills on set days at the rate the banks fix at 09:55 Tokyo; the
+    dollar is pushed up before it and falls back after. Bessho, Sugimoto and Suzuki (2023, arXiv 2301.13204, data 2018 to 2020);
+    Krohn, Mueller and Whelan (2024, Journal of Finance, doi 10.1111/jofi.13306, data 1999 to 2019), who also say that an ordinary
+    trader loses after costs. The exit after 25 minutes is NOT from a paper but from a seller of trading robots
+    (1kpips.com/en/blog/tokyo-fix-gotobi, data 2019-01 to 2026-09), who chose it as the best of several from 5 minutes to 2 hours.
+  - **What I already know of the results.** The seller: +3.7 pips a trade over 549 days, whether before or after costs is not said;
+    2019 to 2025 each up, 2026 slightly down; their robot 2010 to 2018 up but much weaker (gains 1.38 times losses, against 2.10).
+    Another test (simplemarkets.io, "tokyo-fix-gotobi-effect"), out at 12:00: 2010 to 2017 +11.8% and 2018 to 2026 +3.3% in all after
+    costs, but in the first period random other days did nearly as well, so they dropped it. Bessho: short to 12:00 gained in 2018 to
+    2020, mostly when the dollar had risen that morning. I know no figure for a single year, and have seen no price.
+  - **Rule, one only, one try:** on a payment day sell the dollar against the yen, orders at 00:55 and 01:20 UTC (09:55 and 10:20
+    Tokyo; Japan has no summer time), each filled at the opening price of the next minute, 00:56 and 01:21. So a minute after the
+    rate is fixed, though part of the fall is said to come within that minute. Always in, whatever the morning did; no price stop.
+  - **Payment days:** the 5th, 10th, 15th, 20th and 25th and the month's last bank day (the seller's list; the 30th of a 31-day month
+    is not one). One that falls on a weekend, a Japanese public holiday or 31 December to 3 January moves back to the bank day before; two
+    on one day count once. 25 December is left out, not moved: as far as I know the currency market is shut or nearly so. US holidays are traded.
+    Holidays: the Japanese Cabinet Office's own list (SHA-256 `cec37a743c96995cdb9cb52b685c9003634682a9b0e1a640a6b9b96881fe964a`).
+    That makes 780 payment days in the test years (640 of them to 2018) and 421 held back.
+  - **Costs:** judged at **0.0075% of the position there and back** (1.2 pips today): the 0.8 read above, 0.2 for a spread twice as wide on
+    payment days, 0.1 of slippage each way. The same share of the position in every year. Shown, no mark: half, 1.5 times, twice, and the 0.005% read.
+  - **Prices:** HistData's free one-minute USD/JPY files, 2010 to 2026-11 (16 yearly, 11 monthly), bid prices only, so a short sells at the
+    bid and the cost covers the buy at the ask. No address asked, robots.txt allows the pages, each file through its own download form,
+    4 seconds apart, with a reader name that says it is a program. If the site refuses, that is the end: no other way round, no test.
+    - A day needs the bars of 00:56 and 01:21 and at least 25 of the 27 minutes from 00:55 to 01:21; a bar outside its own high and low, a
+      minute given twice, or a fill price over 0.5% away from both sides counts as missing. **Over 5% of a period's payment days
+      without prices: no test.**
+    - The files' clock is not trusted (it was wrong for candidate 14). It is read from the times alone: the week starts Sunday 17:00 and ends
+      Friday 17:00 New York. For each year, and in it winter, summer and the weeks when only New York is on summer time, at least three weeks in
+      four must give the same whole number of hours; otherwise those days count as without prices. The hours, the day counts and the SHA-256 of
+      the files' list and of the counts go here before any price or trade is seen; the code refuses to run the test without them.
+  - **Years:** test 2010-01 to 2020-12, after which the papers have no data; held back 2021-01 to 2026-11, read once, after the test
+    figures and the report's SHA-256 are here. **The held-back years are unread by us but not by the seller, who chose the 25 minutes on 2019 to
+    2026.** So 2010 to 2018, which that choice did not use, has a part of the mark to itself.
+  - **Mark, after the judged cost; all parts must hold:**
+    1. test years: average trade at least 2 errors above zero; 2010 to 2018 alone above zero;
+    2. held-back years: average trade at least 2 errors above zero; the last two years (2024-12 to 2026-11) alone above zero;
+    3. against chance, in each period: better than at least 95% of 10,000 random draws of the same trade on Tokyo's other bank days, as many in
+       each year as there were payment days. If other days do as well, the reason is wrong; trading every day would be a new try;
+    4. worst fall in each period at most 2% of the position, half of the stop for good (-$20 on $500).
+  - **How hard that is, on made-up results** (spread of a trade 8 then 10 basis points, worked back from the seller's figures; before costs):
+
+    | true gain a trade, 2010 to 2018 / since | passes test years | held back | both |
+    |---|---|---|---|
+    | none | 0% | 0% | 0% |
+    | 0.75 / 0.75 bp (breaks even) | 2% | 2% | under 0.1% |
+    | 1.3 / 2.0 bp (my guess from the seller's figures, less for the later fill) | 61% | 69% | 42% |
+    | 2.8 / 2.8 bp (the seller's best years throughout) | over 99% | 98% | 97% |
+
+    At 3 errors in the test years the third line would pass them in 27% of cases, not 64%, on that part alone; hence 2 errors, in both periods.
+  - **Shown, no mark, and not to be picked from afterwards:** filled at 00:55 as the seller does; each year; each kind of payment day; other
+    days; the worst trade; trades that at some minute stood over 1% against us.
+  - **What a pass gives:** practice money only. Alpaca's practice account has no currencies, so it would have to be built on eToro's quotes.
+    Real leverage stays as decided: 30 closed practice trades of this one strategy, up after costs, then the operator's yes.
+    At about six trades a month, even from 5 January, the 30th would close on 4 June 2027, past the February checkpoint.
+  - **My chance of a pass: about 15%** (a judgement; 10% before the cost was read). Likeliest failures: other days fall as much, and 2010 to 2018 too
+    weak. **Worth if it passes: about $4 to $7 a year** at the approved limit ($100 in at 5x, $500 in position, 71 trades a year at 1.25 to
+    2.05 basis points after costs). It would show that shorting with leverage can work, not bring the 30%.
+  - **Built on made-up prices, not run** (`a08cb6a` on `claude/wip-candidate-15`, 45 tests; full suite 2,849 passed, 7 skipped). Seven small readings the
+    rule left open are at the top of `app/research/yen_fixing.py`. No past dollar/yen price has been fetched, opened or looked at.
+  - **Read by me before it goes in here, no price seen:** code and rule agree; the 45 tests pass here too; HistData's robots.txt bars only its
+    admin pages. One thing said beforehand: the mark asks 2 errors where candidate 14 asked 3, and this is one of fifteen ideas, so a
+    pass that only just clears it is weak proof; the comparison with other days and the held-back years carry the weight.
 
 ## 2026-12-27 (Sun) — the weekly summary and the team meeting
 
