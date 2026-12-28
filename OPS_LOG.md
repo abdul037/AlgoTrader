@@ -86,6 +86,10 @@ without explicit operator sign-off recorded here.
   counts `c81bc1c38785a402037043d7a288456285774be3b897ab8a42d5c5d34353bdd6`). Payment days without usable prices: 113 of 780 in the test
   years (14.5%: 76 with an unclear clock, all of 2010 and a few weeks of 2011; 37 with gaps), 50 of 421 held back (11.9%, mostly summer
   2023). The limit is 5% and is not moved. No trade was worked out and no price was looked at.
+- **Candidate 15 closed.** Other free one-minute prices looked for the same hour: FXCM's own free files list 2017 to 2020 only, too few years;
+  Dukascopy's data address does not answer from here, and it is not worked around. A pass would have been worth about $4 to $7 a year to the
+  operator, so nothing is bought for it. Rule, mark and code (`a08cb6a`) stay; the prices stay unread. It may be run only if a free,
+  permitted source for 2010 to 2026 turns up, with nothing changed.
 
 ## 2026-12-27 (Sun) — the weekly summary and the team meeting
 
