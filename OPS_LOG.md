@@ -82,6 +82,10 @@ without explicit operator sign-off recorded here.
   - **Read by me before it goes in here, no price seen:** code and rule agree; the 45 tests pass here too; HistData's robots.txt bars only its
     admin pages. One thing said beforehand: the mark asks 2 errors where candidate 14 asked 3, and this is one of fifteen ideas, so a
     pass that only just clears it is weak proof; the comparison with other days and the held-back years carry the weight.
+- **Candidate 15 on HistData: no test, by its own rule.** 27 files fetched (manifest SHA-256 `69f1dc65ccc414fc01173f2f76dbb09b371c054d74ed7f7ce387c90a0d41819d`,
+  counts `c81bc1c38785a402037043d7a288456285774be3b897ab8a42d5c5d34353bdd6`). Payment days without usable prices: 113 of 780 in the test
+  years (14.5%: 76 with an unclear clock, all of 2010 and a few weeks of 2011; 37 with gaps), 50 of 421 held back (11.9%, mostly summer
+  2023). The limit is 5% and is not moved. No trade was worked out and no price was looked at.
 
 ## 2026-12-27 (Sun) — the weekly summary and the team meeting
 
