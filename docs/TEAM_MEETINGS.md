@@ -79,6 +79,8 @@ The goal is $1,300 by 2027-12-27. The odds of each choice are in OPS_LOG, 2026-1
 - **From the team's five ideas of 12-27 evening (OPS_LOG):** the bot costs about $185 a year to run, more than SPY's normal year. Answered 12-27:
   the database stays where it is until Fri 02-26, then keep the bot or switch it off (docs/COST_PLAN.md); the proof rule for leverage (30 practice trades alone are weak: 4 in 10 by luck); dollar/yen: closed
   12-28, cost low enough but too many days without prices for a test (OPS_LOG).
+- **For 01-03, from Ravi's search of 12-28:** no leverage idea is worth $25 a year to the operator with a fair chance; the nearest, about $24 at 5%.
+  Each of you: what would have to change for the search to be worth going on with until 02-26?
 
 ## Progress and plan, 2026-12-27 evening (operator: "what are their work progress now and what's the ahead plan with actions and impact")
 

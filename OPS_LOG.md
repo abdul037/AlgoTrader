@@ -90,6 +90,16 @@ without explicit operator sign-off recorded here.
   Dukascopy's data address does not answer from here, and it is not worked around. A pass would have been worth about $4 to $7 a year to the
   operator, so nothing is bought for it. Rule, mark and code (`a08cb6a`) stay; the prices stay unread. It may be run only if a free,
   permitted source for 2010 to 2026 turns up, with nothing changed.
+- **Next leverage idea looked for the same morning (Ravi), with worth and data checked before any rule: none to build.** Filters: prices we
+  hold or may fetch; at least $25 a year for the operator at the approved limit ($500 in position) after eToro's costs; 30 trades by the
+  end of April. Worth stops most: at about 90 trades a year each must make about 0.056% after costs, and the typical daily rule in a public
+  test of 1,000 made -0.01% to 0.05% before them.
+  - Nearest: small US companies (IWM) turning back within the day after a move of 0.75% the day before, both ways, about 9 trades a month, about $24 a
+    year on 2015 to 2026. Its own published results are about 1.2 errors above zero after costs, we ask 2; three panic years made 85% of
+    the profit; no year of it is unread. Chance about 5%. **No test, nothing built.**
+  - Out: the last half hour (lost before costs 2020 to 2026), the Nasdaq held overnight (earns 0.044% a night, costs 0.049%), month-end stocks
+    against bonds (12 trades a year), short volatility (one week -51%).
+  - SPY and QQQ minutes from 2023-12 to 2026-11 count as seen: they can reject an idea, not prove one.
 
 ## 2026-12-27 (Sun) — the weekly summary and the team meeting
 
