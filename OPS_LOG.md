@@ -12,6 +12,14 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-28
+
+- **Candidate 15 (Ravi's dollar/yen idea), cost read first, before any rule or past price.** eToro's own quote for a 5x short, $1,000 in,
+  $5,000 in position, at 00:55:39, 00:56:04 and 00:56:27 UTC (09:55 to 09:56 Tokyo; not one of Japan's payment days, so the spread
+  then may be wider): spread $0.06, $0.06, $0.03 (0.2 pips), fee $0.10. There and back, with the fee counted twice: **about $0.25,
+  0.005% of the position** (0.8 pips). The limit set beforehand was 0.008%, a third of the claimed gain: **it passes, so the idea gets a test.**
+  Nothing overnight, so no night fee. Next: Ravi writes the rule and the mark here before any past price is read.
+
 ## 2026-12-27 (Sun) — the weekly summary and the team meeting
 
 - **Daily safety check 04:41 UTC:** quiet (three `workflow_cadence` timeouts, each within 15 minutes of
