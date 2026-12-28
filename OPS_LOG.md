@@ -100,6 +100,11 @@ without explicit operator sign-off recorded here.
   - Out: the last half hour (lost before costs 2020 to 2026), the Nasdaq held overnight (earns 0.044% a night, costs 0.049%), month-end stocks
     against bonds (12 trades a year), short volatility (one week -51%).
   - SPY and QQQ minutes from 2023-12 to 2026-11 count as seen: they can reject an idea, not prove one.
+- **REAL MONEY (eToro): SPY bought at 14:45:31 UTC (18:45 Dubai).** The operator's copy: $178.12 at 735.34 (0.242228 units), cash left $119.42,
+  copy worth $976.76 at 14:53 UTC. AlgoBot's virtual balance: $1,791.98, cash left $1,200.00. The copy followed at 9.94%.
+  - Price: inside eToro's own range for that minute (734.76 to 735.39). eToro shows no separate fee on the position.
+  - First market day of build `0734024`: no error or warning in the log from 14:25 to 14:53 UTC, not halted, PayPal's stop in place. PayPal's
+    bid 56.81, under the 58.00 at which it is sold, so that rule had nothing to do yet and has not been seen selling.
 
 ## 2026-12-27 (Sun) — the weekly summary and the team meeting
 
