@@ -349,6 +349,12 @@ without explicit operator sign-off recorded here.
     - Checked by a separate short script of mine from the same files: all held-back figures at 1x the same; test years within
       0.11 basis points a day (it treats 1 to 3 days differently).
     - The held-back years of SPY's and QQQ's minutes are now read once. A later idea on them has to say so.
+    - **eToro's real spread, read 8 times on Mon 2026-12-28 from 14:53 to 20:53 UTC: SPX500 0.72 basis points on average (0.50 points, once 0.75),
+      NSDQ100 0.45 (1.1 points, once 2.2), against 1.5 assumed.** With the 1 basis point of slippage kept, a round trip costs about 1.7 and
+      1.5, not 2.5. One quiet day between the holidays, and the slippage is still a guess. The figures at 1.5 above (QQQ 1x: 9.7% a year in the
+      test years, 5.5% held back) are therefore nearer to eToro. **The result stands and the mark is not moved.** At the approved $500 in
+      position 5.5% is about $27 a year, but its worst fall of 12% is about $60, three times the stop for good at about $20; sized to fit
+      that stop it is about $9 a year. For Ravi and Sami on 01-03: is that worth following on practice money, on new days only?
 - **After candidate 14: no leverage idea worth a test today.** Omar: none (weeks-long holding pays eToro's overnight fee on the
   whole position; within the day would be a retune; the gain before Fed meetings reportedly went after 2015; single-stock shorts
   cannot be tested fairly without failed companies). Ravi: one, at about 10%: the S&P 500 against month-end rebalancing, both ways
