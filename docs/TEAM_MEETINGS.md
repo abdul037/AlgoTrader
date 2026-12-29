@@ -82,7 +82,8 @@ The goal is $1,300 by 2027-12-27. The odds of each choice are in OPS_LOG, 2026-1
 - **For 01-03, from Ravi's search of 12-28:** no leverage idea is worth $25 a year to the operator with a fair chance; the nearest, about $24 at 5%.
   Each of you: what would have to change for the search to be worth going on with until 02-26?
 - **ANSWERED 12-29, no: the Nasdaq idea (candidate 14, QQQ 1x) on practice money.** Too few trades by 02-26 to tell gain from luck; about $10 a year at a
-  size that fits the -$20 stop (OPS_LOG).
+  size that fits the -$20 stop (OPS_LOG). Settled the same day by a public test: 2010 to 2017 lost after costs.
+- **Prices looked for on 12-29, this week's one look:** nothing free opens a test. Next look: the week of 01-04.
 
 ## Progress and plan, 2026-12-27 evening (operator: "what are their work progress now and what's the ahead plan with actions and impact")
 

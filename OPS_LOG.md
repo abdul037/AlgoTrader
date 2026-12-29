@@ -24,6 +24,18 @@ without explicit operator sign-off recorded here.
     orders, rerun the unchanged test on each finished month. Not checked by Sami: the live settings, eToro.
   - The monthly rerun is not scheduled: by Ravi's figures it would take 3 to 9 years to tell.
 - **Build `0734024` after its first market day:** no error or warning in the log from 12-28 14:50 to 12-29 15:35 UTC. PayPal unsold (bid under 58.00).
+- **This week's look for better free prices (operator: "start Ravi and Omar's price search now"): nothing that opens a test. No price was read, no account opened.**
+  - Nasdaq minutes before 2016 (Ravi): none free and usable by script. Databento has Nasdaq futures from June 2010, but behind an account and a
+    sign-up credit, for "internal business purposes"; QuantConnect's may not be exported; Alpha Vantage's are paid.
+  - **The Nasdaq idea (candidate 14) is settled by a public test:** EdgeLab (edgelabtrading.com, "zarattini-intraday-momentum-nasdaq", read by Ravi
+    and by the chair) ran a close version, with another stop, on Databento's prices. 2010 to 2017, both sides: 0.99 basis points a trade before
+    costs over 2,231 trades, -21.4% after its costs of 2 a round trip; ours is about 1.5. The short side lost in every year before 2018. Those years count
+    as seen. Ravi's chance of a pass is now 3%. Closed; not to be raised again without new facts.
+  - Shares with failed companies (Omar): Alpaca, which the bot already uses, can list inactive companies, with prices from 2016. Users report that
+    the list misses most removed ones (Omar's reading; the page refused the chair's check), so it helps only in part. Others need an account, cover
+    two years or less, give groups of shares only, or refuse automated readers.
+  - Best idea for them (Omar): sell short new listings when insiders may first sell. About 5% to work, so under $2 a year expected; one 4% jump
+    against $500 uses up the $20 stop. **Not built.**
 
 ## 2026-12-28
 
