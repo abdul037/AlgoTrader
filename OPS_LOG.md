@@ -97,6 +97,17 @@ without explicit operator sign-off recorded here.
      held eToro position earns against its entry price instead; read that way 30 of 861 made-up verdicts change and fewer pass (504, not 530).
   2. **Days missing for one coin only: no test.**
   - The run: code at `f7c23ec`, folder `c16/` in the session's scratchpad, once.
+- **Candidate 16 (crypto trend) FAILS its test years; the held-back years stay closed** (run once, finished about 17:35 UTC; report SHA-256
+  `f158b01dcbd4e6088ca9d97616f61fa483a3f0521be56ae2f10e6f95138f98fa`; a first attempt was cut off by a time limit during the download, before any figure). 76 trades, 38 a coin, no day missing.
+  - **Mark 1, the average quarter: 1.44 standard errors, 2 needed: no.** +8.6% a quarter, +34% a year on the position after costs, error so large that -15% to +84% a year all fit.
+  - **Mark 2, the average trade: +7.9%: yes.** Mark 3, the lead over the average exposure: 1.37 errors, 2 needed: no. Enough trades: yes.
+  - **Shown:** 13 of 24 quarters up; longs +18.1% a trade, shorts -2.3%; worst trade -34%; worst fall over quarters -57% of the position; the last eight quarters (12-2021 to
+    11-2023) -25%. At 2x +14.5% a trade, none lost whole. A day later 1.65 errors, 1.5% a side 1.16: both fail too.
+  - **In dollars on $500, 1x:** about +$172 a year on average, anywhere from -$74 to +$419; at the worst -$283 from a high.
+  - **How to read it:** a rule with no gain looks this good about 1 time in 12, and with 14 ideas tried one like it turns up about 7 times in 10. Ravi said beforehand that the
+    history is too short to prove a fair gain: not proven, not disproven. No mark is moved, no variant is tried, the held-back files were not fetched. No practice or real trade from it.
+  - Checked by a second plain calculation: 76 trades, 0.08615 a quarter, 1.4446 errors, the same.
+  - **Count: 14 numbered ideas tested on past prices, none passed.** Of Omar's never-tested kinds five are left, each at 3% or less.
 
 ## 2026-12-28
 

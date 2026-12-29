@@ -224,6 +224,9 @@ reach the operator. Done and live since 12-26: a sale that eToro rejects counts 
 sold for a profit only (operator: a copy that would need SPY sold at a loss is skipped). A future strategy goes the ordinary
 copy path at 1x; the separate trial is retired.
 
+Candidate 16 (crypto trend by channel breakouts, both directions; operator: "Test crypto") failed on 12-29: +34% a year on the position after costs, but only 1.44
+standard errors where 2 are needed, and a worst fall of 57%. Not proven; closed, held-back years unread. Fourteen ideas tested, none passed.
+
 Stopped: both breakout strategies for real money, new price patterns, timing of index funds, paid data.
 
 Candidate 12 (large US stocks that fell sharply against the others over a week, bought for a week)
