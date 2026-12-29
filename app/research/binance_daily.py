@@ -73,8 +73,9 @@ def parse(body: bytes) -> list[tuple[date, float, float, float, float]]:
     return rows
 
 
-def load(symbol: str, first: str, last: str, directory: Path) -> pd.DataFrame:
-    """Every day from the first bar to the end of ``last``, or an error: no gap is filled."""
+def load(symbol: str, first: str, last: str, directory: Path, *, gaps: bool = False) -> pd.DataFrame:
+    """Every day from the first bar to the end of ``last``, or an error. With ``gaps`` a missing day
+    is left out (never filled) and the study decides whether too many are missing."""
     rows = []
     for month in months(first, last):
         part = parse((directory / f"{symbol}-1d-{month}.zip").read_bytes())
@@ -85,7 +86,7 @@ def load(symbol: str, first: str, last: str, directory: Path) -> pd.DataFrame:
     days = list(table.index)
     end = (pd.Period(last, freq="M") + 1).start_time.date() - timedelta(days=1)
     expected = [d.date() for d in pd.date_range(days[0], end)]
-    if days != expected:
+    if days != (sorted(set(days)) if gaps else expected):
         raise ValueError(f"{symbol}: {len(set(expected) - set(days))} days missing, or days repeated or out of order")
     body = table[["open", "close"]]
     if (table <= 0).any().any() or (table["high"] < body.max(axis=1)).any() or (table["low"] > body.min(axis=1)).any():
