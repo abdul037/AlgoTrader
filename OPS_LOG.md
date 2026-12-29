@@ -12,6 +12,19 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-29 (Tue)
+
+- **Candidate 14's QQQ 1x on practice money, asked today instead of on 01-03: no, 2 to 0 (Ravi, Sami); the chair agrees. Nothing built.**
+  - Ravi (candidate 14's saved held-back trades resampled at 1.5 basis points, no price read): about 32 trades by Fri 02-26. A rule with no
+    gain before costs would be ahead then 38% of the time, one as good as the held-back years 58%, so the run would say almost nothing.
+    At $500 in position the stop at about -$20 is hit within a year in about 1 of 3 cases even if the gain is real; about $190 fits it and
+    is worth about $10 a year. A yes needs 2 errors above zero on Nasdaq minutes never read, from before 2016, from a source that allows it.
+  - Sami (code of `0734024` read, nothing run): no path from a practice trade to eToro found. The practice lane cannot trade the rule as
+    written (no 30-minute bars, a stop and target demanded, one position a symbol, out at 15:50, no exit on a signal). If it is ever followed: no
+    orders, rerun the unchanged test on each finished month. Not checked by Sami: the live settings, eToro.
+  - The monthly rerun is not scheduled: by Ravi's figures it would take 3 to 9 years to tell.
+- **Build `0734024` after its first market day:** no error or warning in the log from 12-28 14:50 to 12-29 15:35 UTC. PayPal unsold (bid under 58.00).
+
 ## 2026-12-28
 
 - **Candidate 15 (Ravi's dollar/yen idea), cost read first, before any rule or past price.** eToro's own quote for a 5x short, $1,000 in,
