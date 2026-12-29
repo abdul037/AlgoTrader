@@ -36,6 +36,9 @@ without explicit operator sign-off recorded here.
     two years or less, give groups of shares only, or refuse automated readers.
   - Best idea for them (Omar): sell short new listings when insiders may first sell. About 5% to work, so under $2 a year expected; one 4% jump
     against $500 uses up the $20 stop. **Not built.**
+- **Sunday's team meeting held today at the operator's request; notes in `docs/TEAM_MEETINGS.md`.** Copy $977.36. Nobody asked sees a realistic way to
+  leverage by 02-26; the search goes on as the operator decided. Yes, 5 to 0, to also asking for a pass on past prices before real-money leverage:
+  waits for the operator. No, 5 to 0, to a short-Treasury fund for the cash. The switch-off steps are to be written and checked by Fri 01-29.
 
 ## 2026-12-28
 

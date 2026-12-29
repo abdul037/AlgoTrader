@@ -20,7 +20,33 @@ before; and on the day a test result lands. The members cannot join a call: they
 Every meeting shows three lines first (Noor): the operator's real dollars against SPY; ideas tested,
 passed and running; the next date and any decision needed.
 
-## Agenda for 2027-01-03 (Sun, 10:00 Dubai, in the chat)
+## 2026-12-29 (Tue), the meeting of Sunday 01-03, held early (operator: "start Sunday's team meeting now")
+
+- **Real money:** the copy is worth $977.36 of $1,000 at 16:56 UTC (-2.3%): SPY $756.06, PayPal $101.88, cash $119.42.
+- **Ideas:** about 15 checked, none passed, none running.
+- **Next dates:** Fri 01-29 PayPal; Sun 01-31 January's result; Fri 02-26 keep the bot or switch it off. One decision for the operator: vote (a).
+
+| Name | Own area | The leverage search until 02-26 | Would do with the eight weeks |
+|---|---|---|---|
+| Noor | no date for strategy profits can be given | nothing realistic: about 37% a year needed on $500 to cover the bot's $187 | a safe switch-off checklist by 02-19 |
+| Omar | PayPal reports Tue 02-02, 08:00 New York (its own page). If $58.00 has not come: close on Mon 02-01, about $3 lost, against $8 either way on a usual report day and about $23 on the worst of the last eight | nothing realistic | a way to keep SPY without the bot, by 02-26 |
+| Lina | January estimate now +$7, range -$40 to +$50 (was +$5, -$30 to +$40); both are shown on 01-31. The bot's bills, about $16 a month, come on top | nothing realistic at this size | one page by 02-26: the bot's bills against what it earned |
+| Ravi | $1,300 by 2027-12-27: 1.9% (0.4% with the cash idle). Middle $1,086, one in ten below $888 or above $1,207; tax, fees and the bot's cost left out | nothing realistic; about 1 in 100 by 02-26 | the switch-off steps written and checked by 01-29 |
+| Sami | biggest risk is SPY: a 34% fall is about -$259, with no stop, by the operator's choice. A failed PayPal sale leaves the stop in place (about -$8 more, -$20 or worse past a jump) | not asked | move the database on Friday if the rehearsal passes |
+
+- **Vote (a), a leverage strategy must also pass a test on past prices before real money: yes, 5 to 0.** Ravi's wording: "The unchanged rule must also be
+  ahead after costs by two standard errors on past prices, in both test and held-back years." A break-even strategy gets through 30 practice
+  trades 1 time in 2, through both 1 time in 4,000. It changes the operator's rule, so it waits for the operator's yes.
+- **Vote (b), the $119 of cash into a short-Treasury fund: no, 5 to 0** (about 50 cents by 02-26). Dropped.
+- **They disagree:** Sami would move the database now; the operator said "Wait until February", so it stays on hold. Omar would close PayPal at a small
+  loss before its report; the operator does not sell at a loss, so it is their decision, asked on 01-29.
+- **To do:** the switch-off steps, written by the chair and checked by Sami, by Fri 01-29. Preparing is not deciding: the decision stays on 02-26. The search
+  goes on as now, one look a week. Done the same day (Sami): the hourly check says when the log has to be searched for a failed PayPal sale.
+- **Owned up to (Omar):** on 12-27 a script read PayPal's investor site, which refuses plain scripts, and Yahoo's prices under a browser's name. Not to be
+  repeated. The date above was read again properly on 12-29; the report-day moves still rest on Yahoo's prices.
+- **On Sunday 01-03:** the weekly summary only, unless something has changed.
+
+## Agenda for 2027-01-03 (Sun, 10:00 Dubai, in the chat) — HELD EARLY, on 12-29 (above)
 
 **Decided early, on 12-27, by the operator: choice C** ("yes, I would go with votes of my team"). What was put to them:
 
