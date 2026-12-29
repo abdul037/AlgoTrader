@@ -91,6 +91,12 @@ without explicit operator sign-off recorded here.
     crypto, mostly long. That favours this rule. One price seen in this log: ETH $2,698 in October 2026.
   - **Readings fixed by the chair, before any price:** the first decision is at the close of a part's first day, with warm-up closes in the channels; a fill's cost falls on the day it is made;
     a trade's result is against its entry price; a standard error is the quarters' sample deviation over the root of their number; a missing day is left out, not filled.
+- **Candidate 16: Sami's review (made-up prices only), before any price: agrees, "run it" once two lines are here.** Own calculation from this log's text, 48 made-up price pairs,
+  11,684 trades: every side, trade, count and verdict matched, every figure to 1e-9 once a day is read as below.
+  1. **A day's result** is the side times (next open over open, less 1), as Ravi's rule says and the entry above left out: the stake is reset to 1x each day and the days are added up. A
+     held eToro position earns against its entry price instead; read that way 30 of 861 made-up verdicts change and fewer pass (504, not 530).
+  2. **Days missing for one coin only: no test.**
+  - The run: code at `f7c23ec`, folder `c16/` in the session's scratchpad, once.
 
 ## 2026-12-28
 
