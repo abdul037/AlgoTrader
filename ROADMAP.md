@@ -210,7 +210,14 @@ steps, leverage last.
 | From a pass | Practice money: shows fills, costs and faults, not an edge | orders fill at the prices the test assumed, and the approved rule of 2026-11-01: 3 closed practice trades, up in total |
 | Mid-February at the earliest with holds of a month, mid-March with two (corrected the same evening: this said 01-29, which would set that rule aside) | Real money at 1x: about $100 of the operator's money a trade, two at a time, about $5 lost at a stop, permanent stop at about -$20 | the items below, and the operator's yes |
 | Fri 02-26 | Checkpoint: one proven strategy, or a plain "none" and a decision on the idle cash | the operator decides |
-| After 30 closed practice trades, so after 02-26 with holds of a month | Leverage: at most 5x, $1,000 (AlgoBot's units), permanent stop after -$200 | up overall, and the operator's yes |
+| After a pass on past prices (added by the operator 12-29) and 30 closed practice trades, so after 02-26 with holds of a month | Leverage: at most 5x, $1,000 (AlgoBot's units), permanent stop after -$200 | up overall, and the operator's yes |
+
+**The rule for real-money leverage and real-money shorts, since 2026-12-29 (operator: "Add the test").** All of it, for one strategy, unchanged throughout:
+  1. a pass on past prices: ahead after eToro's costs by at least two standard errors, in the test years and again in the held-back years, with
+     the rule and the mark written down before any price is read;
+  2. at least 30 closed practice trades, ahead in total and on average after costs;
+  3. the operator's yes before the first real trade.
+  Limits as before: at most 5x, about $100 of the operator's money, a stop for good at about -$20, 0.5% risk a trade. Trades without leverage keep their own rule.
 
 Before any real money: real closes are checked against eToro's positions, and alerts are seen to
 reach the operator. Done and live since 12-26: a sale that eToro rejects counts as failed, and SPY is

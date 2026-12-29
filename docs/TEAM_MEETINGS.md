@@ -24,7 +24,7 @@ passed and running; the next date and any decision needed.
 
 - **Real money:** the copy is worth $977.36 of $1,000 at 16:56 UTC (-2.3%): SPY $756.06, PayPal $101.88, cash $119.42.
 - **Ideas:** about 15 checked, none passed, none running.
-- **Next dates:** Fri 01-29 PayPal; Sun 01-31 January's result; Fri 02-26 keep the bot or switch it off. One decision for the operator: vote (a).
+- **Next dates:** Fri 01-29 PayPal; Sun 01-31 January's result; Fri 02-26 keep the bot or switch it off. One decision for the operator, vote (a): answered yes the same evening.
 
 | Name | Own area | The leverage search until 02-26 | Would do with the eight weeks |
 |---|---|---|---|
@@ -36,7 +36,7 @@ passed and running; the next date and any decision needed.
 
 - **Vote (a), a leverage strategy must also pass a test on past prices before real money: yes, 5 to 0.** Ravi's wording: "The unchanged rule must also be
   ahead after costs by two standard errors on past prices, in both test and held-back years." A break-even strategy gets through 30 practice
-  trades 1 time in 2, through both 1 time in 4,000. It changes the operator's rule, so it waits for the operator's yes.
+  trades 1 time in 2, through both 1 time in 4,000. **The operator said yes the same evening ("Add the test"):** the full rule is in ROADMAP.md.
 - **Vote (b), the $119 of cash into a short-Treasury fund: no, 5 to 0** (about 50 cents by 02-26). Dropped.
 - **They disagree:** Sami would move the database now; the operator said "Wait until February", so it stays on hold. Omar would close PayPal at a small
   loss before its report; the operator does not sell at a loss, so it is their decision, asked on 01-29.

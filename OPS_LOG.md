@@ -38,7 +38,18 @@ without explicit operator sign-off recorded here.
     against $500 uses up the $20 stop. **Not built.**
 - **Sunday's team meeting held today at the operator's request; notes in `docs/TEAM_MEETINGS.md`.** Copy $977.36. Nobody asked sees a realistic way to
   leverage by 02-26; the search goes on as the operator decided. Yes, 5 to 0, to also asking for a pass on past prices before real-money leverage:
-  waits for the operator. No, 5 to 0, to a short-Treasury fund for the cash. The switch-off steps are to be written and checked by Fri 01-29.
+  the operator's yes came the same evening (next entry). No, 5 to 0, to a short-Treasury fund for the cash. The switch-off steps are to be written and checked by Fri 01-29.
+- **RULE CHANGE by the operator (17:00 UTC, "Add the test").** It replaces the proof rule of 11-10; real-money shorts were approved on 11-16 under the same one, so it
+  holds for them too.
+  **The rule for real-money leverage and real-money shorts, since 2026-12-29 (operator: "Add the test").** All of it, for one strategy, unchanged throughout:
+    1. a pass on past prices: ahead after eToro's costs by at least two standard errors, in the test years and again in the held-back years, with
+       the rule and the mark written down before any price is read;
+    2. at least 30 closed practice trades, ahead in total and on average after costs;
+    3. the operator's yes before the first real trade.
+    Limits as before: at most 5x, about $100 of the operator's money, a stop for good at about -$20, 0.5% risk a trade. Trades without leverage keep their own rule.
+  - No code holds the old rule: real-money leverage and shorts are not built, the mirror refuses both, and the trial's list of strategies is empty.
+    Whoever builds them builds this rule in. The scorecard page still says "30 closed practice trades" in two places
+    (`app/dashboard/scorecard_page.html`, about lines 1217 and 1366): to be reworded with the next deploy, not worth a restart by itself.
 
 ## 2026-12-28
 
