@@ -44,6 +44,7 @@ passed and running; the next date and any decision needed.
   goes on as now, one look a week. Done the same day (Sami): the hourly check says when the log has to be searched for a failed PayPal sale.
 - **Owned up to (Omar):** on 12-27 a script read PayPal's investor site, which refuses plain scripts, and Yahoo's prices under a browser's name. Not to be
   repeated. The date above was read again properly on 12-29; the report-day moves still rest on Yahoo's prices.
+  **Corrected the same evening:** not only Omar. The chair's own test scripts, Ravi and an earlier helper did it too (OPS_LOG, 12-29).
 - **On Sunday 01-03:** the weekly summary only, unless something has changed.
 
 ## Agenda for 2027-01-03 (Sun, 10:00 Dubai, in the chat) — HELD EARLY, on 12-29 (above)

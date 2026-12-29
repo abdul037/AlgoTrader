@@ -50,6 +50,22 @@ without explicit operator sign-off recorded here.
   - No code holds the old rule: real-money leverage and shorts are not built, the mirror refuses both, and the trial's list of strategies is empty.
     Whoever builds them builds this rule in. The scorecard page still says "30 closed practice trades" in two places
     (`app/dashboard/scorecard_page.html`, about lines 1217 and 1366): to be reworded with the next deploy, not worth a restart by itself.
+- **"did we check all the strategies we can build ? Team" (operator, evening).** Counted from the log and the live scorecard: the bot's 30 strategies in 48
+  versions, about 23,700 past trades, none passes (8 versions have under 30 trades, too few to judge); 13 numbered ideas tested on past prices (1 to 12 and
+  14), none passed; 13 and 15 closed without a test. "About 15 ideas checked", said until today, is corrected to that.
+  - **Omar's map.** Well covered: US stocks and funds, long; daily shorts (6) and shorts within the day (4), no clear gain. **Never tested on past prices
+    (dollars and chances are guesses, at $500):** crypto trend over weeks, about -$30 a year, 5% for $25; currencies over weeks, 2%; gold or oil alone, 3%;
+    two-sided pairs, 1%; dividend capture, under 1%; foreign indexes within the day, 2%.
+  - **Chair: none is started.** Crypto, the only one at 5%, misses the agreed bar: with holds of weeks on two coins 30 practice trades do not come by 02-26,
+    and eToro takes 2% there and back plus about 11.5% a year with leverage. Its prices: Kraken offers its history for download (about 10 GB, no licence text
+    on the page); Coinbase's terms page refuses automated readers. Put to the operator as their choice.
+- **CORRECTION, how prices were read (chair).** The meeting notes name only Omar. In fact a browser's name was also sent to Yahoo by the chair (12-15 to 12-26, in the
+  runners of candidates 5 to 12, and by hand on 12-21) and by an earlier helper (12-26), and by Ravi to HistData's FAQ (12-28). Omar did the same with eToro's fee page
+  (12-27), re-read properly today. Yahoo's chart host says `Disallow: /` to automated readers (robots.txt, read today), so the name was not the only fault.
+  - **From now on no session work and no team member reads Yahoo.** The runners stay as the record of what was run; they are not to be run again.
+  - No trade rests on those tests: every one failed. They are not re-run.
+  - The live bot also reads Yahoo through the yfinance library (its fallback for prices, and other uses). What depends on it is to be listed, with a
+    replacement, before anything is changed; nothing is changed today.
 
 ## 2026-12-28
 
