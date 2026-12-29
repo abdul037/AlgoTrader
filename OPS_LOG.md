@@ -66,6 +66,31 @@ without explicit operator sign-off recorded here.
   - No trade rests on those tests: every one failed. They are not re-run.
   - The live bot also reads Yahoo through the yfinance library (its fallback for prices, and other uses). What depends on it is to be listed, with a
     replacement, before anything is changed; nothing is changed today.
+- **Candidate 16, crypto trend (operator, 17:20 UTC: "Test crypto"). Rule and mark by Ravi, written down here before any price file is fetched.**
+  - **Said first:** both parts are short. On made-up prices (4% daily swings, 700 runs each) a true gain after costs of 30% a year on the position passes 1 time in
+    100, 60% passes 11, 95% passes 42. Ravi expects 10% to 20%, so a pass at about 2%. **A fail means "not proven", not "does not work".**
+  - **Prices:** Binance's public files (data.binance.vision), spot BTCUSDT and ETHUSDT, daily, UTC. Its dataset terms (1.1 of 2026-12-21; 4.1, 4.2) allow personal backtesting
+    by script and personal trading with own money, and forbid passing the data on: the files stay out of the repository. Kraken's terms forbid scripts, Coinbase's
+    could not be read: neither is used. One USDT counts as one dollar; that gap and eToro's own price are covered only by the 0.1% below.
+  - **Rule:** System 2 of "The Original Turtle Trading Rules" (2003, made for futures), each coin alone. Close above the highest of the previous 55 closes: buy; below the
+    lowest: sell short. A long ends on a close below the lowest of the previous 20 closes, a short on one above the highest. Fill at the next bar's open; an exit and an
+    opposite entry may share a close. Left out: price stops, adding to winners, sizing by swings, fills within the day. Both directions, as in the source.
+  - **Size:** 1x, half the result from each coin. **Costs:** 1% a side (eToro's fee page) plus 0.1% for spread and slippage (a guess); 11.5% a year of the position on every
+    short, each calendar day (the worse assumption: the page gives no night fee for short or leveraged crypto).
+  - **Split:** warm-up to 2017-11-30; test 2017-12-01 to 2023-11-30 (24 quarters); held back 2023-12-01 to 2026-11-30 (12). Each part starts flat; a trade open at its end
+    closes at the last close, with costs. At least 50 closed trades in the test, 25 held back, 10 a coin in each, else no pass. Over 1% of days missing in a part: no test.
+    The held-back files are not even fetched unless the test years pass.
+  - **Mark, both coins together, after costs, in quarters (December to February, and so on):** (1) the average quarter at least 2 standard errors above zero in both parts;
+    (2) the average closed trade above zero in both; (3) not just the rise: the lead over each coin's daily return times the rule's average signed exposure to it in that part
+    (the holding charged nothing) at least 2 errors in the test years and above zero held back.
+  - **Shown, not judged:** longs alone, shorts alone, each coin, fills a day later, 1.5% a side, and 2x (twice the result less costs less the night fee, longs too; all lost
+    once a day's high or low is 50% against the entry).
+  - **What a pass cannot do:** about 13 closed trades a year, so 30 practice trades take until spring 2029. At 2x on $100 a 7.8% move against it reaches the $20 stop.
+    Whether eToro lets AlgoBot short or leverage crypto is not checked.
+  - **Known beforehand, from memory (Ravi):** large rises in 2017, 2020 to 2021 and 2023 to 2025, large falls in 2018 and 2022, and published claims that channel breakouts worked on
+    crypto, mostly long. That favours this rule. One price seen in this log: ETH $2,698 in October 2026.
+  - **Readings fixed by the chair, before any price:** the first decision is at the close of a part's first day, with warm-up closes in the channels; a fill's cost falls on the day it is made;
+    a trade's result is against its entry price; a standard error is the quarters' sample deviation over the root of their number; a missing day is left out, not filled.
 
 ## 2026-12-28
 
