@@ -12,6 +12,18 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-30 (Wed)
+
+- **Copy at 16:07 UTC: $973.18** (-2.7%): SPY 733.28, PayPal 56.15, cash $119.42. Hourly checks quiet since yesterday.
+- **Yahoo in the live bot (Omar; checked in the code by the chair).** No real-money file reads it. **Correction: the earnings dates block no purchase, they are only logged**
+  (told the operator the opposite on 12-29; corrected today). Uses: spare practice prices when Alpaca fails (`app/data/engine.py` falls back to it even when the setting says
+  "none"), the earnings dates, the morning market panel, three closed studies on the scorecard. All can go; practice would then skip a stock during an Alpaca outage. Earnings
+  dates would need a new source before real stock trades return: Alpha Vantage's free key allows personal use, not needed now.
+- **Switch-off steps drafted (Noor), checked (Sami), saved as `docs/SWITCH_OFF.md`.** PayPal's stop at eToro is 51.86 and its target 61.82, as eToro reports them, so both hold without the bot.
+- **Found (Sami; confirmed by the chair): one path could sell SPY at a loss:** mirror on, database empty AND symbol lookup failed, so SPY goes by its bare number and counts as an
+  unprotected trade. Not possible today. Fix: SPY's id known to the code itself.
+- Proposed to the operator for tonight after 21:00 UTC: both changes in one deploy.
+
 ## 2026-12-29 (Tue)
 
 - **Candidate 14's QQQ 1x on practice money, asked today instead of on 01-03: no, 2 to 0 (Ravi, Sami); the chair agrees. Nothing built.**
