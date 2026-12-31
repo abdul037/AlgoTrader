@@ -12,6 +12,18 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2026-12-31 (Thu)
+
+- **Daily check, 04:41 UTC: bot healthy** (build `0734024`, heartbeat 63 s, 0 restarts, reconciliation ok, no halt, no error or warning line in the log for 24 hours).
+- **`ema_trend_stack:1d` is over the eToro bar at 04:41 UTC:** +0.0362R over 265 past trades (bar +0.03R; it read +0.0197R at 13:32 UTC on 12-30), passing without a break
+  since 12-30 00:10 UTC (24 hours needed), 8 closed practice trades, +$1,213.59 (3 and a gain needed). So its next good signal may be copied to eToro with real money, no
+  leverage, under the rules already in force. Every other rule still applies per signal (stop at most 8% away, buy-now label, own backtest, not chased, group and cash room).
+  - Size: at most 0.5% of AlgoBot at risk (about $50; the operator's share about $5). Free cash less the reserve is $1,100 of AlgoBot's virtual money (the operator's share about $109).
+  - The only strict signal seen before the 12-30 open, XOM, had its stop 10.5% away: too wide for eToro.
+  - Not a proof: the figure was -0.141R in the 12-09 review and moves around zero. It is not the leverage test either.
+- **PAPER:** QQQ short (`intraday_vwap_trend` 15m, trial lane) opened 12-30 19:28 UTC at 666.15, closed before the bell at 20:52 UTC, -$57.75.
+- Both proposed fixes (SPY's id in the code, Yahoo off) wait for the operator's yes; not built, not deployed.
+
 ## 2026-12-30 (Wed)
 
 - **Copy at 16:07 UTC: $973.18** (-2.7%): SPY 733.28, PayPal 56.15, cash $119.42. Hourly checks quiet since yesterday.
