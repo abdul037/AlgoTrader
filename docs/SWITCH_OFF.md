@@ -22,5 +22,7 @@ switched off, and the database stays where it is until then. Final check by Fri 
 **Found by the check:** with the mirror on, an empty database and a failed symbol lookup, SPY is not recognised and could be closed at a loss
 (`app/broker/etoro_live_mirror.py`, reconcile). Not possible today: the database holds SPY's id (3000). To be fixed in the code with the next deploy.
 
-**Not known yet:** the real bills and their dates; whether eToro lets the copy run on with AlgoBot idle and its keys deleted, a stop-loss on the copy itself,
+**Not known yet:** the real bills and their dates; whether eToro lets the copy run on with AlgoBot idle and its keys deleted,
 and fees for an idle account; whether practice stops at Alpaca ever expire.
+
+**Known since 12-31:** the copy's own stop closes it only if its value falls to about $150 (15% left, by eToro's definition).

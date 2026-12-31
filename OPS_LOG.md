@@ -23,6 +23,14 @@ without explicit operator sign-off recorded here.
   - Not a proof: the figure was -0.141R in the 12-09 review and moves around zero. It is not the leverage test either.
 - **PAPER:** QQQ short (`intraday_vwap_trend` 15m, trial lane) opened 12-30 19:28 UTC at 666.15, closed before the bell at 20:52 UTC, -$57.75.
 - Both proposed fixes (SPY's id in the code, Yahoo off) wait for the operator's yes; not built, not deployed.
+- **YEAR-END VALUE, the starting point for January (read from eToro at 21:06 UTC, after the close): the operator's copy is worth $958.98**, -$41.02 (-4.1%) on the $1,000 put in.
+  - SPY 1.026475 units at 722.50 = $741.63; PayPal about 1.80 units at 54.41 = $97.96; cash $119.42. (Units times prices give $959.01, 3 cents from eToro's own figure.)
+  - 12-28 to 12-31, shown apart as Lina asked: $976.76 to $958.98, -$17.78; SPY fell from 734.87 (the 12-28 purchase) to 722.50. The $180 of SPY bought on 12-28 is in the value.
+  - From here: SPY needs +4.1% to its average cost (752.04); PayPal +6.6% to its sale at 58.00, or -4.7% to its stop at 51.86.
+  - January is measured from this figure to the 01-29 close (docs/TEAM_MEETINGS.md).
+- **`ema_trend_stack:1d` no longer qualifies:** +0.0092R at 16:36 UTC, then -0.0822R over 260 trades by 21:06 UTC, under zero, so the 24 hours start again. No signal of it was
+  copied while it qualified. No practice or real trade today.
+- **The copy has a stop of its own (15%).** By eToro's API definition that is the value left at which the whole copy is closed, about $150, not a fall of 15%. Far away; nothing to change.
 
 ## 2026-12-30 (Wed)
 
