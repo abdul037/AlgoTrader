@@ -12,6 +12,25 @@ without explicit operator sign-off recorded here.
 
 ---
 
+## 2027-01-01 (Fri, US market closed for the holiday)
+
+- **Daily check, 04:41 UTC:** bot healthy.
+- **Operator, about 12:13 UTC: "Deploy the changes"**, the three put to them: SPY known by its eToro id, Yahoo out of the bot, the 12-29 leverage rule on the scorecard page.
+  None of them buys or sells anything or changes a money rule. Built on `claude/wip-spy-id-no-yahoo`, pushed to the live branch at 12:38 UTC (`50e2efe`, `694a947`).
+  1. **SPY:** eToro's id 3000 is in the code. With an empty database and a failed name lookup the bot names SPY SPY and never sells it at a loss, reserve on or off.
+  2. **Yahoo is out:** no code path reads it, `yfinance` and `lxml` are no longer installed, and a setting that still names it (Railway's fallback may) is ignored.
+     A missing price refuses that one order (`quote_unavailable`) and the queue goes on; paper marking and the open-signal check skip that one symbol.
+     Ended with it: the earnings-date log, the morning market panel (neither decided a trade) and the three finished studies' routes. A new source for earnings dates is
+     needed before single stocks are bought with real money under the leverage trial, which refuses them without one.
+  3. **Page:** leverage and real-money shorts need the past-price test, then 30 closed practice trades ahead after costs, then the operator's yes.
+- **Correction (told the operator today): Yahoo was not only a spare.** Alpaca's path had no weekly bars, so every weekly price came from Yahoo, and the weekly trend is part of
+  each daily signal's score. Weekly bars are now built from Alpaca's daily ones, adjusted for splits, stamped at the New York Monday as before.
+- **Checks:** 2,576 tests pass on a clean install without the Yahoo library. Sami's review: go; 448 SPY cases, nothing sold at or below its opening price. The fixes from it are in
+  (`694a947`). Left as is: volume on weekly bars is IEX's, smaller than Yahoo's; weekly backtests may get fewer years. In the daily decisions saved on 12-31 the weekly trend was
+  read each time, not filled in with the neutral 0.5, so a jump in what passes is not expected; not measured over a longer time.
+- **Open, for the operator (Sami):** the market-direction check lets an entry through when SPY's and QQQ's 5-minute bars cannot be read. Fine on paper; Sami would refuse an eToro copy
+  in that case. Not built.
+
 ## 2026-12-31 (Thu)
 
 - **Daily check, 04:41 UTC: bot healthy** (build `0734024`, heartbeat 63 s, 0 restarts, reconciliation ok, no halt, no error or warning line in the log for 24 hours).

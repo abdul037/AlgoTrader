@@ -20,7 +20,7 @@ switched off, and the database stays where it is until then. Final check by Fri 
 **Saves:** Supabase about $120 a year and the bot's part of Railway: about $150 a year in all, as in COST_PLAN.md.
 
 **Found by the check:** with the mirror on, an empty database and a failed symbol lookup, SPY is not recognised and could be closed at a loss
-(`app/broker/etoro_live_mirror.py`, reconcile). Not possible today: the database holds SPY's id (3000). To be fixed in the code with the next deploy.
+(`app/broker/etoro_live_mirror.py`, reconcile). **Fixed on 2027-01-01** (`50e2efe`, `694a947`): SPY's id (3000) is in the code.
 
 **Not known yet:** the real bills and their dates; whether eToro lets the copy run on with AlgoBot idle and its keys deleted,
 and fees for an idle account; whether practice stops at Alpaca ever expire.
