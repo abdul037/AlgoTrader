@@ -1,8 +1,9 @@
 """Reusable market data engine with provider fallback and lightweight caching.
 
 Prices come from Alpaca or eToro only. Yahoo was the spare source, and the only one for weekly bars,
-until the operator had it taken out on 2027-01-01: its site asks automated readers to stay away. A setting that still names it is ignored (``NOT_A_SOURCE``), a request for it is refused,
-and a symbol the broker's own source cannot price is skipped by its caller."""
+until the operator had it taken out on 2027-01-01: its site asks automated readers to stay away. A
+setting that still names it is ignored (``NOT_A_SOURCE``), a request for it is refused, and a symbol
+the broker's own source cannot price is skipped by its caller."""
 
 from __future__ import annotations
 
@@ -337,7 +338,8 @@ class MarketDataEngine:
         return annotated
 
     def _resolve_provider(self, timeframe: str, provider: str | None) -> str:
-        requested = (provider or self.settings.primary_market_data_provider or "auto").strip().lower()
+        setting = (self.settings.primary_market_data_provider or "").strip().lower()
+        requested = (provider or ("auto" if setting in NOT_A_SOURCE else setting)).strip().lower()
         if requested == "auto":
             if self.etoro_client is not None:
                 return "etoro"

@@ -123,8 +123,10 @@ class PaperTradingService:
 
         open_positions = self.positions.list(status="open", limit=500)
         closed = 0
-        checked = 0
+        checked = failed_in_a_row = 0
         for position in open_positions:
+            if failed_in_a_row >= 3:  # the source is down: the rest wait for the next run
+                break
             checked += 1
             try:
                 quote = market_data_engine.get_quote(
@@ -132,7 +134,9 @@ class PaperTradingService:
                 )
             except Exception as exc:  # noqa: BLE001 - one without a price never holds up the others
                 self.logs.log("paper_position_price_unavailable", {"symbol": position.symbol, "error": str(exc)[:200]})
+                failed_in_a_row += 1
                 continue
+            failed_in_a_row = 0
             current_price = float(quote.last_execution or quote.ask or quote.bid or position.current_price)
             position.current_price = current_price
             position.updated_at = utc_now().isoformat()

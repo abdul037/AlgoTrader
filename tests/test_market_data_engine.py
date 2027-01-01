@@ -145,8 +145,9 @@ def test_yahoo_is_never_a_source_whatever_the_settings_say(tmp_path, fallback) -
     for name in ("yfinance", "yahoo"):  # asked for by name, e.g. in a manual backtest request
         with pytest.raises(RuntimeError, match="Not a price source"):
             engine.get_history("NVDA", timeframe="1d", bars=20, provider=name)
-    auto = _engine(tmp_path, primary="auto", fallback=fallback)  # no keys, no client
-    assert auto._resolve_provider("1d", None) == auto._resolve_quote_provider(None) == "alpaca"
+    for primary in ("yfinance", "none", "", "auto"):  # a main source that is none: the broker's own
+        auto = _engine(tmp_path, primary=primary, fallback=fallback)  # no keys, no client
+        assert auto._resolve_provider("1d", None) == auto._resolve_quote_provider(None) == "alpaca"
     with pytest.raises(RuntimeError, match="credentials are not configured"):
         auto.get_history("NVDA", timeframe="1d", bars=20)
 

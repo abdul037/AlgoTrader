@@ -420,3 +420,22 @@ def test_a_position_without_a_price_keeps_its_last_one_and_the_others_are_marked
     result = service.refresh_open_positions(market_data_engine=_Gap(), force_refresh=False)
     prices = {p.symbol: p.current_price for p in service.positions.list(status="open")}
     assert prices == {"GOOGL": 340.0, "MSFT": 345.0} and result["checked"] == 2 and result["closed"] == 0
+
+
+def test_marking_stops_after_three_positions_in_a_row_without_a_price(tmp_path) -> None:
+    app = create_app(make_settings(tmp_path), broker=MockBroker())
+    service = app.state.paper_trading_service
+    service.executions.create(_googl_execution())
+    service.sync_broker_backed_positions()
+    (first,) = service.positions.list(status="open")
+    for name in ("AAA", "BBB", "CCC", "DDD"):
+        service.positions.create(first.model_copy(update={"id": f"pos_{name}", "symbol": name}))
+    asked = []
+
+    def down(symbol, **kwargs):
+        asked.append(symbol)
+        raise RuntimeError("Alpaca is down")
+
+    result = service.refresh_open_positions(market_data_engine=SimpleNamespace(get_quote=down), force_refresh=False)
+    assert len(asked) == 3 and result["checked"] == 3 and result["closed"] == 0
+    assert len(service.positions.list(status="open")) == 5

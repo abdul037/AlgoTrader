@@ -579,8 +579,7 @@ def test_spy_at_a_loss_is_kept_with_an_empty_database_and_no_name(tmp_path, stor
     service, sold = _nameless(tmp_path, stored=stored, reserve_on=reserve_on)
     summary = service.reconcile()
     assert sold == [] and summary["closed_unprotected"] == [] and not service.state.get(HALTED_KEY)
-    if reserve_on:  # and it is counted as the SPY it is
-        assert summary["open_symbols"] == ["SPY"]
+    assert summary["open_symbols"] == ["SPY"]  # named as the SPY it is, so no copy is opened beside it
 
 
 def test_an_empty_database_keeps_a_profitable_spy_too_while_the_reserve_is_on(tmp_path) -> None:

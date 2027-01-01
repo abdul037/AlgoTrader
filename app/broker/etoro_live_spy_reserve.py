@@ -102,9 +102,11 @@ def _instrument_id(reserve: dict[str, Any]) -> int:
 
 
 def position_symbol(position: Any, spy_id: int | None) -> str:
-    """A portfolio position's symbol, with SPY's instrument id always named SPY while the reserve is on."""
+    """A portfolio position's symbol. SPY's own id is always named SPY, reserve on or off: under its raw
+    id the "already open" check would miss it and a copy's stop could later sell the older lots too."""
 
-    if spy_id is not None and getattr(position, "instrument_id", None) in (spy_id, SPY_INSTRUMENT_ID):
+    instrument_id = getattr(position, "instrument_id", None)
+    if instrument_id == SPY_INSTRUMENT_ID or (spy_id is not None and instrument_id == spy_id):
         return RESERVE_SYMBOL
     return str(getattr(position, "symbol", "") or "").upper()
 
