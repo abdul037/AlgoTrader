@@ -30,6 +30,8 @@ without explicit operator sign-off recorded here.
   read each time, not filled in with the neutral 0.5, so a jump in what passes is not expected; not measured over a longer time.
 - **Live at 12:44 UTC** (deployment `4a74276d`, build `694a947`): ready, no error or warning line, reconciliation ok, automation running, both SPY and PayPal lots in place with SPY's id stored,
   the page shows the new rule, the three study routes answer 404. Still to be seen in a session, on Mon 01-04: no Yahoo lookups and a real weekly trend in the daily decisions.
+- **One `workflow_cadence` timeout at 12:51 UTC**, 7 minutes after the restart: the known kind after a deploy (12-21, 12-26 and 12-27 too). All 34 runs since are clean at 13:47 UTC,
+  and two backtest passes ended with no failure. No trade today, practice or real.
 - **Market direction unread: no eToro copy (operator: "Skip those copies").** Put to them after Sami's review: the check lets an entry through when SPY's and QQQ's 5-minute
   bars cannot be read. **Building it showed it is already so, and stricter:** the check covers intraday entries only, and the copy takes daily signals only
   (`extension_blockers`, rule 4, since 10-18), so none of those entries can reach real money, read or unread. Sami's report and the chair's question to the operator were wrong
