@@ -401,3 +401,22 @@ def test_a_leg_still_filling_never_closes_the_position(tmp_path) -> None:
     service.executions.create(_meta_execution(target_status="partially_filled"))
     assert service.sync_broker_backed_positions()["closed"] == 0
     assert len(service.positions.list(status="open")) == 1
+
+
+def test_a_position_without_a_price_keeps_its_last_one_and_the_others_are_marked(tmp_path) -> None:
+    app = create_app(make_settings(tmp_path), broker=MockBroker())
+    service = app.state.paper_trading_service
+    service.executions.create(_googl_execution())
+    service.refresh_open_positions(market_data_engine=_market(340.0), force_refresh=False)
+    (first,) = service.positions.list(status="open")
+    service.positions.create(first.model_copy(update={"id": "pos_other", "symbol": "MSFT", "current_price": 340.0}))
+
+    class _Gap:
+        def get_quote(self, symbol, **kwargs):
+            if symbol == "GOOGL":
+                raise RuntimeError("no price")
+            return _market(345.0).get_quote(symbol, **kwargs)
+
+    result = service.refresh_open_positions(market_data_engine=_Gap(), force_refresh=False)
+    prices = {p.symbol: p.current_price for p in service.positions.list(status="open")}
+    assert prices == {"GOOGL": 340.0, "MSFT": 345.0} and result["checked"] == 2 and result["closed"] == 0

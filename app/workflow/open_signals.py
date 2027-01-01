@@ -28,6 +28,7 @@ def check_open_signals_impl(
     closed_signals = 0
     alerts_sent = 0
     quotes: dict[tuple[str, str], Any] = {}  # one quote per symbol/timeframe per run
+    unpriced: set[str] = set()
     deadline = time.monotonic() + OPEN_SIGNAL_BUDGET_SECONDS
     try:
         cursor = int(service.runtime_state.get(CURSOR_KEY) or 0) % max(len(records), 1)
@@ -42,10 +43,16 @@ def check_open_signals_impl(
         checked += 1
         key = (record.symbol, record.timeframe)
         if key not in quotes:
-            quotes[key] = service.market_data.get_quote(
-                record.symbol, timeframe=record.timeframe, force_refresh=force_refresh
-            )
+            try:
+                quotes[key] = service.market_data.get_quote(
+                    record.symbol, timeframe=record.timeframe, force_refresh=force_refresh
+                )
+            except Exception:  # noqa: BLE001 - one without a price never holds up the others
+                quotes[key] = None
         quote = quotes[key]
+        if quote is None:
+            unpriced.add(record.symbol)
+            continue
         price = float(quote.last_execution or quote.ask or quote.bid or record.last_price or 0.0)
         snapshot = record.snapshot.model_copy(
             update={
@@ -94,6 +101,7 @@ def check_open_signals_impl(
         {
             "open_signals": len(records),
             "checked": checked,
+            "unpriced": sorted(unpriced),
             "closed_signals": closed_signals,
             "alerts_sent": alerts_sent,
         },

@@ -1,4 +1,8 @@
-"""Reusable market data engine with provider fallback and lightweight caching."""
+"""Reusable market data engine with provider fallback and lightweight caching.
+
+Prices come from Alpaca or eToro only. Yahoo was the spare source, and the only one for weekly bars,
+until the operator had it taken out on 2027-01-01: its site asks automated readers to stay away. A setting that still names it is ignored (``NOT_A_SOURCE``), a request for it is refused,
+and a symbol the broker's own source cannot price is skipped by its caller."""
 
 from __future__ import annotations
 
@@ -15,9 +19,7 @@ from typing import Any
 
 import pandas as pd
 
-from app.broker import crypto as crypto_symbols
 from app.broker.etoro_rate_limit import EToroRateLimitError
-from app.data.market_data import MarketDataService
 from app.live_signal_schema import MarketQuote
 from app.runtime_settings import AppSettings
 
@@ -25,14 +27,15 @@ logger = logging.getLogger(__name__)
 
 
 TIMEFRAME_CONFIG: dict[str, dict[str, Any]] = {
-    "1m": {"provider_interval": "1m", "etoro_interval": "OneMinute", "period": "7d", "cache_ttl": 60},
-    "5m": {"provider_interval": "5m", "etoro_interval": "FiveMinutes", "period": "30d", "cache_ttl": 120},
-    "10m": {"provider_interval": "5m", "etoro_interval": "TenMinutes", "period": "30d", "cache_ttl": 180, "resample_rule": "10min"},
-    "15m": {"provider_interval": "15m", "etoro_interval": "FifteenMinutes", "period": "60d", "cache_ttl": 300},
-    "1h": {"provider_interval": "60m", "etoro_interval": "OneHour", "period": "730d", "cache_ttl": 900},
-    "1d": {"provider_interval": "1d", "etoro_interval": "OneDay", "period": "5y", "cache_ttl": 3600},
-    "1w": {"provider_interval": "1wk", "etoro_interval": "OneWeek", "period": "10y", "cache_ttl": 21600},
+    "1m": {"etoro_interval": "OneMinute", "cache_ttl": 60},
+    "5m": {"etoro_interval": "FiveMinutes", "cache_ttl": 120},
+    "10m": {"etoro_interval": "TenMinutes", "cache_ttl": 180},
+    "15m": {"etoro_interval": "FifteenMinutes", "cache_ttl": 300},
+    "1h": {"etoro_interval": "OneHour", "cache_ttl": 900},
+    "1d": {"etoro_interval": "OneDay", "cache_ttl": 3600},
+    "1w": {"etoro_interval": "OneWeek", "cache_ttl": 21600},
 }
+NOT_A_SOURCE = frozenset({"", "none", "yfinance", "yahoo"})
 
 
 class MarketDataEngine:
@@ -43,12 +46,10 @@ class MarketDataEngine:
         settings: AppSettings,
         *,
         etoro_client: Any | None = None,
-        history_service: MarketDataService | None = None,
         alpaca_provider: Any | None = None,
     ):
         self.settings = settings
         self.etoro_client = etoro_client
-        self.history_service = history_service or MarketDataService()
         self.alpaca_provider = alpaca_provider
         self.cache_dir = Path(settings.market_data_cache_dir).expanduser().resolve()
 
@@ -197,7 +198,8 @@ class MarketDataEngine:
             normalized_symbol,
             timeframe=normalized_timeframe,
             bars=2,
-            provider="yfinance" if provider_name != "etoro" else None,
+            # The same source's last close, for showing and marking: an order needs a direct quote.
+            provider=provider_name if provider_name != "etoro" else None,
             force_refresh=force_refresh,
             write_cache=write_cache,
         )
@@ -237,22 +239,6 @@ class MarketDataEngine:
                 return self.etoro_client.get_candles(symbol, candles_count=candle_count, interval=interval)
             return self.etoro_client.get_daily_candles(symbol, candles_count=candle_count, interval=interval)
 
-        if provider == "yfinance":
-            config = TIMEFRAME_CONFIG[timeframe]
-            if crypto_symbols.is_crypto_symbol(symbol):
-                yf_symbol = crypto_symbols.to_yfinance_symbol(symbol)
-            else:
-                yf_symbol = symbol.replace(".", "-")
-            frame = self.history_service.load_yfinance(
-                yf_symbol,
-                period=config["period"],
-                interval=config["provider_interval"],
-                auto_adjust=False,
-            )
-            if config.get("resample_rule"):
-                return self._resample_ohlcv(frame, str(config["resample_rule"]))
-            return frame
-
         if provider == "alpaca":
             start, end = self._history_window(timeframe, bars, sessions=backtest)
             if backtest:
@@ -261,6 +247,8 @@ class MarketDataEngine:
                 )
             return self._get_alpaca_provider().get_bars(symbol, timeframe=timeframe, start=start, end=end)
 
+        if provider in NOT_A_SOURCE:
+            raise ValueError(f"Not a price source (Yahoo was taken out on 2027-01-01): {provider or 'none'}")
         raise ValueError(f"Unsupported provider: {provider}")
 
     def _load_cached_frame(
@@ -348,58 +336,29 @@ class MarketDataEngine:
         )
         return annotated
 
-    @staticmethod
-    def _resample_ohlcv(frame: pd.DataFrame, rule: str) -> pd.DataFrame:
-        if frame.empty:
-            return frame
-        working = frame.copy()
-        working["timestamp"] = pd.to_datetime(working["timestamp"], utc=True)
-        resampled = (
-            working.set_index("timestamp")
-            .resample(rule, label="right", closed="right")
-            .agg(
-                open=("open", "first"),
-                high=("high", "max"),
-                low=("low", "min"),
-                close=("close", "last"),
-                volume=("volume", "sum"),
-            )
-            .dropna(subset=["open", "high", "low", "close"])
-            .reset_index()
-        )
-        return resampled[["timestamp", "open", "high", "low", "close", "volume"]]
-
     def _resolve_provider(self, timeframe: str, provider: str | None) -> str:
         requested = (provider or self.settings.primary_market_data_provider or "auto").strip().lower()
         if requested == "auto":
             if self.etoro_client is not None:
                 return "etoro"
-            # Prefer the broker's own data API when configured: Yahoo (yfinance)
-            # rate-limits / stalls from cloud IPs, so it must not be the default
-            # scan path whenever a reliable provider is available.
             if self.settings.alpaca_api_key and self.settings.alpaca_secret_key:
                 return "alpaca"
-            fallback = (self.settings.fallback_market_data_provider or "yfinance").strip().lower()
-            return "yfinance" if fallback in {"", "none"} else fallback
+            return self._fallback_provider() or "alpaca"  # no keys: fetching says so
         return requested
 
     def _resolve_quote_provider(self, provider: str | None) -> str:
-        requested = (provider or self.settings.primary_market_data_provider or "auto").strip().lower()
-        if requested == "alpaca":
-            return "alpaca"
-        if requested in {"auto", "etoro"} and self.etoro_client is not None:
-            return "etoro"
-        fallback = (self.settings.fallback_market_data_provider or "yfinance").strip().lower()
-        return fallback if fallback not in {"", "none"} else "yfinance"
+        requested = self._resolve_provider("", provider)
+        if requested == "etoro" and self.etoro_client is None:
+            return self._fallback_provider() or requested
+        return requested
 
     def _provider_order(self, timeframe: str, primary_provider: str) -> list[str]:
-        providers = [primary_provider]
-        fallback = (self.settings.fallback_market_data_provider or "").strip().lower()
-        if fallback and fallback != "none" and fallback not in providers:
-            providers.append(fallback)
-        if primary_provider == "alpaca" and "yfinance" not in providers:
-            providers.append("yfinance")
-        return providers
+        fallback = self._fallback_provider()
+        return [primary_provider] + ([fallback] if fallback and fallback != primary_provider else [])
+
+    def _fallback_provider(self) -> str | None:
+        name = (self.settings.fallback_market_data_provider or "").strip().lower()
+        return None if name in NOT_A_SOURCE else name
 
     def _get_alpaca_provider(self):
         if self.alpaca_provider is not None:

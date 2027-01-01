@@ -1015,6 +1015,8 @@ def test_a_broken_alert_never_stops_the_other_guard_steps(tmp_path, monkeypatch)
     from app.broker import etoro_live_guard
 
     _, mirror, logs = _alert(tmp_path, state=_state(cards={}))
+    # Nothing else may read eToro here: with the SPY reserve on, the backup stop reads the lots.
+    mirror.settings = mirror.settings.model_copy(update={"etoro_live_spy_reserve_enabled": False})
     reports = []
     monkeypatch.setattr(
         etoro_live_guard, "maybe_send_daily_report", lambda m: reports.append(m) or False

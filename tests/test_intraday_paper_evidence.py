@@ -163,7 +163,7 @@ def test_short_minute_frames_refetch_and_write_no_row_while_daily_is_unchanged(t
 
 
 def test_minute_rows_from_a_fallback_frame_or_one_fold_are_not_written(tmp_path) -> None:
-    # yfinance serves 30 days of 5m: saved under the requested provider's path, its 1-fold
+    # A short fallback history (Yahoo served 30 days of 5m): saved under the requested provider's path, its 1-fold
     # (or, for 15m's 60 days, ~5-fold) row would replace the symbol's ~14-fold one.
     fallback = _sessions(34, minutes=5, seed=3)
     fallback.attrs["used_fallback"] = True

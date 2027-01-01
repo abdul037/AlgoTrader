@@ -13,14 +13,10 @@ from datetime import UTC, datetime
 import numpy as np
 import pandas as pd
 import pytest
-from fastapi.testclient import TestClient
 
-from app.dashboard import scorecard
-from app.main import create_app
 from app.research import fund_trend, turn_of_month
 from app.research.fund_trend import COST_BPS, FEE_USD, START_VALUE
 from app.research.turn_of_month import simulate, study
-from tests.conftest import make_settings
 from tests.test_fund_trend import _frame
 
 RATE = COST_BPS / 10_000.0
@@ -149,39 +145,3 @@ def test_it_refuses_a_history_that_is_stale_or_stops_short_of_the_last_month_end
         study(_spy(end="2026-11-25"), now=datetime(2026, 12, 3, 15, 0, tzinfo=UTC))
     with pytest.raises(ValueError, match="too short"):
         study(_spy(years=4), now=NOW)
-
-
-def test_the_route_needs_the_key_and_touches_no_database(tmp_path, monkeypatch) -> None:
-    daily = _spy(end=str(pd.Timestamp.now(tz="America/New_York").date()))
-    calls = []
-
-    def loader(symbol, **kwargs):
-        calls.append((symbol, kwargs))
-        return daily
-
-    monkeypatch.setattr(scorecard, "_fund_loader", lambda: loader)
-    monkeypatch.setattr(scorecard, "_spy_prices", {"at": 0.0, "daily": None})
-    off = TestClient(create_app(settings=make_settings(tmp_path / "off"), enable_background_jobs=False))
-    assert off.get("/scorecard/turn-of-month").status_code == 404
-    app = create_app(settings=make_settings(tmp_path, scorecard_token="k"), enable_background_jobs=False)
-    client = TestClient(app)
-    assert client.get("/scorecard/turn-of-month", params={"key": "wrong"}).status_code == 403
-    assert client.post("/scorecard/turn-of-month", params={"key": "k"}).status_code == 405
-    assert calls == []
-    opened = []
-    connect = app.state.db.connect
-    monkeypatch.setattr(app.state.db, "connect", lambda *args, **kwargs: opened.append(1) or connect(*args, **kwargs))
-    first = client.get("/scorecard/turn-of-month", params={"key": "k"}).json()["d"]
-    assert first["held_back"]["hidden"] is True
-    assert calls == [("SPY", {"period": "max", "interval": "1d", "auto_adjust": True})]
-    full = client.get("/scorecard/turn-of-month", params={"key": "k", "held_back": "1"}).json()["d"]
-    assert "strategy" in full["held_back"] and len(calls) == 1  # prices kept in memory
-    client.get("/scorecard/turn-of-month", params={"key": "k", "refresh": "1"})
-    assert len(calls) == 2 and opened == []
-
-    def failing(symbol, **kwargs):
-        raise RuntimeError("Too Many Requests")
-
-    monkeypatch.setattr(scorecard, "_fund_loader", lambda: failing)
-    refused = client.get("/scorecard/turn-of-month", params={"key": "k", "refresh": "1"})
-    assert refused.status_code == 502 and refused.json() == {"error": "RuntimeError: Too Many Requests"}

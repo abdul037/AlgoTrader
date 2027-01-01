@@ -8,20 +8,19 @@ from app.broker import crypto
 
 
 @pytest.mark.parametrize(
-    "raw,alpaca,yf",
+    "raw,alpaca",
     [
-        ("BTC/USD", "BTC/USD", "BTC-USD"),
-        ("btc/usd", "BTC/USD", "BTC-USD"),
-        ("BTC-USD", "BTC/USD", "BTC-USD"),
-        ("BTCUSD", "BTC/USD", "BTC-USD"),
-        ("ETHUSDT", "ETH/USDT", "ETH-USDT"),
-        (" sol/usd ", "SOL/USD", "SOL-USD"),
+        ("BTC/USD", "BTC/USD"),
+        ("btc/usd", "BTC/USD"),
+        ("BTC-USD", "BTC/USD"),
+        ("BTCUSD", "BTC/USD"),
+        ("ETHUSDT", "ETH/USDT"),
+        (" sol/usd ", "SOL/USD"),
     ],
 )
-def test_recognizes_and_normalizes_crypto(raw, alpaca, yf) -> None:
+def test_recognizes_and_normalizes_crypto(raw, alpaca) -> None:
     assert crypto.is_crypto_symbol(raw) is True
     assert crypto.to_alpaca_symbol(raw) == alpaca
-    assert crypto.to_yfinance_symbol(raw) == yf
     assert crypto.canonical(raw) == alpaca
 
 

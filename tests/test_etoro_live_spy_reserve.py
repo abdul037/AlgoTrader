@@ -545,4 +545,67 @@ def test_the_value_history_starts_each_new_york_day_from_the_last_close(tmp_path
 def test_nothing_is_read_without_stops_or_a_spy_reserve(tmp_path) -> None:
     client = _Etoro()
     client.fetch_raw_portfolio = lambda: pytest.fail("no eToro read needed")
-    assert backup_stop.check_backup_stops(_mirror(tmp_path, client)) is None
+    off = _mirror(tmp_path, client, etoro_live_spy_reserve_enabled=False)
+    assert backup_stop.check_backup_stops(off) is None
+
+
+# -- SPY by eToro's own number (safety review 2026-12-30, built 2027-01-01) ----------------------
+def _nameless(tmp_path, *, stored=None, opened=RATE * 1.04, reserve_on=True):
+    """One SPY lot without a stop whose name lookup failed, so it carries its raw id; the database
+    knows only ``stored``. Returns (mirror, the ids of the positions sold)."""
+
+    from tests.test_etoro_live_mirror import _Client
+
+    lot = {**_spy(4000.0, pid=7, opened=opened), "isNoStopLoss": True}
+    client = _Client(positions=[SimpleNamespace(symbol=str(SPY_ID), position_id=7, instrument_id=SPY_ID)], raw_positions=[lot])
+    sold: list[int] = []
+    client.close_position_by_id = lambda position_id, *_a, **_k: sold.append(position_id)
+
+    def no_lookup(symbol):
+        raise RuntimeError("eToro's name lookup is down")
+
+    client._search_instrument = no_lookup
+    service = _mirror(tmp_path, client, etoro_live_spy_reserve_enabled=reserve_on)
+    service.market_open = lambda: True
+    if stored is not None:
+        service.state.set(reserve.RESERVE_KEY, stored)
+    return service, sold
+
+
+@pytest.mark.parametrize("stored", [None, "", "not json", "[]", "{}", '{"instrument_id": null}', '{"instrument_id": "x"}',
+                                    '{"instrument_id": 0}', '{"instrument_id": 1001}'])
+@pytest.mark.parametrize("reserve_on", [True, False])
+def test_spy_at_a_loss_is_kept_with_an_empty_database_and_no_name(tmp_path, stored, reserve_on) -> None:
+    service, sold = _nameless(tmp_path, stored=stored, reserve_on=reserve_on)
+    summary = service.reconcile()
+    assert sold == [] and summary["closed_unprotected"] == [] and not service.state.get(HALTED_KEY)
+    if reserve_on:  # and it is counted as the SPY it is
+        assert summary["open_symbols"] == ["SPY"]
+
+
+def test_an_empty_database_keeps_a_profitable_spy_too_while_the_reserve_is_on(tmp_path) -> None:
+    on, sold = _nameless(tmp_path, opened=RATE * 0.9)
+    on.reconcile()
+    assert sold == []  # always held (version A)
+    off, sold = _nameless(tmp_path, opened=RATE * 0.9, reserve_on=False)
+    off.reconcile()
+    assert sold == [7]  # off gives it back: sold for a profit only
+
+
+def test_a_nameless_position_that_is_not_spy_is_still_closed(tmp_path) -> None:
+    from tests.test_etoro_live_mirror import _Client
+
+    raw = [{"positionID": 2, "instrumentID": 1001, "isNoStopLoss": True, "amount": 900.0}]
+    client = _Client(positions=[SimpleNamespace(symbol="1001", position_id=2, instrument_id=1001)], raw_positions=raw)
+    _mirror(tmp_path, client).reconcile()
+    assert client.closed == ["1001"]
+
+
+def test_a_copy_finds_spy_to_sell_with_an_empty_database_and_no_lookup(tmp_path) -> None:
+    client = _Etoro(credit=500.0, positions=[_spy(8000.0)])
+    client._search_instrument = lambda symbol: pytest.fail("the id is in the code")
+    service = _mirror(tmp_path, client)
+    service.state.set(reserve.RESERVE_KEY, "{}")
+    state = {"last_cash": 500.0, "open_notional": {"SPY": {"cost_usd": 8000.0}}}
+    reserve.release_for_copy(service, state, 1000.0)
+    assert [(pid, iid) for pid, iid, _ in client.closes] == [(7, reserve.SPY_INSTRUMENT_ID)]

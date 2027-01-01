@@ -262,7 +262,7 @@ def test_scans_every_allowed_equity_with_every_daily_strategy(tmp_path, monkeypa
 
 @pytest.mark.parametrize("stamp", ["04:00Z", "05:00Z", "00:00Z", "13:30Z", "20:00Z", "00:00"])
 def test_only_todays_bar_is_dropped_whatever_the_feed_stamps(stamp) -> None:
-    # Alpaca and yfinance: New York midnight (04:00Z / 05:00Z); other feeds 00:00Z, the open,
+    # Alpaca: New York midnight (04:00Z / 05:00Z); other feeds 00:00Z, the open,
     # the close, or naive. The 2026-10-10 review found 00:00Z kept today's forming bar.
     now = datetime(2026, 10, 12, 8, 35, tzinfo=NY)
     frame = pd.DataFrame(

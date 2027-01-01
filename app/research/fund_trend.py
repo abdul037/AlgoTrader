@@ -24,8 +24,8 @@ seen, and this module implements exactly that, with nothing fitted here:
   benchmark's.
 
 It decides nothing. Nothing here is read by a gate, a verdict, a paper rule or an eToro rule,
-and it touches no database: ``study`` is a pure function of the prices it is given, and the
-only caller is the read-only route ``GET /scorecard/fund-trend`` (app/dashboard/scorecard.py).
+and it touches no database: ``study`` is a pure function of the prices it is given. The study is
+finished; its route on the scorecard closed on 2027-01-01, as it read Yahoo.
 """
 
 from __future__ import annotations
@@ -55,8 +55,8 @@ Z95 = 1.96
 
 
 def fetch_daily(loader: Callable[..., pd.DataFrame], funds: tuple[str, ...] = FUNDS) -> dict[str, pd.DataFrame]:
-    """Each fund's whole daily history with dividends included, through ``loader`` (the bot's
-    ``load_yfinance_history``). Raises when a fund cannot be had: there is no study on nine."""
+    """Each fund's whole daily history with dividends included, through ``loader``
+    (Yahoo's, until 2027-01-01). Raises when a fund cannot be had: there is no study on nine."""
 
     return {fund: loader(fund, period="max", interval="1d", auto_adjust=True) for fund in funds}
 

@@ -1,8 +1,8 @@
 """Crypto symbol handling.
 
 Crypto is additive to the equities pipeline and, unlike US equities, trades
-24/7. Alpaca names crypto pairs like ``BTC/USD``; yfinance uses ``BTC-USD``;
-operators and configs may type ``BTCUSD``. This module is the single place that
+24/7. Alpaca names crypto pairs like ``BTC/USD``; operators and configs may
+type ``BTC-USD`` or ``BTCUSD``. This module is the single place that
 recognizes and normalizes those forms so the rest of the pipeline can treat a
 crypto symbol like any other instrument, tagged with ``AssetClass.CRYPTO``.
 
@@ -59,16 +59,6 @@ def to_alpaca_symbol(symbol: str) -> str:
         raise ValueError(f"{symbol!r} is not a recognized crypto symbol")
     base, quote = parts
     return f"{base}/{quote}"
-
-
-def to_yfinance_symbol(symbol: str) -> str:
-    """yfinance crypto form, e.g. ``BTC-USD``. Raises on non-crypto."""
-
-    parts = _split(symbol)
-    if parts is None:
-        raise ValueError(f"{symbol!r} is not a recognized crypto symbol")
-    base, quote = parts
-    return f"{base}-{quote}"
 
 
 def canonical(symbol: str) -> str:

@@ -78,3 +78,19 @@ def test_budget_stops_the_run_and_the_next_run_resumes(tmp_path, monkeypatch) ->
     _workflow(tmp_path, tracked, quotes, state).check_open_signals(notify=False)
     assert quotes.calls[len(first)] not in first  # resumed with an unchecked signal
     assert set(quotes.calls) == {"AAA", "BBB", "CCC", "DDD"}
+
+
+def test_one_signal_without_a_price_never_holds_up_the_others(tmp_path) -> None:
+    class _Gap(_Quotes):
+        def get_quote(self, symbol, **kwargs):
+            if symbol == "BBB":
+                raise RuntimeError("no price")
+            return super().get_quote(symbol, **kwargs)
+
+    tracked, state = _CountingSignals(), FakeState()
+    _track(tracked, ["AAA", "BBB", "CCC"])
+    flow = _workflow(tmp_path, tracked, _Gap(102.0), state)
+    result = flow.check_open_signals(notify=False)
+    assert result.status == "ok" and tracked.writes == 2  # AAA and CCC; BBB keeps its last price
+    (payload,) = [payload for event, payload in flow.run_logs.items if event == "workflow_open_signal_check_completed"]
+    assert payload["checked"] == 3 and payload["unpriced"] == ["BBB"]

@@ -1,7 +1,7 @@
 """Event-risk (earnings) check, SHADOW ONLY (operator-approved 2026-10-18).
 
 It logs which entries an earnings rule would have blocked and never blocks anything. The
-earnings dates come from an off-hours, once-a-day refresh (Yahoo by default; a fake here: no
+earnings dates come from an off-hours, once-a-day refresh (no source since 2027-01-01; a fake here: no
 test touches the network) and the proposal path reads only the in-memory copy.
 """
 
@@ -321,26 +321,22 @@ def test_after_a_restart_the_stored_copy_is_loaded_once(tmp_path, monkeypatch) -
     assert len(service.runtime_state.reads) == 2  # retried after 5 minutes, not every tick
 
 
-def test_the_yahoo_provider_reads_the_calendar_without_the_network(monkeypatch) -> None:
-    import yfinance
+def test_without_a_source_nothing_is_fetched_read_or_written(tmp_path, monkeypatch) -> None:
+    """Yahoo was the source until 2027-01-01; the stored dates are left to age out."""
 
-    seen = []
+    service = _service(tmp_path, monkeypatch)
+    cal.refresh_earnings_cache(service, provider=_Provider({"AAA": ["2026-10-28"]}))
+    stored, logs, reads = _stored(service), len(service.run_logs.items), len(service.runtime_state.reads)
+    cal.reset_memory()
+    assert cal.refresh_earnings_cache(service) is None
+    assert cal.cached_snapshot() is None and len(service.runtime_state.reads) == reads
+    assert _stored(service) == stored and len(service.run_logs.items) == logs
 
-    class _Ticker:
-        calendar = {"Earnings Date": [date(2026, 10, 29), date(2026, 10, 27)], "Earnings High": 2}
 
-        def __init__(self, symbol):
-            seen.append(symbol)
-
-    monkeypatch.setattr(yfinance, "Ticker", _Ticker)
-    assert cal.yahoo_earnings_dates("brk.b") == ["2026-10-27", "2026-10-29"]
-    assert seen == ["BRK-B"]
-    _Ticker.calendar = {}
-    assert cal.yahoo_earnings_dates("AAPL") == []
+def test_odd_dates_are_skipped_never_the_symbol() -> None:
     mixed = [pd.Timestamp("2026-10-29 20:00", tz="UTC"), datetime(2026, 10, 30, 1), "2026-11-02T00:00Z"]
     odd = [None, "soon", 5, pd.NaT, float("nan")]
     assert cal.iso_dates([*mixed, *odd]) == ["2026-10-29", "2026-10-30", "2026-11-02"]
-    assert cal.iso_dates(None) == [] and cal.iso_dates("2026-10-29") == ["2026-10-29"]
 
 
 # --------------------------------------------------------------------------- the rule
@@ -695,7 +691,7 @@ def _no_fetch(monkeypatch) -> None:
     def boom(*args, **kwargs):
         raise AssertionError("the proposal path fetched earnings")
 
-    for name in ("yahoo_earnings_dates", "_bounded", "refresh_earnings_cache", "snapshot_for_scan"):
+    for name in ("_bounded", "refresh_earnings_cache", "snapshot_for_scan"):
         monkeypatch.setattr(cal, name, boom)
 
 

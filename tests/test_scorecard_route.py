@@ -120,3 +120,16 @@ def test_the_trials_status_is_added_to_the_pages_data(tmp_path: Path) -> None:
 def test_the_repo_page_matches_the_published_one() -> None:
     page = scorecard.PAGE_PATH.read_text(encoding="utf-8")
     assert "const SQL = " in page and "function startHosted()" in page
+
+
+def test_the_studies_that_read_yahoo_are_closed(tmp_path: Path) -> None:
+    client = _client(tmp_path, scorecard_token="k")
+    for study in ("fund-trend", "turn-of-month", "earnings-drift"):
+        assert client.get(f"/scorecard/{study}", params={"key": "k"}).status_code == 404
+
+
+def test_the_page_states_the_leverage_rule_of_29_december() -> None:
+    page = scorecard.PAGE_PATH.read_text(encoding="utf-8")
+    assert "It passes a test on past prices after eToro's costs, then it is ahead over at least 30 closed practice trades, then you say yes" in page
+    for old in ("provisional rule", "provisional until you confirm", "only for a strategy with 30 closed practice trades", "renderMood", "premarket:market_panel"):
+        assert old not in page, old

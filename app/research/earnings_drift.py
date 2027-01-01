@@ -30,8 +30,8 @@ Fixed in OPS_LOG on 2026-12-11 before any outcome was seen, and implemented exac
 ``coverage`` is the probe that comes first: counts and dates only, no return and no surprise
 figure, and the report stamps counted by New York hour (the entry rule rests on those stamps
 being New York clock time). A stock whose history cannot be read is left out and listed.
-Nothing here decides anything or touches a database; the only caller is the read-only route
-``GET /scorecard/earnings-drift``.
+Nothing here decides anything or touches a database. The study is finished; its route on the
+scorecard closed on 2027-01-01, as it read Yahoo.
 """
 
 from __future__ import annotations

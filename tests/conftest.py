@@ -80,10 +80,10 @@ def make_settings(tmp_path: Path, **overrides) -> AppSettings:
         # Adds research rows and a run-log key to every minute-bar walk-forward pass; its own
         # tests enable it (tests/test_intraday_short_research.py).
         "backtest_intraday_short_research_enabled": False,
-        # Wall-clock dependent (off-hours earnings refresh, Yahoo by default) and it adds run
+        # Wall-clock dependent (off-hours earnings refresh) and it adds run
         # logs to the proposal path; its own tests enable it with a fake provider and clocks.
         "event_risk_shadow_enabled": False,
-        # Wall-clock dependent (the pre-market window) and Yahoo by default; its own tests
+        # Wall-clock dependent (the pre-market window); its own tests
         # enable it with a fake provider and clocks.
         "premarket_market_panel_enabled": False,
         # Admits evidence-refused candidates as paper-only exploration entries, which changes what

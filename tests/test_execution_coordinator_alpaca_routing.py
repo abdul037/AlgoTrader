@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from app.live_signal_schema import MarketQuote
 from app.main import create_app
 from app.models.approval import ApprovalDecisionRequest, TradeProposalCreate
@@ -345,3 +347,35 @@ def test_falling_market_blocks_intraday_entry_before_submit(tmp_path, monkeypatc
     assert "market_direction_down:SPY" in result.validation_reason
     assert alpaca.submitted_orders == []
     assert seen == {"symbol": "NVDA", "side": "buy"}
+
+
+def test_an_order_without_a_price_is_refused_and_the_next_one_goes_on(tmp_path) -> None:
+    """Since 2027-01-01 no spare source answers when Alpaca does not: no price, no trade. The item
+    must end refused, not stay claimed, and must not stop the queue."""
+
+    app, alpaca, _, queued = queued_app(tmp_path)
+    asked = []
+
+    def no_price(symbol, **kwargs):
+        asked.append(symbol)
+        raise RuntimeError("Failed to load history for NVDA. Errors: alpaca: connect timeout")
+
+    app.state.execution_coordinator.market_data = SimpleNamespace(get_quote=no_price)
+    (result,) = app.state.execution_coordinator.process_ready_queue()  # does not raise
+
+    assert result.status == ExecutionQueueStatus.BLOCKED and result.validation_reason == "quote_unavailable"
+    assert result.ready_for_execution is False and asked == ["NVDA"]
+    assert alpaca.submitted_orders == [] and "execution_queue_blocked" in log_events(app)
+    stored = app.state.execution_coordinator.queue.get(queued.id)
+    assert stored.status == ExecutionQueueStatus.BLOCKED and stored.validation_reason == "quote_unavailable"
+
+
+def test_a_price_taken_from_history_is_never_traded_on(tmp_path) -> None:
+    app, alpaca, _, queued = queued_app(tmp_path)
+    derived = MarketQuote(
+        symbol="NVDA", last_execution=alpaca.price, source="alpaca", quote_derived_from_history=True, data_age_seconds=0.0
+    )
+    app.state.execution_coordinator.market_data = SimpleNamespace(get_quote=lambda *_a, **_k: derived)
+    result = app.state.execution_coordinator.process_queue_item(queued.id)
+    assert result.status == ExecutionQueueStatus.BLOCKED and "quote_not_direct" in result.validation_reason
+    assert alpaca.submitted_orders == []

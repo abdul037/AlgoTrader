@@ -15,10 +15,7 @@ from datetime import UTC, datetime
 import numpy as np
 import pandas as pd
 import pytest
-from fastapi.testclient import TestClient
 
-from app.dashboard import scorecard
-from app.main import create_app
 from app.research import fund_trend
 from app.research.fund_trend import (
     AVERAGE_MONTHS,
@@ -31,14 +28,13 @@ from app.research.fund_trend import (
     simulate,
     study,
 )
-from tests.conftest import make_settings
 
 RATE = COST_BPS / 10_000.0
 PAIR = ("SPY", "BBB")
 
 
 def _frame(closes: pd.Series) -> pd.DataFrame:
-    """A daily frame as the bot's Yahoo loader returns it (midnight New York, in UTC)."""
+    """A daily frame as the bot's Yahoo loader returned it (midnight New York, in UTC)."""
 
     stamps = closes.index.tz_localize("America/New_York").tz_convert("UTC")
     values = closes.to_numpy(dtype=float)
@@ -399,63 +395,3 @@ def test_it_refuses_bars_whose_dates_are_not_session_dates() -> None:
         shifted[fund] = moved
     with pytest.raises(ValueError, match="Saturday or Sunday"):
         study(shifted, now=NOW)
-
-
-# --------------------------------------------------------------------------- the route
-
-
-def test_the_route_needs_the_key_computes_in_memory_and_touches_no_database(tmp_path, monkeypatch) -> None:
-    daily = _ten_funds(end=str(pd.Timestamp.now(tz="America/New_York").date()))
-    calls = []
-
-    def loader(symbol, **kwargs):
-        calls.append((symbol, kwargs))
-        return daily[symbol]
-
-    monkeypatch.setattr(scorecard, "_fund_loader", lambda: loader)
-    monkeypatch.setattr(scorecard, "_fund_prices", {"at": 0.0, "daily": None})
-    off = TestClient(create_app(settings=make_settings(tmp_path / "off"), enable_background_jobs=False))
-    assert off.get("/scorecard/fund-trend").status_code == 404  # no token configured: off
-
-    app = create_app(settings=make_settings(tmp_path, scorecard_token="k"), enable_background_jobs=False)
-    client = TestClient(app)
-    assert client.get("/scorecard/fund-trend").status_code == 403
-    assert client.get("/scorecard/fund-trend", params={"key": "wrong"}).status_code == 403
-    assert client.post("/scorecard/fund-trend", params={"key": "k"}).status_code == 405
-    assert calls == []
-
-    def state_rows():
-        with app.state.db.connect() as connection:
-            return connection.execute("SELECT state_key, state_value FROM runtime_state ORDER BY state_key").fetchall()
-
-    before = [tuple(row) for row in state_rows()]
-    opened = []
-    connect = app.state.db.connect
-    monkeypatch.setattr(app.state.db, "connect", lambda *args, **kwargs: opened.append(1) or connect(*args, **kwargs))
-    first = client.get("/scorecard/fund-trend", params={"key": "k"})
-    assert first.status_code == 200 and first.json()["d"]["held_back"]["hidden"] is True
-    assert [symbol for symbol, _ in calls] == list(FUNDS)
-    assert all(kwargs == {"period": "max", "interval": "1d", "auto_adjust": True} for _, kwargs in calls)
-    full = client.get("/scorecard/fund-trend", params={"key": "k", "held_back": 1}).json()["d"]
-    assert "strategy" in full["held_back"] and full["test"] == first.json()["d"]["test"]
-    assert len(calls) == len(FUNDS)  # the prices are kept in memory: not fetched again
-    client.get("/scorecard/fund-trend", params={"key": "k", "refresh": 1})
-    assert len(calls) == 2 * len(FUNDS)
-    assert opened == []  # not one database connection in four requests
-    monkeypatch.undo()
-    monkeypatch.setattr(scorecard, "_fund_loader", lambda: loader)
-    assert [tuple(row) for row in state_rows()] == before  # nothing stored
-    # A parameter that is not "1" is simply not set, with or without the key.
-    assert client.get("/scorecard/fund-trend", params={"held_back": "x"}).status_code == 403
-    assert off.get("/scorecard/fund-trend", params={"held_back": "x", "refresh": "y"}).status_code == 404
-    odd = client.get("/scorecard/fund-trend", params={"key": "k", "held_back": "yes"}).json()["d"]
-    assert odd["held_back"]["hidden"] is True
-
-    def failing(symbol, **kwargs):
-        raise RuntimeError("Too Many Requests")
-
-    monkeypatch.setattr(scorecard, "_fund_loader", lambda: failing)
-    refused = client.get("/scorecard/fund-trend", params={"key": "k", "refresh": 1})
-    assert refused.status_code == 502 and refused.json() == {"error": "RuntimeError: Too Many Requests"}
-    # The last good prices are still there for a request that does not ask to fetch again.
-    assert client.get("/scorecard/fund-trend", params={"key": "k"}).status_code == 200

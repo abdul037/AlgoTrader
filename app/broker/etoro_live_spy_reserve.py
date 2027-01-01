@@ -29,6 +29,9 @@ position, always held, and sell just enough of it whenever a copy needs the cash
   position without a stop skips SPY. It counts toward neither the 9-position cap nor the group
   cap, but it does count toward the 100%-of-equity exposure cap, where a copy's room is credited
   with ``SELLABLE_HAIRCUT`` of its cost (what the bot can count on selling it for).
+* SPY is known here by eToro's own number for it (``SPY_INSTRUMENT_ID``, 2027-01-01), not only by the
+  looked-up name or the number the database remembers: with an empty database and a failed name
+  lookup, reconcile would else have seen a nameless position without a stop and sold it at any price.
 * Your copy follows: eToro copies AlgoBot's SPY buys and sales in proportion (about a tenth of AlgoBot).
 
 ``etoro_live_spy_reserve_enabled`` off stops top-ups and sales and gives SPY back to reconcile's
@@ -51,6 +54,7 @@ from app.utils.time import utc_now
 
 RESERVE_SYMBOL = "SPY"
 RESERVE_KEY = "etoro_live:spy_reserve"
+SPY_INSTRUMENT_ID = 3000  # eToro's number for SPY, as AlgoBot's own positions carry it
 CASH_BUFFER_USD = 1_100.0  # what one copy may spend with no SPY sold (operator 2026-12-27)
 HARD_MAX_RESERVE_PCT = 80.0
 HARD_MAX_RESERVE_USD = 7_770.0  # at cost; cash that another sale frees does not follow into SPY,
@@ -83,23 +87,24 @@ def is_reserve_symbol(settings: Any, symbol: Any) -> bool:
 
 
 def reserve_instrument_id(settings: Any, runtime_state: Any) -> int | None:
-    """SPY's eToro instrument id once the reserve has looked it up (None when off or unknown).
-    Reconcile names positions by it, so a failed symbol lookup (which leaves the raw id as the
-    name) can never make the stop-less SPY look like an unprotected trade to be closed."""
+    """SPY's eToro instrument id (None when off). Reconcile names positions by it, so a failed
+    symbol lookup (which leaves the raw id as the name) can never make the stop-less SPY look
+    like an unprotected trade to be closed."""
 
-    if not enabled(settings):
-        return None
-    known = load(runtime_state).get("instrument_id")
-    try:
-        return int(known) if known else None
-    except (TypeError, ValueError):
-        return None
+    return _instrument_id(load(runtime_state)) if enabled(settings) else None
+
+
+def _instrument_id(reserve: dict[str, Any]) -> int:
+    """The id stored with the reserve, else the one in the code: never unknown."""
+
+    known = _num(reserve.get("instrument_id"))
+    return int(known) if known and known > 0 else SPY_INSTRUMENT_ID
 
 
 def position_symbol(position: Any, spy_id: int | None) -> str:
-    """A portfolio position's symbol, with the reserve's instrument id always named SPY."""
+    """A portfolio position's symbol, with SPY's instrument id always named SPY while the reserve is on."""
 
-    if spy_id is not None and getattr(position, "instrument_id", None) == spy_id:
+    if spy_id is not None and getattr(position, "instrument_id", None) in (spy_id, SPY_INSTRUMENT_ID):
         return RESERVE_SYMBOL
     return str(getattr(position, "symbol", "") or "").upper()
 
@@ -123,14 +128,14 @@ def in_profit(position: Any, rate: float | None, units: float | None = None) -> 
 
 
 def keeps_at_a_loss(mirror: Any, position: Any, symbol: str) -> bool:
-    """Whether this position is a SPY lot that would sell at a loss now, by its name or the id the
-    reserve looked up, reserve on or off. A price that cannot be read keeps it, and so does a shut
+    """Whether this position is a SPY lot that would sell at a loss now, by its name or its eToro id,
+    whatever the database remembers, reserve on or off. A price that cannot be read keeps it, and so does a shut
     market: that sale would fill at the next open, wherever it is."""
 
     from app.broker.etoro_live_backup_stop import fresh_rate
 
-    spy_id = _num(load(mirror.state).get("instrument_id"))
-    if symbol != RESERVE_SYMBOL and (spy_id is None or _num(position.get("instrumentID")) != spy_id):
+    spy_ids = (SPY_INSTRUMENT_ID, _instrument_id(load(mirror.state)))
+    if symbol != RESERVE_SYMBOL and _num(position.get("instrumentID")) not in spy_ids:
         return False
     market_open = getattr(mirror, "market_open", None)
     try:
@@ -221,11 +226,6 @@ def _credit(raw: Any) -> float | None:
     return _num(portfolio.get("credit"))
 
 
-def _instrument_id(mirror: Any, reserve: dict[str, Any]) -> int:
-    known = reserve.get("instrument_id")
-    return int(known) if known else int(mirror.client._search_instrument(RESERVE_SYMBOL)["instrument_id"])
-
-
 def _held(raw: Any, instrument_id: int) -> list[dict[str, Any]]:
     return [
         p for p in _positions(raw)
@@ -272,7 +272,7 @@ def _top_up(mirror: Any, reserve: dict[str, Any], day: str, now: datetime) -> di
     if cash is None or equity is None or equity <= 0:
         mirror.logs.log("etoro_live_spy_reserve_skipped", {"reason": "account_unreadable"})
         return None  # nothing written: the next tick tries again
-    instrument_id = _instrument_id(mirror, reserve)
+    instrument_id = _instrument_id(reserve)
     resolver = getattr(client, "resolver", None)
     if resolver is not None:
         try:
@@ -363,7 +363,7 @@ def release_for_copy(mirror: Any, state: dict[str, Any], amount: float) -> dict[
     client = mirror.client
     reserve = load(mirror.state)
     raw = client.fetch_raw_portfolio()
-    instrument_id = _instrument_id(mirror, reserve)
+    instrument_id = _instrument_id(reserve)
     held = sorted(_held(raw, instrument_id), key=lambda p: -(_num(p.get("units")) or 0.0))
     rate = fresh_rate(client, RESERVE_SYMBOL)
     if not held or not rate or rate <= 0:

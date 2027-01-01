@@ -385,7 +385,7 @@ def test_the_shadow_reads_the_shared_cache_but_never_feeds_a_live_scan(
     # The live swing scan's own call a few minutes later fetches its own frame and stores it.
     frame = engine.get_history("AAA", timeframe="1d", bars=400, force_refresh=False)
     assert fetches[-1] == "AAA" and len(fetches) == 6 and frame.attrs["from_cache"] is False
-    assert (cache / "yfinance" / "1d" / "AAA.csv").exists()
+    assert (cache / "alpaca" / "1d" / "AAA.csv").exists()
 
 
 def test_a_bar_newer_or_older_than_the_signals_is_a_mismatch(tmp_path, monkeypatch) -> None:
@@ -403,7 +403,7 @@ def test_a_bar_newer_or_older_than_the_signals_is_a_mismatch(tmp_path, monkeypat
     [
         (_quote(100.1, age=500.0), {}, ["quote_too_old"]),
         (_quote(100.1, spread_bps=80.0), {}, ["spread_too_wide"]),
-        (_quote(100.1, source="yfinance"), {}, ["quote_provider_not_alpaca"]),
+        (_quote(100.1, source="etoro"), {}, ["quote_provider_not_alpaca"]),
         (_quote(100.1, source="alpaca", derived=True), {}, ["quote_not_direct"]),
         (_quote(106.0), {}, ["reward_to_risk_below_min_at_quote"]),
         (_quote(94.0), {}, ["stop_loss_not_below_entry"]),

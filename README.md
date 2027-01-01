@@ -6,7 +6,7 @@ Production-minded Python trading system scaffold for backtesting, multi-stock sc
 
 The codebase now has four primary layers:
 
-- market data and caching: broker-aligned market data from Alpaca/eToro plus Yahoo fallback through a shared market-data engine
+- market data and caching: broker-aligned market data from Alpaca/eToro through a shared market-data engine (no Yahoo since 1 January 2027)
 - strategy and signal generation: reusable strategy modules for swing, intraday, breakout, trend-following, mean-reversion, RSI, VWAP, EMA, and confluence scans across `1m`, `5m`, `10m`, `15m`, `1h`, `1d`, and `1w`
 - backtesting and validation: single-run and batch backtests stored in SQLite, reused to gate live alerts, and compared with paper-trading outcomes
 - delivery and approval: Telegram alerts, webhook command handling, proposal approval flow, execution queue handling, Alpaca paper trading, and broker-routed execution
@@ -408,7 +408,8 @@ The eToro integration in [`app/broker/etoro_client.py`](/Users/abdul/Projects/CX
 - Keep `ENABLE_REAL_TRADING=false` until you have completed a controlled demo validation cycle.
 ## Research-Only Strategy Analysis
 
-To study a real historical signal without sending any order, run:
+This script reads Yahoo, whose site asks automated readers to stay away, so it is kept as a record and
+not run any more; its library (`yfinance`) is no longer installed with the bot. It was run so:
 
 ```bash
 python3 scripts/research_nvda.py --symbol NVDA --period 5y --interval 1d
@@ -603,7 +604,7 @@ MARKET_UNIVERSE_NAME=top100_us
 MARKET_UNIVERSE_LIMIT=100
 MARKET_UNIVERSE_SYMBOLS=
 PRIMARY_MARKET_DATA_PROVIDER=auto
-FALLBACK_MARKET_DATA_PROVIDER=yfinance
+FALLBACK_MARKET_DATA_PROVIDER=none
 MARKET_DATA_RETRY_ATTEMPTS=2
 MARKET_DATA_RETRY_BACKOFF_SECONDS=0.75
 SCREENER_DEFAULT_TIMEFRAMES=1d,1h,15m

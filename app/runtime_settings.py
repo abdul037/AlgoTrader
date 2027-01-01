@@ -263,8 +263,8 @@ class AppSettings(BaseSettings):
     # Shorts step 2 (operator 2026-10-17): the deep scan also lists bracketed short setups and an
     # off-hours shadow ledger follows them. Never traded; off stops both, the long scan unchanged.
     premarket_short_shadow_enabled: bool = True
-    # Event-risk (earnings) check, SHADOW ONLY (operator 2026-10-18): off-hours yfinance earnings
-    # dates; logs which entries an earnings rule would have blocked, never blocks anything. Off
+    # Event-risk (earnings) check, SHADOW ONLY (operator 2026-10-18): logs which entries an earnings
+    # rule would have blocked, never blocks anything; no earnings dates since 2027-01-01 (Yahoo's). Off
     # stops the refresh, the watchlist hints and the proposal logs (app/workflow/event_risk.py).
     event_risk_shadow_enabled: bool = True
     # Its macro part (operator 2026-10-18, SHADOW ONLY): also flag entries on, or held across, a
@@ -282,8 +282,8 @@ class AppSettings(BaseSettings):
     # what entering them at the open would have done. Never trades; off stops it, nothing else.
     premarket_open_shadow_enabled: bool = True
     # Market panel, SHADOW ONLY (operator 2026-10-18, post-mortem item 8): once today's deep scan
-    # is final, one yfinance daily history per panel symbol (Asia, NQ futures, 10y, oil, SMH vs
-    # XLP) and a logged-only regime label. Off stops it, nothing else (app/workflow/market_panel.py).
+    # is final, daily histories (Asia, NQ futures, 10y, oil, SMH vs XLP) and a logged-only regime label.
+    # No source since 2027-01-01 (Yahoo's), so it never runs now (app/workflow/market_panel.py).
     premarket_market_panel_enabled: bool = True
     premarket_scan_time_local: str = "08:30"
     market_open_scan_enabled: bool = True

@@ -109,7 +109,7 @@ class DataConfig:
     def from_settings(cls, s: Any) -> "DataConfig":
         return cls(
             primary_market_data_provider=str(_get(s, "primary_market_data_provider", "alpaca")),
-            fallback_market_data_provider=str(_get(s, "fallback_market_data_provider", "yfinance")),
+            fallback_market_data_provider=str(_get(s, "fallback_market_data_provider", "none")),
             alpaca_data_feed=str(_get(s, "alpaca_data_feed", "iex")),
             market_data_retry_attempts=int(_get(s, "market_data_retry_attempts", 2)),
             market_data_cache_ttl_seconds=int(_get(s, "market_data_cache_ttl_seconds", 60)),

@@ -83,7 +83,7 @@ STALE_AFTER = timedelta(days=7)  # a last completed bar older than this: halted 
 def completed_daily_bars(frame: Any, now_ny: datetime) -> Any:
     """Drop daily bars of today's session or later (a forming bar).
 
-    Daily bars are stamped at the start of their session date: Alpaca and yfinance at New
+    Daily bars are stamped at the start of their session date: Alpaca's at New
     York midnight (04:00Z in EDT, 05:00Z in EST), other feeds at 00:00Z or at the 13:30Z
     open. All of these fall on the session date in UTC, so the UTC date is the session date.
     (The New York date would put a 00:00Z bar on the day before and keep today's bar.)"""

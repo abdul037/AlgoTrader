@@ -126,7 +126,13 @@ class PaperTradingService:
         checked = 0
         for position in open_positions:
             checked += 1
-            quote = market_data_engine.get_quote(position.symbol, timeframe=position.timeframe, force_refresh=force_refresh)
+            try:
+                quote = market_data_engine.get_quote(
+                    position.symbol, timeframe=position.timeframe, force_refresh=force_refresh
+                )
+            except Exception as exc:  # noqa: BLE001 - one without a price never holds up the others
+                self.logs.log("paper_position_price_unavailable", {"symbol": position.symbol, "error": str(exc)[:200]})
+                continue
             current_price = float(quote.last_execution or quote.ask or quote.bid or position.current_price)
             position.current_price = current_price
             position.updated_at = utc_now().isoformat()

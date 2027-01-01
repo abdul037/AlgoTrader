@@ -8,12 +8,12 @@ broker and execution models.
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pandas as pd
 from alpaca.common.exceptions import APIError
-from alpaca.data.enums import DataFeed
+from alpaca.data.enums import Adjustment, DataFeed
 from alpaca.data.historical import CryptoHistoricalDataClient, StockHistoricalDataClient
 from alpaca.data.requests import (
     CryptoBarsRequest,
@@ -295,9 +295,16 @@ class AlpacaClient(BrokerClient):
         start: datetime,
         end: datetime,
     ) -> pd.DataFrame:
-        """Call StockHistoricalDataClient.get_stock_bars and return normalized OHLCV."""
+        """Call StockHistoricalDataClient.get_stock_bars and return normalized OHLCV.
+
+        ``1w`` is built here from the daily bars (see ``_weekly``), adjusted for splits: a weekly
+        history reaches back years, and a split in it would read as a crash."""
 
         normalized = symbol.upper().strip()
+        weekly = timeframe.strip().lower() == "1w"
+        if weekly:
+            timeframe = "1d"
+            start = (start - timedelta(days=start.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
         if crypto_symbols.is_crypto_symbol(normalized):
             pair = crypto_symbols.to_alpaca_symbol(normalized)
             request = CryptoBarsRequest(
@@ -307,16 +314,17 @@ class AlpacaClient(BrokerClient):
                 end=end,
             )
             response = self.crypto_data_client.get_crypto_bars(request)
-            return _bars_to_frame(response, pair)
+            return _weekly(_bars_to_frame(response, pair)) if weekly else _bars_to_frame(response, pair)
         request = StockBarsRequest(
             symbol_or_symbols=normalized,
             timeframe=_to_timeframe(timeframe),
             start=start,
             end=end,
             feed=self._data_feed(),
+            adjustment=Adjustment.SPLIT if weekly else None,  # None: as before, not adjusted
         )
         response = self.data_client.get_stock_bars(request)
-        return _bars_to_frame(response, normalized)
+        return _weekly(_bars_to_frame(response, normalized)) if weekly else _bars_to_frame(response, normalized)
 
     def submit_order(
         self,
@@ -795,6 +803,22 @@ def _bars_to_frame(response: Any, symbol: str) -> pd.DataFrame:
     for column in ["open", "high", "low", "close", "volume", "vwap"]:
         frame[column] = pd.to_numeric(frame[column], errors="coerce")
     return frame.sort_values("timestamp").reset_index(drop=True)
+
+
+def _weekly(daily: pd.DataFrame) -> pd.DataFrame:
+    """Daily bars as weekly ones, each stamped at its Monday's midnight in New York, the week in
+    progress included: the shape the weekly bars had while they came from Yahoo (to 2027-01-01)."""
+
+    if daily.empty:
+        return daily
+    days = daily["timestamp"].dt.tz_convert("America/New_York").dt.tz_localize(None).dt.normalize()
+    monday = days - pd.to_timedelta(days.dt.dayofweek, unit="D")
+    weeks = (
+        daily.assign(timestamp=monday.dt.tz_localize("America/New_York").dt.tz_convert("UTC"))
+        .groupby("timestamp", as_index=False)
+        .agg({"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"})
+    )
+    return weeks.sort_values("timestamp").reset_index(drop=True)
 
 
 def _signed_qty(position: Any) -> float:

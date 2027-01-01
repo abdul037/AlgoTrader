@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
@@ -8,13 +11,22 @@ from app.live_signal_schema import MarketQuote
 from tests.conftest import make_settings
 
 
-class FlakyHistoryService:
-    def __init__(self) -> None:
-        self.calls = 0
+class FakeAlpaca:
+    """Daily bars and, with ``quotes``, a live quote; the first ``fails`` bar requests fail."""
 
-    def load_yfinance(self, symbol: str, *, period: str, interval: str, auto_adjust: bool = False):
+    def __init__(self, *, fails: int = 0, quotes: bool = False) -> None:
+        self.calls = 0
+        self.fails = fails
+        self.quotes = quotes
+
+    def get_quote(self, symbol: str) -> MarketQuote:
+        if not self.quotes:
+            raise RuntimeError("no quote")
+        return MarketQuote(symbol=symbol, bid=100.4, ask=100.6, last_execution=100.5, source="alpaca")
+
+    def get_bars(self, symbol: str, *, timeframe: str, start, end, **kwargs):
         self.calls += 1
-        if self.calls == 1:
+        if self.calls <= self.fails:
             raise RuntimeError("temporary provider outage")
         timestamps = pd.date_range("2026-01-01", periods=30, freq="1D", tz="UTC")
         return pd.DataFrame(
@@ -25,25 +37,6 @@ class FlakyHistoryService:
                 "low": [99.0] * 30,
                 "close": [100.5] * 30,
                 "volume": [1_000_000] * 30,
-            }
-        )
-
-
-class FiveMinuteHistoryService:
-    def __init__(self) -> None:
-        self.calls: list[tuple[str, str]] = []
-
-    def load_yfinance(self, symbol: str, *, period: str, interval: str, auto_adjust: bool = False):
-        self.calls.append((period, interval))
-        timestamps = pd.date_range("2026-01-01 14:30", periods=12, freq="5min", tz="UTC")
-        return pd.DataFrame(
-            {
-                "timestamp": timestamps,
-                "open": [100.0 + index for index in range(12)],
-                "high": [101.0 + index for index in range(12)],
-                "low": [99.0 + index for index in range(12)],
-                "close": [100.5 + index for index in range(12)],
-                "volume": [1_000 + index for index in range(12)],
             }
         )
 
@@ -84,34 +77,18 @@ class FakeEtoroClient:
         }
 
 
-class DailyHistoryService:
-    def __init__(self) -> None:
-        self.calls = 0
-
-    def load_yfinance(self, symbol: str, *, period: str, interval: str, auto_adjust: bool = False):
-        self.calls += 1
-        timestamps = pd.date_range("2026-01-01", periods=30, freq="1D", tz="UTC")
-        return pd.DataFrame(
-            {
-                "timestamp": timestamps,
-                "open": [100.0] * 30,
-                "high": [101.0] * 30,
-                "low": [99.0] * 30,
-                "close": [100.5] * 30,
-                "volume": [1_000_000] * 30,
-            }
-        )
-
-
-def _yfinance_engine(tmp_path, history) -> MarketDataEngine:
+def _engine(tmp_path, *, alpaca=None, etoro=None, primary="alpaca", fallback="none", **settings) -> MarketDataEngine:
     return MarketDataEngine(
         make_settings(
             tmp_path,
-            primary_market_data_provider="yfinance",
-            fallback_market_data_provider="none",
+            primary_market_data_provider=primary,
+            fallback_market_data_provider=fallback,
+            market_data_retry_backoff_seconds=0,
             market_data_cache_dir=str(tmp_path / "cache"),
+            **settings,
         ),
-        history_service=history,
+        alpaca_provider=alpaca,
+        etoro_client=etoro,
     )
 
 
@@ -119,109 +96,95 @@ def test_market_data_engine_write_cache_false_reads_the_cache_but_never_stores(t
     """Shadow readers (review 10-19): a fresh cached frame is still served, a fetched one is
     never stored (it would be a live scan's input); every other caller stores as before."""
 
-    history = DailyHistoryService()
-    engine = _yfinance_engine(tmp_path, history)
-    cached = tmp_path / "cache" / "yfinance" / "1d" / "NVDA.csv"
+    alpaca = FakeAlpaca()
+    engine = _engine(tmp_path, alpaca=alpaca)
+    cached = tmp_path / "cache" / "alpaca" / "1d" / "NVDA.csv"
 
     engine.get_history("NVDA", timeframe="1d", bars=20, write_cache=False)
-    assert history.calls == 1 and not cached.exists()
+    assert alpaca.calls == 1 and not cached.exists()
     engine.get_history("NVDA", timeframe="1d", bars=20)  # the default: fetched and stored
-    assert history.calls == 2 and cached.exists()
+    assert alpaca.calls == 2 and cached.exists()
     frame = engine.get_history("NVDA", timeframe="1d", bars=20, write_cache=False)
-    assert history.calls == 2 and frame.attrs["from_cache"] is True
+    assert alpaca.calls == 2 and frame.attrs["from_cache"] is True
 
 
 def test_market_data_engine_quote_from_history_honours_write_cache(tmp_path) -> None:
-    history = DailyHistoryService()
-    engine = _yfinance_engine(tmp_path, history)
-    cached = tmp_path / "cache" / "yfinance" / "1d" / "NVDA.csv"
+    alpaca = FakeAlpaca()
+    engine = _engine(tmp_path, alpaca=alpaca)
+    cached = tmp_path / "cache" / "alpaca" / "1d" / "NVDA.csv"
 
     quote = engine.get_quote("NVDA", timeframe="1d", force_refresh=True, write_cache=False)
-    assert quote.quote_derived_from_history and history.calls == 1 and not cached.exists()
+    assert quote.quote_derived_from_history and alpaca.calls == 1 and not cached.exists()
     engine.get_quote("NVDA", timeframe="1d", force_refresh=True)
-    assert history.calls == 2 and cached.exists()
+    assert alpaca.calls == 2 and cached.exists()
 
 
 def test_market_data_engine_retries_transient_provider_failure(tmp_path) -> None:
-    history = FlakyHistoryService()
-    engine = MarketDataEngine(
-        make_settings(
-            tmp_path,
-            primary_market_data_provider="yfinance",
-            fallback_market_data_provider="none",
-            market_data_retry_attempts=2,
-            market_data_retry_backoff_seconds=0,
-            market_data_cache_dir=str(tmp_path / "cache"),
-        ),
-        history_service=history,
-    )
+    alpaca = FakeAlpaca(fails=1)
+    engine = _engine(tmp_path, alpaca=alpaca, market_data_retry_attempts=2)
 
     frame = engine.get_history("NVDA", timeframe="1d", bars=20, force_refresh=True)
 
-    assert history.calls == 2
+    assert alpaca.calls == 2
     assert len(frame) == 20
-    assert frame.attrs["provider"] == "yfinance"
+    assert frame.attrs["provider"] == "alpaca"
 
 
-def test_market_data_engine_resamples_10m_from_5m_yfinance(tmp_path) -> None:
-    history = FiveMinuteHistoryService()
-    engine = MarketDataEngine(
-        make_settings(
-            tmp_path,
-            primary_market_data_provider="yfinance",
-            fallback_market_data_provider="none",
-            market_data_cache_dir=str(tmp_path / "cache"),
-        ),
-        history_service=history,
-    )
+@pytest.mark.parametrize("fallback", ["yfinance", "Yahoo", "none", ""])
+def test_yahoo_is_never_a_source_whatever_the_settings_say(tmp_path, fallback) -> None:
+    """Taken out 2027-01-01. Railway still names it as the fallback: that is ignored."""
 
-    frame = engine.get_history("NVDA", timeframe="10m", bars=20, force_refresh=True)
+    down = FakeAlpaca(fails=99)
+    engine = _engine(tmp_path, alpaca=down, fallback=fallback, market_data_retry_attempts=1)
+    assert engine._provider_order("1d", "alpaca") == ["alpaca"]
+    for timeframe in ("1d", "5m", "1w"):
+        with pytest.raises(RuntimeError, match="Errors: alpaca: temporary provider outage$"):
+            engine.get_history("NVDA", timeframe=timeframe, bars=20, force_refresh=True)
+    with pytest.raises(RuntimeError, match="Failed to load history"):  # no price: no invented quote
+        engine.get_quote("NVDA", timeframe="1d", provider="alpaca", force_refresh=True)
+    for name in ("yfinance", "yahoo"):  # asked for by name, e.g. in a manual backtest request
+        with pytest.raises(RuntimeError, match="Not a price source"):
+            engine.get_history("NVDA", timeframe="1d", bars=20, provider=name)
+    auto = _engine(tmp_path, primary="auto", fallback=fallback)  # no keys, no client
+    assert auto._resolve_provider("1d", None) == auto._resolve_quote_provider(None) == "alpaca"
+    with pytest.raises(RuntimeError, match="credentials are not configured"):
+        auto.get_history("NVDA", timeframe="1d", bars=20)
 
-    assert history.calls == [("30d", "5m")]
-    assert len(frame) == 7
-    assert frame.iloc[0]["open"] == 100.0
-    assert frame.iloc[0]["close"] == 100.5
-    assert frame.iloc[1]["open"] == 101.0
-    assert frame.iloc[1]["close"] == 102.5
-    assert frame.iloc[1]["volume"] == 2_003
+
+def test_nothing_in_the_bot_imports_or_asks_yahoo() -> None:
+    root = Path(__file__).resolve().parents[1]
+    for path in (root / "app").rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        assert not re.search(r"^\s*(import|from)\s+yfinance", text, flags=re.M), path
+        assert "finance.yahoo" not in text, path
+    for name in ("requirements.txt", "pyproject.toml"):
+        assert "yfinance" not in (root / name).read_text(encoding="utf-8"), name
+
+
+def test_a_weekly_history_comes_from_alpaca(tmp_path) -> None:
+    """Until 2027-01-01 Alpaca had none here and every weekly bar was Yahoo's; the daily
+    strategies' score reads the weekly trend (app/intelligence/market_regime.py)."""
+
+    alpaca = FakeAlpaca()
+    frame = _engine(tmp_path, alpaca=alpaca).get_history("NVDA", timeframe="1w", bars=20)
+    assert alpaca.calls == 1 and frame.attrs["provider"] == "alpaca" and frame.attrs["used_fallback"] is False
 
 
 def test_market_data_engine_auto_prefers_etoro_intraday_history(tmp_path) -> None:
-    etoro = FakeEtoroClient()
-    history = FiveMinuteHistoryService()
-    engine = MarketDataEngine(
-        make_settings(
-            tmp_path,
-            primary_market_data_provider="auto",
-            fallback_market_data_provider="yfinance",
-            market_data_retry_attempts=1,
-            market_data_cache_dir=str(tmp_path / "cache"),
-        ),
-        etoro_client=etoro,
-        history_service=history,
-    )
+    etoro, alpaca = FakeEtoroClient(), FakeAlpaca()
+    engine = _engine(tmp_path, alpaca=alpaca, etoro=etoro, primary="auto", fallback="alpaca", market_data_retry_attempts=1)
 
     frame = engine.get_history("NVDA", timeframe="5m", bars=20, force_refresh=True)
 
     assert etoro.candle_calls == [("NVDA", "FiveMinutes", 50)]
-    assert history.calls == []
+    assert alpaca.calls == 0
     assert frame.attrs["provider"] == "etoro"
     assert frame.attrs["used_fallback"] is False
 
 
 def test_market_data_engine_supports_weekly_etoro_history(tmp_path) -> None:
     etoro = FakeEtoroClient()
-    engine = MarketDataEngine(
-        make_settings(
-            tmp_path,
-            primary_market_data_provider="auto",
-            fallback_market_data_provider="yfinance",
-            market_data_retry_attempts=1,
-            market_data_cache_dir=str(tmp_path / "cache"),
-        ),
-        etoro_client=etoro,
-        history_service=FiveMinuteHistoryService(),
-    )
+    engine = _engine(tmp_path, etoro=etoro, primary="auto", market_data_retry_attempts=1)
 
     frame = engine.get_history("NVDA", timeframe="weekly", bars=20, force_refresh=True)
 
@@ -229,64 +192,21 @@ def test_market_data_engine_supports_weekly_etoro_history(tmp_path) -> None:
     assert frame.attrs["provider"] == "etoro"
 
 
-def test_market_data_engine_weekly_yfinance_fallback(tmp_path) -> None:
-    etoro = FakeEtoroClient(fail_history=True)
-    history = FiveMinuteHistoryService()
-    engine = MarketDataEngine(
-        make_settings(
-            tmp_path,
-            primary_market_data_provider="auto",
-            fallback_market_data_provider="yfinance",
-            market_data_retry_attempts=1,
-            market_data_cache_dir=str(tmp_path / "cache"),
-        ),
-        etoro_client=etoro,
-        history_service=history,
-    )
-
-    frame = engine.get_history("NVDA", timeframe="1w", bars=20, force_refresh=True)
-
-    assert etoro.candle_calls == [("NVDA", "OneWeek", 50)]
-    assert history.calls == [("10y", "1wk")]
-    assert frame.attrs["provider"] == "yfinance"
-    assert frame.attrs["used_fallback"] is True
-
-
-def test_market_data_engine_falls_back_to_yfinance_when_etoro_history_fails(tmp_path) -> None:
-    etoro = FakeEtoroClient(fail_history=True)
-    history = FiveMinuteHistoryService()
-    engine = MarketDataEngine(
-        make_settings(
-            tmp_path,
-            primary_market_data_provider="auto",
-            fallback_market_data_provider="yfinance",
-            market_data_retry_attempts=1,
-            market_data_cache_dir=str(tmp_path / "cache"),
-        ),
-        etoro_client=etoro,
-        history_service=history,
-    )
+def test_market_data_engine_falls_back_to_alpaca_when_etoro_history_fails(tmp_path) -> None:
+    etoro, alpaca = FakeEtoroClient(fail_history=True), FakeAlpaca()
+    engine = _engine(tmp_path, alpaca=alpaca, etoro=etoro, primary="auto", fallback="alpaca", market_data_retry_attempts=1)
 
     frame = engine.get_history("NVDA", timeframe="5m", bars=20, force_refresh=True)
 
     assert etoro.candle_calls == [("NVDA", "FiveMinutes", 50)]
-    assert history.calls == [("30d", "5m")]
-    assert frame.attrs["provider"] == "yfinance"
+    assert alpaca.calls == 1
+    assert frame.attrs["provider"] == "alpaca"
     assert frame.attrs["used_fallback"] is True
 
 
 def test_market_data_engine_auto_uses_etoro_live_quote_for_intraday(tmp_path) -> None:
     etoro = FakeEtoroClient()
-    engine = MarketDataEngine(
-        make_settings(
-            tmp_path,
-            primary_market_data_provider="auto",
-            fallback_market_data_provider="yfinance",
-            market_data_cache_dir=str(tmp_path / "cache"),
-        ),
-        etoro_client=etoro,
-        history_service=FiveMinuteHistoryService(),
-    )
+    engine = _engine(tmp_path, etoro=etoro, primary="auto")
 
     quote = engine.get_quote("NVDA", timeframe="1m", force_refresh=True)
 
@@ -296,48 +216,19 @@ def test_market_data_engine_auto_uses_etoro_live_quote_for_intraday(tmp_path) ->
 
 
 def test_market_data_engine_rejects_unsupported_timeframe(tmp_path) -> None:
-    engine = MarketDataEngine(
-        make_settings(tmp_path, market_data_cache_dir=str(tmp_path / "cache")),
-        etoro_client=FakeEtoroClient(),
-        history_service=FiveMinuteHistoryService(),
-    )
+    engine = _engine(tmp_path, etoro=FakeEtoroClient())
 
     with pytest.raises(ValueError, match="Unsupported timeframe"):
         engine.get_history("NVDA", timeframe="2m", bars=20, force_refresh=True)
 
 
 def test_market_data_engine_auto_prefers_alpaca_when_credentials_present(tmp_path) -> None:
-    engine = MarketDataEngine(
-        make_settings(
-            tmp_path,
-            primary_market_data_provider="auto",
-            fallback_market_data_provider="none",
-            alpaca_api_key="PKtestkey",
-            alpaca_secret_key="secrettestkey",
-            market_data_cache_dir=str(tmp_path / "cache"),
-        ),
-        etoro_client=None,
-        history_service=FiveMinuteHistoryService(),
-    )
+    keys = {"alpaca_api_key": "PKtestkey", "alpaca_secret_key": "secrettestkey"}
+    engine = _engine(tmp_path, alpaca=FakeAlpaca(quotes=True), primary="auto", fallback="yfinance", **keys)
 
-    # 'auto' must not default scans to Yahoo when the broker's data API is
-    # available -- yfinance stalls from cloud IPs and hangs the scheduler tick.
     assert engine._resolve_provider("1d", None) == "alpaca"
-
-
-def test_market_data_engine_auto_stays_yfinance_without_alpaca_credentials(tmp_path) -> None:
-    engine = MarketDataEngine(
-        make_settings(
-            tmp_path,
-            primary_market_data_provider="auto",
-            fallback_market_data_provider="none",
-            market_data_cache_dir=str(tmp_path / "cache"),
-        ),
-        etoro_client=None,
-        history_service=FiveMinuteHistoryService(),
-    )
-
-    assert engine._resolve_provider("1d", None) == "yfinance"
+    quote = engine.get_quote("NVDA")  # a direct quote, not one derived from history
+    assert quote.source == "alpaca" and quote.quote_derived_from_history is False
 
 
 def test_only_the_backtest_fetch_counts_sessions_and_live_windows_are_unchanged() -> None:

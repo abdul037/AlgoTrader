@@ -232,7 +232,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   <section>
     <h2>Sentiment now: the stocks we hold</h2>
-    <div class="notice" id="mood"><span class="muted">The market mood the bot reads before each US open appears here.</span></div>
     <div class="table-wrap">
       <table class="cc">
         <thead><tr><th>Stock</th><th>News, last 3 days</th><th>eToro crowd, last 24 h</th><th class="hide-sm">Updated</th></tr></thead>
@@ -415,9 +414,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     "from (select * from run_logs where event_type='etoro_live_mirror_blocked' and payload_json like '{%' and payload_json not like '%NaN%' order by created_at desc limit 20) b), " +
     "'spy', (select case when state_value like '{%' and state_value not like '%NaN%' and state_value not like '%Infinity%' then state_value::jsonb end from runtime_state where state_key='benchmark:spy_daily'), " +
     "'sentiment_now', (select case when state_value like '{%' and state_value not like '%NaN%' and state_value not like '%Infinity%' then state_value::jsonb end from runtime_state where state_key='sentiment:open'), " +
-    "'panel', (select jsonb_build_object('session_date', v->'session_date', 'regime', v->'regime', 'panel', v->'panel', 'events', v->'economic_events'->'events') " +
-    "from (select case when state_value like '{%' and state_value not like '%NaN%' and state_value not like '%Infinity%' then state_value::jsonb end as v " +
-    "from runtime_state where state_key like 'premarket:market_panel:%' order by state_key desc limit 1) w), " +
     "'news_research', json_build_object('summary', (select case when state_value like '{%' and state_value not like '%NaN%' and state_value not like '%Infinity%' then state_value::jsonb end " +
     "from runtime_state where state_key='sentiment:backtest:summary'), " +
     "'scored', (select (select count(*) from jsonb_object_keys(state_value::jsonb)) from runtime_state where state_key='sentiment:backtest:scores' and state_value like '{%' and state_value not like '%NaN%'), " +
@@ -795,36 +791,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   }
 
   const pctTxt = (v) => v == null ? "—" : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}%`;
-
-  function renderMood(p) {
-    const box = $("mood");
-    box.replaceChildren();
-    if (!p || !p.session_date) {
-      box.append(el("span", { class: "muted", text: "No market reading yet. The bot reads the market before each US open." }));
-      return;
-    }
-    const regime = p.regime || {}, panel = p.panel || {}, parts = regime.components || {};
-    const labels = { neutral: ["info", "Neutral"], risk_off: ["bad", "Risk off"], rates_shock: ["bad", "Rates shock"], chips_weak: ["wait", "Chips weak"], unknown: ["off", "Unknown"] };
-    const [kind, text] = labels[regime.label] || ["off", words(regime.label) || "—"];
-    const flags = [
-      ["asia_selloff", "Asia sold off"], ["futures_down", "Nasdaq futures down"], ["bonds_bid", "Bonds bid (money seeking safety)"],
-      ["chips_lag", "Chip stocks lagging"], ["rates_shock", "Rates jumped"],
-    ].filter(([k]) => parts[k]).map(([, t]) => pill("wait", t));
-    const asia = panel.asia || {}, y = panel.us_10y_yield || {}, chips = panel.chips_vs_staples || {};
-    const readings = [
-      `Nasdaq futures ${pctTxt(num((panel.nasdaq_100_futures || {}).change_pct))}`,
-      `Korea ${pctTxt(num((asia.kospi || {}).change_pct))}`,
-      `Japan ${pctTxt(num((asia.nikkei || {}).change_pct))}`,
-      `US 10-year ${num(y.level_pct) == null ? "—" : num(y.level_pct).toFixed(2) + "%"} (${num(y.change_5d_bp) == null ? "—" : (num(y.change_5d_bp) >= 0 ? "+" : "−") + Math.abs(num(y.change_5d_bp)).toFixed(1) + " bp"} in 5 days)`,
-      `Oil ${price(num((panel.wti_oil || {}).last))} (${pctTxt(num((panel.wti_oil || {}).change_pct))})`,
-      `Chips vs staples ${num(chips.relative_5d_pp) == null ? "—" : (num(chips.relative_5d_pp) >= 0 ? "+" : "−") + Math.abs(num(chips.relative_5d_pp)).toFixed(1) + " pts"} in 5 days, ${num(chips.relative_20d_pp) == null ? "—" : (num(chips.relative_20d_pp) >= 0 ? "+" : "−") + Math.abs(num(chips.relative_20d_pp)).toFixed(1) + " pts"} in 20`,
-    ];
-    const events = Array.isArray(p.events) ? p.events.map((e) => (e && (e.kind || e.name)) || String(e)).filter(Boolean) : [];
-    box.append(
-      el("div", { class: "pm-head" }, el("strong", { text: `Market mood before the open, ${sessionDay(p.session_date)}` }), pill(kind, text), ...flags),
-      el("div", { class: "small", text: readings.join(" · ") }),
-      el("div", { class: "muted small", text: (events.length ? `Economic events that day: ${events.join(", ")}. ` : "") + "Recorded only: the 1 Nov study found that market-mood filters removed trades that earned more than the ones they kept." }));
-  }
 
   function renderSentimentNow(d) {
     const body = $("sentnow");
@@ -1214,7 +1180,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   ];
   const STATUS_WAITING = [
     "Telegram alerts: set TELEGRAM_ENABLED=true, the bot token and the chat ID in Railway.",
-    "Real-money leverage up to 5x and real-money short selling: agreed in November, only for a strategy with 30 closed practice trades in profit. None has them yet.",
+    "Real-money leverage up to 5x and real-money short selling: one strategy must take three steps in order. It passes a test on past prices after eToro's costs, then it is ahead over at least 30 closed practice trades, then you say yes before its first real trade (your rule of 29 Dec). None has passed the first step yet.",
     "Not approved: a higher risk per trade.",
   ];
 
@@ -1363,11 +1329,11 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     const closed = rows.reduce((n, r) => n + (num(r.trades) || 0), 0), proven = rows.filter((r) => (r.proven_leverages || []).length);
     summary.replaceChildren(el("span", {},
       el("strong", { text: `Exploration positions open: ${num(d.exploration_open) ?? 0}. Closed: ${closed}, across ${rows.length} strategy and timeframe pairs. ` }),
-      proven.length ? `Meeting the provisional rule at some leverage: ${proven.length}.` : `None meets the provisional rule yet (${rule.min_closed_trades || 30} closed exploration trades with a positive total and a positive average R at that leverage).`,
+      proven.length ? `Past the practice step at some leverage: ${proven.length}.` : `None is past the practice step yet (${rule.min_closed_trades || 30} closed exploration trades with a positive total and a positive average R at that leverage).`,
       ` Updated ${x.computed_at ? dubai(x.computed_at) : "—"}.`));
     fill($("explore"), rows, true, "Strategies appear here after their first closed exploration trade.");
     fill($("explore-others"), others, false, "No other closed paper trades read yet.");
-    $("explore-note").textContent = `Each cell: total result after costs, then the average R per trade, the win rate and how many trades a forced close would have wiped out. eToro's fees: ${num(cost.commission_pct_each_way) ?? 0.15}% to open and to close, and ${num(cost.financing_daily_pct) ?? 0.0288}% a night on the leveraged amount of a trade that bets on a rise (a Friday night counts ${num(cost.weekend_multiplier) ?? 3}), none at 1x. The worst price comes from the bot's minute-by-minute paper prices, so a quick dip between two readings can be missed; "approximate" counts trades without readings for the whole hold. The rule is provisional until you confirm it. Display only: nothing trades on this table.`;
+    $("explore-note").textContent = `Each cell: total result after costs, then the average R per trade, the win rate and how many trades a forced close would have wiped out. eToro's fees: ${num(cost.commission_pct_each_way) ?? 0.15}% to open and to close, and ${num(cost.financing_daily_pct) ?? 0.0288}% a night on the leveraged amount of a trade that bets on a rise (a Friday night counts ${num(cost.weekend_multiplier) ?? 3}), none at 1x. The worst price comes from the bot's minute-by-minute paper prices, so a quick dip between two readings can be missed; "approximate" counts trades without readings for the whole hold. The practice step is the second of three: before it a strategy must pass a test on past prices, and after it you say yes before the first real trade (your rule of 29 Dec). Display only: nothing trades on this table.`;
   }
 
   function renderClosed(d, trades) {
@@ -1417,7 +1383,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     renderExploration(d);
     renderSkipped(d);
     renderSentiment(d);
-    renderMood(d.panel);
     renderSentimentNow(d);
     renderNewsResearch(d.news_research);
     $("trades").replaceChildren(...(trades.length ? trades.map(tradeCard) : [el("div", { class: "notice muted", text: "No live trades yet. The first mirrored entry appears here." })]));

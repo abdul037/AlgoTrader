@@ -796,7 +796,7 @@ MIN_MINUTE_BAR_FOLDS = 2
 def _minute_row_skip(timeframe: str, history: Any, folds: int) -> str | None:
     """Why a 1m/5m/10m/15m OOS row must not be written (None: write it). The row replaces the
     symbol's last one in the pooled verdict, so it must stand for the full plan: a frame from a
-    fallback provider (yfinance serves 30-60 days) would be saved under the requested
+    fallback provider (Yahoo served 30-60 days) would be saved under the requested
     provider's path, and fewer than ``MIN_MINUTE_BAR_FOLDS`` folds is a data gap, not evidence."""
 
     if not is_minute_bar(timeframe):

@@ -1,13 +1,17 @@
 """Market panel for the pre-market deep scan -- SHADOW ONLY (operator-approved 2026-10-18).
 
+NOT RUNNING SINCE 2027-01-01: every reading came from Yahoo, which the operator had taken out (its
+site asks automated readers to stay away), and no free source has the Asian, futures and yield
+series. Without a ``provider`` a tick does nothing; the stored panels and the ledger's labels can
+still be read. What follows describes it as it ran.
+
 Post-mortem item 8: the pre-market scan carried no market context (no rates, oil, sector trend
 or calendar) while AI and chip stocks turned from 6 Oct. Once per New York date this records,
-from Yahoo Finance (yfinance, already a dependency), one daily history per symbol:
+from Yahoo Finance, one daily history per symbol:
 
 * overnight Asia: Kospi ``^KS11`` and Nikkei ``^N225``, the last session's % change (today's,
   closed by 02:30 New York time: Yahoo's daily bar for it has no close yet, so its close is
-  Yahoo's quote of that session; with neither, the symbol is missing, see
-  ``yahoo_daily_closes``);
+  Yahoo's quote of that session; with neither, the symbol is missing);
 * Nasdaq-100 futures ``NQ=F``: the latest price against the prior daily close (about the
   settle; Yahoo's quotes are delayed ~10 min);
 * US 10-year yield ``^TNX``: the level and the 1- and 5-session changes in bp, on completed
@@ -86,7 +90,7 @@ PANEL_KEY = "premarket:market_panel:{date}"
 SCAN_DONE_KEY = "workflow:last_premarket_scan_at"  # set once today's deep scan is final
 SCHEMA_VERSION = 1
 EVENT = "premarket_market_panel_completed"
-SOURCE = "yfinance"
+SOURCE = "yfinance"  # of every panel recorded so far; a new source brings its own name
 # symbol -> how it is read: "session" (latest vs prior close), "yield", "fund" (completed bars)
 SYMBOLS = {
     "^KS11": "session",
@@ -97,7 +101,6 @@ SYMBOLS = {
     "SMH": "fund",
     "XLP": "fund",
 }
-HISTORY_PERIOD = "3mo"  # >= 21 completed sessions for the 20-session returns
 FETCH_TIMEOUT_SECONDS = 8.0  # one symbol's fetch; a slower answer is a missing symbol
 RUN_SECONDS = 30.0  # per tick at most; the rest on the next tick
 WINDOW_ENDS = (9, 30)  # never runs into the session (nor past the market-open scan)
@@ -131,63 +134,6 @@ def enabled(settings: Any) -> bool:
     )
 
 
-def yahoo_daily_closes(symbol: str) -> list[tuple[str, float]]:
-    """(session date, close) of Yahoo's daily bars, oldest first (network; the caller bounds the
-    time). Dates are the exchange's own (Seoul, Tokyo, New York, Chicago); closes are adjusted
-    for dividends, so a fund's ex-dividend day is not read as a drop.
-
-    Yahoo's daily bar can stay without a close for the rest of its day: on 19 Oct 2026 at noon
-    in New York, nine hours after both had closed, Kospi's and Nikkei's bars for that date had
-    none (yfinance 0.2.66 kept Kospi's with an empty close and dropped Nikkei's, which reports
-    no volume, unless ``keepna``). The same response carries the regular-market quote (that
-    day, each index's closing print), so the session the quote is dated in the exchange's zone
-    takes it as its close: it fills an empty last close or adds a session the bars left out,
-    and never replaces a close Yahoo has. Without such a quote the empty close stays, and
-    ``read_rows`` records the session as missing rather than reading the one before."""
-
-    import yfinance as yf
-
-    ticker = yf.Ticker(symbol)
-    frame = ticker.history(period=HISTORY_PERIOD, interval="1d", auto_adjust=True, keepna=True)
-    if frame is None or len(frame) == 0 or "Close" not in frame:
-        return []
-    rows = [
-        (stamp.date().isoformat(), math.nan if _number(close) is None else float(close))
-        for stamp, close in zip(frame.index, frame["Close"], strict=True)
-    ]
-    quote = _session_quote(ticker, getattr(frame.index, "tz", None))
-    if quote is not None:
-        if quote[0] == rows[-1][0] and _number(rows[-1][1]) is None:
-            rows[-1] = quote
-        elif quote[0] > rows[-1][0]:
-            rows.append(quote)
-    return rows
-
-
-def _session_quote(ticker: Any, zone: Any) -> tuple[str, float] | None:
-    """(session date, price) of the regular-market quote in the chart response ``history`` has
-    just read, dated in the exchange's ``zone``; None when it is not there. It reads the
-    metadata already fetched: the public ``history_metadata`` would send a request of its own
-    for the trading hours a daily chart does not carry."""
-
-    meta = getattr(getattr(ticker, "_price_history", None), "_history_metadata", None)
-    price = _number(meta.get("regularMarketPrice")) if isinstance(meta, dict) else None
-    if zone is None or price is None or price <= 0:
-        return None
-    stamp = meta.get("regularMarketTime")
-    seconds = None if isinstance(stamp, datetime) else _number(stamp)  # Yahoo sends epoch s
-    try:
-        if isinstance(stamp, datetime) and stamp.tzinfo is not None:  # yfinance's formatted one
-            moment = stamp.astimezone(zone)
-        elif seconds is not None:
-            moment = datetime.fromtimestamp(seconds, tz=zone)
-        else:
-            return None
-    except (TypeError, ValueError, OverflowError, OSError):
-        return None
-    return moment.date().isoformat(), price
-
-
 def run_market_panel(
     service: Any,
     *,
@@ -196,7 +142,8 @@ def run_market_panel(
     clock: Any = time.monotonic,
     provider: Any = None,
 ) -> dict[str, Any] | None:
-    """One tick of the panel, last in a cadence tick. None when nothing was done.
+    """One tick of the panel, last in a cadence tick. None when nothing was done, as always
+    without a ``provider(symbol) -> [(session date, close), ...]`` (none since 2027-01-01).
 
     Never raises: a failure is logged once a day and the scheduler carries on."""
 
@@ -217,7 +164,7 @@ def _tick(service: Any, started_at: float, deferred: list, clock: Any, provider:
     from app.workflow.schedule import parse_time
 
     settings = service.settings
-    if not enabled(settings):
+    if provider is None or not enabled(settings):
         return None
     zone = _zone(settings)
     now = utc_now().astimezone(zone)
@@ -255,11 +202,10 @@ def _tick(service: Any, started_at: float, deferred: list, clock: Any, provider:
     for symbol, result in memory["symbols"].items():  # a failed save never costs a refetch
         record["symbols"].setdefault(symbol, result)
     record["ticks"] = int(record.get("ticks") or 0) + 1
-    fetch = provider or yahoo_daily_closes
     for symbol in [s for s in SYMBOLS if s not in record["symbols"]]:
         if stop_at - clock() < FETCH_TIMEOUT_SECONDS:
             break  # every fetch gets its full timeout: the rest on the next tick
-        result = _fetch_one(fetch, symbol, now.date(), clock)
+        result = _fetch_one(provider, symbol, now.date(), clock)
         record["symbols"][symbol] = memory["symbols"][symbol] = result
     _refresh(record)
     finished = all(symbol in record["symbols"] for symbol in SYMBOLS)
@@ -573,8 +519,8 @@ def _resumable(record: dict[str, Any], day: str) -> bool:
 
 
 def _bounded(fn: Any, timeout: float) -> Any:
-    """``fn()`` on a daemon thread; TimeoutError if it overruns (the thread is abandoned, as
-    ``yfinance_loader._call_with_timeout`` does, so a stalled socket never holds the tick)."""
+    """``fn()`` on a daemon thread; TimeoutError if it overruns (the thread is abandoned, so a
+    stalled socket never holds the tick)."""
 
     box: dict[str, Any] = {}
 

@@ -1,11 +1,17 @@
 """Earnings dates for the event-risk shadow check (operator-approved 2026-10-18 -- SHADOW ONLY).
 
+NO SOURCE SINCE 2027-01-01: the dates came from Yahoo, which the operator had taken out (its site
+asks automated readers to stay away). Until another source is passed as ``provider`` nothing is
+fetched, the stored dates age out as stale, and what reads them says so: the shadow flags nothing,
+and the real-money trial (app/broker/etoro_live_trial.py) refuses every single stock, as it does
+whenever a date is unknown. What follows is how a source is used.
+
 No earnings source was wired before this (``PEADStrategy.set_earnings_provider`` is still never
 called; this module does not call it either). Once a day, OFF-HOURS, the 30-min phase-gates
-maintenance step asks Yahoo Finance (yfinance, already a dependency) for the earnings dates of
+maintenance step asks the source for the earnings dates of
 every universe equity: at most one fetch per symbol per New York day (a failed fetch counts),
 each on a daemon thread with its own timeout, the run bounded by a small budget and stopped by
-a few failures in a row (Yahoo throttles cloud IPs; the next run tries the rest). Crypto and
+a few failures in a row (the next run tries the rest). Crypto and
 ETFs are never fetched: they report no earnings. While crypto trades no tick is off-hours (its
 scan places orders around the clock, inside the same tick budget as maintenance), so the refresh
 never runs then, as the short shadow ledger and the short research pass; the cached dates age
@@ -15,12 +21,9 @@ The dates are stored in ``runtime_state['event_risk:earnings']`` and kept in mem
 proposal path reads the memory copy only (``cached_snapshot``): no network, no database. A
 fetch that fails keeps the symbol's previous dates, and a listed date that passes becomes the
 symbol's ``last`` report, so a report between a signal bar and its entry is still seen after
-Yahoo has moved on to the next quarter.
+the source has moved on to the next quarter.
 
-Yahoo's ``calendarEvents`` gives the next report (two dates while it is unconfirmed: the report
-falls in that range), or for a few days after a report the one just made. Dates only, no time of
-day; yfinance converts the timestamps in the server's zone (UTC on Railway), so an evening
-report can read a day late.
+Dates only, no time of day. Two dates for one report: it is unconfirmed and falls in that range.
 """
 
 from __future__ import annotations
@@ -37,7 +40,7 @@ from app.utils.time import utc_now
 CACHE_KEY = "event_risk:earnings"
 FETCH_TIMEOUT_SECONDS = 8.0  # one symbol's fetch; a slower answer is a failure
 RUN_SECONDS = 30.0  # per maintenance run; a fetch starts only with its full timeout left
-FAILURE_STREAK = 3  # failures in a row: Yahoo is throttling or down, the rest on the next run
+FAILURE_STREAK = 3  # failures in a row: the source is down, the rest on the next run
 KEEP_DAYS = 30  # a symbol out of the universe and unchecked this long is dropped
 WARM_RETRY_SECONDS = 300.0  # a failed load of the stored copy is retried this often
 # Funds report no earnings: never fetched (index, sector, bond, commodity, leveraged).
@@ -54,15 +57,6 @@ NON_EQUITY = frozenset(
 
 _LOCK = threading.Lock()
 _MEMORY: dict[str, Any] = {"snapshot": None, "tried_at": None}
-
-
-def yahoo_earnings_dates(symbol: str) -> list[str]:
-    """The earnings dates Yahoo lists for ``symbol`` (network; the caller bounds the time)."""
-
-    import yfinance as yf
-
-    calendar = yf.Ticker(str(symbol).upper().replace(".", "-")).calendar  # BRK.B -> BRK-B
-    return iso_dates(calendar.get("Earnings Date") if isinstance(calendar, dict) else None)
 
 
 def iso_dates(raw: Any) -> list[str]:
@@ -146,9 +140,9 @@ def refresh_earnings_cache(
 ) -> dict[str, Any] | None:
     """Off-hours, once a day: fetch the universe equities not yet checked today.
 
-    None when nothing was due: the switch off, crypto trading on, the session hours, or (no
-    database call) the memory copy shows the New York day done.
-    ``provider(symbol) -> dates`` defaults to Yahoo. Raises only if the stored copy cannot be
+    None when nothing was due: no source (``provider``; none since 2027-01-01), the switch off,
+    crypto trading on, the session hours, or (no database call) the memory copy shows the New
+    York day done. ``provider(symbol) -> dates``. Raises only if the stored copy cannot be
     read or written (the maintenance step records it); a fetch failure never raises."""
 
     from app.universe import resolve_universe
@@ -156,7 +150,7 @@ def refresh_earnings_cache(
     from app.workflow.shadow_ledger import _short_quiet as session_hours  # weekdays 08:00-16:30 NY
 
     settings = service.settings
-    if not enabled(settings):
+    if provider is None or not enabled(settings):
         return None
     if bool(getattr(settings, "crypto_trading_enabled", False)):
         return None  # crypto trades around the clock: no tick is off-hours then
@@ -175,7 +169,6 @@ def refresh_earnings_cache(
     cache = json.loads(json.dumps(cache))  # the published copy is never changed in place
     records: dict[str, dict[str, Any]] = cache.setdefault("symbols", {})
     universe = list(dict.fromkeys(str(s).upper() for s in resolve_universe(settings)))
-    fetch = provider or yahoo_earnings_dates
     deadline = started + budget_seconds
     fetched, failed, funds, streak, stopped = 0, [], 0, 0, None
     for symbol in universe:
@@ -190,7 +183,7 @@ def refresh_earnings_cache(
             stopped = "budget"  # every fetch gets its full timeout: the rest on the next run
             break
         try:
-            dates = iso_dates(_bounded(functools.partial(fetch, symbol), FETCH_TIMEOUT_SECONDS))
+            dates = iso_dates(_bounded(functools.partial(provider, symbol), FETCH_TIMEOUT_SECONDS))
             records[symbol] = _merged(record, dates, today)
             fetched, streak = fetched + 1, 0
         except Exception as exc:  # noqa: BLE001 - kept the old dates; tried again tomorrow
@@ -225,12 +218,12 @@ def refresh_earnings_cache(
 
 
 def _merged(record: dict[str, Any], dates: list[str], today: str) -> dict[str, Any]:
-    """A fetched symbol's record: the upcoming dates, and its last report (Yahoo's past date,
+    """A fetched symbol's record: the upcoming dates, and its last report (the source's past date,
     or a date this cache listed that has passed since).
 
-    No dates for a symbol whose listed report is still ahead is no news (yfinance answers an
+    No dates for a symbol whose listed report is still ahead is no news (a source may answer an
     HTTP error with an empty calendar): the old dates stay, with their own ``fetched_on``, so
-    they age out as stale after ``event_risk.MAX_AGE_DAYS`` if Yahoo keeps answering empty."""
+    they age out as stale after ``event_risk.MAX_AGE_DAYS`` if the source keeps answering empty."""
 
     ahead = [d for d in record.get("upcoming") or [] if isinstance(d, str) and d >= today]
     if not dates and ahead and record.get("fetched_on"):
@@ -250,8 +243,8 @@ def _merged(record: dict[str, Any], dates: list[str], today: str) -> dict[str, A
 
 
 def _bounded(fn: Any, timeout: float) -> Any:
-    """``fn()`` on a daemon thread; TimeoutError if it overruns (the thread is abandoned, as
-    ``yfinance_loader._call_with_timeout`` does, so a stalled socket never holds the tick)."""
+    """``fn()`` on a daemon thread; TimeoutError if it overruns (the thread is abandoned, so a
+    stalled socket never holds the tick)."""
 
     box: dict[str, Any] = {}
 

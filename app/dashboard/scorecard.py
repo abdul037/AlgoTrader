@@ -11,11 +11,8 @@ Real-money figures, so both routes need ``?key=`` equal to the ``SCORECARD_TOKEN
 (constant-time compare). Without a token configured both routes answer 404: off by default.
 Read-only: no route here changes anything.
 
-``GET /scorecard/fund-trend`` (2026-12-11) is research behind the same key: the fund
-trend-following study of app/research/fund_trend.py, computed on request in this process from
-Yahoo daily history. It reads and writes no database and nothing reads its answer.
-``GET /scorecard/turn-of-month`` and ``GET /scorecard/earnings-drift`` are the same kind of
-thing for candidates 4 and 3 (app/research/turn_of_month.py, app/research/earnings_drift.py).
+The routes of candidates 2, 3 and 4 (fund trend, earnings drift, turn of the month) closed on
+2027-01-01: they read Yahoo, and their studies are finished (app/research/ keeps the calculations).
 ``GET /scorecard/minute-prices`` (2026-12-27) hands out one past month of SPY's or QQQ's minute prices for
 candidate 14, whose study runs outside the bot (app/research/minute_prices.py).
 """
@@ -50,20 +47,7 @@ _SQL_EXPR = re.compile(r'const SQL = ((?:"(?:[^"\\]|\\.)*"\s*\+?\s*)+);')
 _JS_STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
 _cache_lock = threading.Lock()
 _cache: dict[str, Any] = {"at": 0.0, "body": None}
-FUND_PRICES_SECONDS = 6 * 3600.0
-_fund_lock = threading.Lock()
-_fund_prices: dict[str, Any] = {"at": 0.0, "daily": None}
-_spy_prices: dict[str, Any] = {"at": 0.0, "daily": None}
-EARNINGS_FETCH_SECONDS = 150.0
-EARNINGS_FAILURE_STREAK = 3
-EARNINGS_PAUSE_SECONDS = 1.0
-EARNINGS_STUDY_SECONDS = 24 * 3600.0  # the study does not answer from a set older than this
-_earnings_lock = threading.Lock()
 _minutes_lock = threading.Lock()
-_earnings_data: dict[str, Any] = {
-    "began": 0.0, "at": 0.0, "as_of": None, "universe": [], "prices": {}, "reports": {}, "failed": {}, "pending": [],
-    "sealed": False,
-}
 
 
 @lru_cache(maxsize=1)
@@ -146,42 +130,6 @@ def scorecard_review(request: Request, key: str = "") -> JSONResponse:
     return JSONResponse(body, headers={"Cache-Control": "no-store"})
 
 
-@router.get("/scorecard/fund-trend", include_in_schema=False)
-def scorecard_fund_trend(request: Request, key: str = "", held_back: str = "", refresh: str = "") -> JSONResponse:
-    """Research only (roadmap stage 3, candidate 2): the fund trend-following study. Computed
-    here on request, off the scheduler and the trading tick, from the ten funds' daily history
-    (fetched from Yahoo and kept in memory for ``FUND_PRICES_SECONDS``; ``refresh=1`` fetches
-    again). No database, no stored state, no setting. The held-back period's figures come only
-    with ``held_back=1``."""
-
-    allowed = _authorized(request, key)
-    if allowed is None:
-        return JSONResponse({"error": "not found"}, status_code=404)
-    if not allowed:
-        return JSONResponse({"error": "forbidden"}, status_code=403)
-    try:
-        from app.research.fund_trend import fetch_daily, study
-        from app.utils.time import utc_now
-
-        with _fund_lock:
-            stale = time.monotonic() - _fund_prices["at"] >= FUND_PRICES_SECONDS
-            if refresh == "1" or stale or _fund_prices["daily"] is None:
-                _fund_prices.update(daily=fetch_daily(_fund_loader()), at=time.monotonic())
-            daily = _fund_prices["daily"]
-        if held_back == "1":  # the held-back period is meant to be read once: leave a trace
-            logger.info("fund_trend held-back period read")
-        body = {"d": study(daily, now=utc_now(), include_held_back=held_back == "1")}
-        return JSONResponse(body, headers={"Cache-Control": "no-store"})
-    except Exception as exc:  # noqa: BLE001 - research: a failure says so and changes nothing
-        return JSONResponse({"error": f"{type(exc).__name__}: {exc}"[:300]}, status_code=502)
-
-
-def _fund_loader() -> Any:
-    from app.data.yfinance_loader import load_yfinance_history
-
-    return load_yfinance_history
-
-
 def _refused(request: Request, key: str) -> JSONResponse | None:
     allowed = _authorized(request, key)
     if allowed is None:
@@ -220,174 +168,6 @@ def scorecard_minute_prices(request: Request, key: str = "", symbol: str = "", m
     finally:
         _minutes_lock.release()
     return PlainTextResponse(frame.to_csv(index=False), media_type="text/csv", headers={"Cache-Control": "no-store"})
-
-
-@router.get("/scorecard/turn-of-month", include_in_schema=False)
-def scorecard_turn_of_month(request: Request, key: str = "", held_back: str = "", refresh: str = "") -> JSONResponse:
-    """Research only (roadmap stage 3, candidate 4): the turn-of-the-month study on SPY
-    (app/research/turn_of_month.py). As the fund study: computed on request in this thread from
-    Yahoo daily history kept in memory, no database, no stored state; the held-back period's
-    figures only with ``held_back=1``."""
-
-    refused = _refused(request, key)
-    if refused is not None:
-        return refused
-    try:
-        from app.research.turn_of_month import SYMBOL, study
-        from app.utils.time import utc_now
-
-        with _fund_lock:
-            stale = time.monotonic() - _spy_prices["at"] >= FUND_PRICES_SECONDS
-            if refresh == "1" or stale or _spy_prices["daily"] is None:
-                daily = _fund_loader()(SYMBOL, period="max", interval="1d", auto_adjust=True)
-                _spy_prices.update(daily=daily, at=time.monotonic())
-            daily = _spy_prices["daily"]
-        if held_back == "1":
-            logger.info("turn_of_month held-back period read")
-        body = {"d": study(daily, now=utc_now(), include_held_back=held_back == "1")}
-        return JSONResponse(body, headers={"Cache-Control": "no-store"})
-    except Exception as exc:  # noqa: BLE001 - research: a failure says so and changes nothing
-        return JSONResponse({"error": f"{type(exc).__name__}: {exc}"[:300]}, status_code=502)
-
-
-@router.get("/scorecard/earnings-drift", include_in_schema=False)
-def scorecard_earnings_drift(
-    request: Request, key: str = "", probe: str = "", seal: str = "", held_back: str = "", reset: str = ""
-) -> JSONResponse:
-    """Research only (roadmap stage 3, candidate 3): the event study of the drift after an
-    earnings surprise (app/research/earnings_drift.py), on the bot's own universe.
-
-    Three steps, so that every figure is read from one fixed set of stocks:
-
-    * ``probe=1`` gathers what is still missing from Yahoo within a time budget, keeps it in
-      memory and answers with what the source gives, in counts and dates only. It is the only
-      call that fetches, and it may be needed several times.
-    * ``seal=1`` closes the set once every stock has been tried (a stock that failed is then
-      left out for good). Nothing is fetched or changed after it.
-    * without either, the study is computed from the sealed set, and only from a sealed set:
-      the test period first, the held-back period with ``held_back=1``.
-
-    ``reset=1`` drops everything, for a new gathering. No database, no stored state."""
-
-    refused = _refused(request, key)
-    if refused is not None:
-        return refused
-    try:
-        from app.research import earnings_drift
-
-        data = _earnings_data
-        with _earnings_lock:
-            if reset == "1":
-                _earnings_reset()
-                logger.info("earnings_drift set reset")
-                return JSONResponse({"d": {"reset": True}}, headers={"Cache-Control": "no-store"})
-            if probe == "1" and not data["sealed"]:
-                _earnings_fetch(request.app.state.settings)
-            if seal == "1" and not data["sealed"]:
-                if earnings_drift.BENCHMARK not in data["prices"] or data["pending"]:
-                    return _conflict(f"not sealed: {len(data['pending'])} stocks not tried yet, or no SPY prices")
-                data.update(sealed=True, at=time.monotonic())
-                logger.info("earnings_drift set sealed: %d stocks, %d failed", len(data["reports"]), len(data["failed"]))
-            wants_study = probe != "1" and seal != "1"
-            if wants_study and not data["sealed"]:
-                return _conflict("the set is not sealed: probe until nothing is pending, then seal")
-            if wants_study and time.monotonic() - data["at"] >= EARNINGS_STUDY_SECONDS:
-                return _conflict("the sealed set is a day old: reset and gather again")
-            prices, reports, failed = dict(data["prices"]), dict(data["reports"]), dict(data["failed"])
-            as_of = data["as_of"]
-            extra = {"universe": list(data["universe"]), "pending": list(data["pending"]), "sealed": data["sealed"]}
-        if wants_study:
-            body = earnings_drift.study(prices, reports, failed, now=as_of, include_held_back=held_back == "1")
-            if held_back == "1":  # the held-back period is meant to be read once: leave a trace
-                logger.info("earnings_drift held-back period read")
-        elif earnings_drift.BENCHMARK not in prices:
-            body = {"research_only": True, "probe": True, "symbols": {}, "failed": dict(sorted(failed.items())),
-                    "note": "SPY's prices have not been fetched yet: nothing can be counted"}
-        else:
-            body = earnings_drift.coverage(prices, reports, failed, as_of)
-        return JSONResponse({"d": {**body, **extra}}, headers={"Cache-Control": "no-store"})
-    except Exception as exc:  # noqa: BLE001 - research: a failure says so and changes nothing
-        return JSONResponse({"error": f"{type(exc).__name__}: {exc}"[:300]}, status_code=502)
-
-
-def _conflict(message: str) -> JSONResponse:
-    return JSONResponse({"error": message}, status_code=409)
-
-
-def _earnings_loader() -> Any:
-    from app.data.yfinance_loader import load_yfinance_earnings
-
-    return load_yfinance_earnings
-
-
-def _earnings_reset() -> None:
-    _earnings_data.update(
-        began=0.0, at=0.0, as_of=None, universe=[], prices={}, reports={}, failed={}, pending=[], sealed=False
-    )
-
-
-def _clear_library_cache() -> None:
-    """yfinance keeps every answer that is not a rate-limit one, an error page included, and
-    serves it again without asking Yahoo. Emptied before a gathering so that a stock tried
-    again is really asked for again. Best effort: the cache is the library's own."""
-
-    try:
-        from yfinance.data import YfData
-
-        YfData.cache_get.cache_clear()
-    except Exception:  # noqa: BLE001 - another version of the library: the retry may be served from its cache
-        logger.info("earnings_drift: the library's answer cache could not be emptied")
-
-
-def _earnings_fetch(settings: Any) -> None:
-    """Gather what is not in memory yet: SPY's prices and each universe stock's prices and
-    earnings history (one share class a company, no funds). Called with ``_earnings_lock`` held,
-    never on a sealed set.
-
-    Bounded: a call starts no stock after ``EARNINGS_FETCH_SECONDS`` (so it ends within that
-    plus one stock's two timeouts), and stops after ``EARNINGS_FAILURE_STREAK`` failures in a
-    row of any kind: Yahoo throttles cloud addresses, and it does not always say so (a refused
-    price request comes back as "no data", a refused page as "no earnings dates"). Stocks not
-    tried yet come before the ones that failed, so a run of failing stocks cannot starve the
-    rest. One second between stocks. What is gathered is one set as of the moment the
-    gathering began (``as_of``); an unsealed set older than ``FUND_PRICES_SECONDS`` is dropped
-    and begun again."""
-
-    from app.research.earnings_drift import BENCHMARK, one_class_a_company
-    from app.universe import resolve_universe
-    from app.utils.time import utc_now
-    from app.workflow.earnings_calendar import reports_earnings
-
-    data = _earnings_data
-    if not data["universe"] or time.monotonic() - data["began"] >= FUND_PRICES_SECONDS:
-        stocks = one_class_a_company([s.upper() for s in resolve_universe(settings) if reports_earnings(s)])
-        _earnings_reset()
-        data.update(began=time.monotonic(), as_of=utc_now(), universe=stocks, pending=[BENCHMARK, *stocks])
-    _clear_library_cache()
-    prices, earnings = _fund_loader(), _earnings_loader()
-    wanted = [symbol for symbol in [BENCHMARK, *data["universe"]]
-              if symbol not in data["prices"] or (symbol != BENCHMARK and symbol not in data["reports"])]
-    wanted.sort(key=lambda symbol: symbol in data["failed"])  # stable: the untried first
-    started, streak, pending = time.monotonic(), 0, []
-    for symbol in wanted:
-        if streak >= EARNINGS_FAILURE_STREAK or time.monotonic() - started >= EARNINGS_FETCH_SECONDS:
-            if symbol not in data["failed"]:
-                pending.append(symbol)
-            continue
-        try:
-            if symbol not in data["prices"]:
-                frame = prices(symbol.replace(".", "-"), period="max", interval="1d", auto_adjust=True)
-                data["prices"][symbol] = frame[["timestamp", "close"]].copy()
-            if symbol != BENCHMARK and symbol not in data["reports"]:
-                data["reports"][symbol] = earnings(symbol, limit=100)
-            data["failed"].pop(symbol, None)
-            streak = 0
-        except Exception as exc:  # noqa: BLE001 - one stock's failure is recorded, not fatal
-            data["failed"][symbol] = f"{type(exc).__name__}: {exc}"[:160]
-            streak += 1
-        data["pending"] = [name for name in data["pending"] if name != symbol]
-        time.sleep(EARNINGS_PAUSE_SECONDS)
-    data.update(pending=pending, at=time.monotonic())
 
 
 def _with_trial(data: Any, request: Request) -> Any:

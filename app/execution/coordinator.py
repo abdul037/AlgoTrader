@@ -176,7 +176,27 @@ class ExecutionCoordinator:
 
         timeframe = record.timeframe or _proposal_timeframe(proposal) or "1d"
         quote_provider = broker_name if broker_name in {"alpaca", "etoro"} else None
-        quote = self.market_data.get_quote(proposal.order.symbol, timeframe=timeframe, provider=quote_provider, force_refresh=True)
+        try:
+            quote = self.market_data.get_quote(
+                proposal.order.symbol, timeframe=timeframe, provider=quote_provider, force_refresh=True
+            )
+        except Exception as exc:  # noqa: BLE001 - no price, no trade; the other orders go on
+            record.status = ExecutionQueueStatus.BLOCKED
+            record.ready_for_execution = False
+            record.validation_reason = "quote_unavailable"
+            record.updated_at = utc_now().isoformat()
+            self.queue.update(record)
+            self.logs.log(
+                "execution_queue_blocked",
+                {
+                    "queue_id": record.id,
+                    "proposal_id": proposal.id,
+                    "symbol": proposal.order.symbol,
+                    "reason": record.validation_reason,
+                    "error": str(exc)[:300],
+                },
+            )
+            return record
         quote_price, quote_drift_bps = quote_entry_drift(quote, proposal.order.proposed_price)
         validation_reasons = [
             *automation_blockers,

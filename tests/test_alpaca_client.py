@@ -221,6 +221,44 @@ def test_get_bars_translates_timeframe_strings_to_alpaca_timeframes(monkeypatch)
     assert bars.iloc[-1]["close"] == 102.0
 
 
+def test_weekly_bars_are_alpacas_daily_ones_by_new_york_week_and_adjusted_for_splits(monkeypatch):
+    """Until 2027-01-01 a weekly request was refused here and Yahoo answered it."""
+
+    client, _, data = _client(monkeypatch)
+    days = pd.DatetimeIndex(
+        ["2026-10-22", "2026-10-23", "2026-10-26", "2026-10-30", "2026-11-02", "2026-11-03"], tz="America/New_York"
+    )  # Thu, Fri | Mon, Fri | Mon, Tue (the week in progress; the clocks went back on 1 Nov)
+    daily = pd.DataFrame(
+        {
+            "open": [10.0, 11.0, 12.0, 13.0, 14.0, 15.0], "high": [20.0, 25.0, 22.0, 23.0, 24.0, 26.0],
+            "low": [9.0, 8.0, 7.0, 6.0, 5.0, 5.5], "close": [10.5, 11.5, 12.5, 13.5, 14.5, 15.5],
+            "volume": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0], "vwap": [10.0] * 6,
+        },
+        index=pd.MultiIndex.from_product([["AAPL"], days.tz_convert("UTC")], names=["symbol", "timestamp"]),
+    )
+    asked = []
+    monkeypatch.setattr(data, "get_stock_bars", lambda request: asked.append(request) or SimpleNamespace(df=daily))
+
+    weeks = client.get_bars(
+        "aapl", timeframe="1w", start=datetime(2026, 10, 22, 15, 30, tzinfo=UTC), end=datetime(2026, 11, 3, 15, tzinfo=UTC)
+    )
+
+    assert [stamp.tz_convert("America/New_York").strftime("%a %Y-%m-%d %H:%M") for stamp in weeks["timestamp"]] == [
+        "Mon 2026-10-19 00:00", "Mon 2026-10-26 00:00", "Mon 2026-11-02 00:00"
+    ]
+    assert weeks[["open", "high", "low", "close", "volume"]].values.tolist() == [
+        [10.0, 25.0, 8.0, 11.5, 3.0], [12.0, 23.0, 6.0, 13.5, 7.0], [14.0, 26.0, 5.0, 15.5, 11.0]
+    ]
+    (request,) = asked
+    assert request.timeframe.unit == TimeFrameUnit.Day and request.adjustment.value == "split"
+    assert request.start.replace(tzinfo=UTC) == datetime(2026, 10, 19, tzinfo=UTC)  # the whole first week
+    # A daily request is sent as before: no adjustment asked for.
+    client.get_bars("AAPL", timeframe="1d", start=datetime(2026, 10, 22, tzinfo=UTC), end=datetime(2026, 11, 3, tzinfo=UTC))
+    assert asked[-1].adjustment is None and "adjustment" not in asked[-1].to_request_fields()
+    monkeypatch.setattr(data, "get_stock_bars", lambda request: SimpleNamespace(df=pd.DataFrame()))
+    assert client.get_bars("AAPL", timeframe="1w", start=datetime(2026, 10, 22, tzinfo=UTC), end=datetime(2026, 11, 3, tzinfo=UTC)).empty
+
+
 def test_submit_order_forwards_client_order_id_to_alpaca(monkeypatch):
     client, trading, _ = _client(monkeypatch)
 

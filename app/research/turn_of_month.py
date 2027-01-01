@@ -19,7 +19,7 @@ Fixed in OPS_LOG on 2026-12-11 before any outcome was seen, and implemented exac
   on month-end values is smaller than SPY's.
 
 It decides nothing and touches no database: ``study`` is a pure function of the prices it is
-given, called only by the read-only route ``GET /scorecard/turn-of-month``.
+given. It is finished; its route on the scorecard closed on 2027-01-01, as it read Yahoo.
 """
 
 from __future__ import annotations
