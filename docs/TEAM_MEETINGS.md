@@ -110,7 +110,7 @@ The goal is $1,300 by 2027-12-27. The odds of each choice are in OPS_LOG, 2026-1
   Each of you: what would have to change for the search to be worth going on with until 02-26?
 - **ANSWERED 12-29, no: the Nasdaq idea (candidate 14, QQQ 1x) on practice money.** Too few trades by 02-26 to tell gain from luck; about $10 a year at a
   size that fits the -$20 stop (OPS_LOG). Settled the same day by a public test: 2010 to 2017 lost after costs.
-- **Prices looked for on 12-29, this week's one look:** nothing free opens a test. Next look: the week of 01-04.
+- **Prices looked for on 12-29, this week's one look:** nothing free opens a test. The look for the week of 01-04 was done on 01-01: nothing opens a test. Next: the week of 01-11.
 
 ## Progress and plan, 2026-12-27 evening (operator: "what are their work progress now and what's the ahead plan with actions and impact")
 

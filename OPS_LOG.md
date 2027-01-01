@@ -37,6 +37,19 @@ without explicit operator sign-off recorded here.
   (`extension_blockers`, rule 4, since 10-18), so none of those entries can reach real money, read or unread. Sami's report and the chair's question to the operator were wrong
   that one could. All ten real trades so far were daily. No change to the live bot and no restart; a test over all intraday timeframes pins it (`35d5668` on
   `claude/wip-spy-id-no-yahoo`, goes live with the next deploy; it fails if the daily-only rule is taken out). If intraday copies are ever allowed, an unread check must refuse them.
+- **Next week's look for prices and leverage ideas, done today (operator: "start Ravi and Omar's price search now, not Monday"): nothing that opens a test.** Each worked alone;
+  no price file was downloaded, no account opened, nothing traded. Notes in the session's scratchpad. The chances are their own guesses.
+  - **Ravi (prices).** Fed H.10 exchange rates are public domain, but a noon rate is not a price one can trade at. BIS: rates only. Cboe's terms forbid storing. EIA refused the reader;
+    ECB's data portal and the CFTC bar Anthropic's crawlers (one CFTC page was read before that was noticed). No free minute prices before 2016. New: daily prices of S&P 500 companies since
+    2016, failed ones included, look possible from Alpaca by asking with the old ticker and a free (MIT) member list; reported by others, not tried. A rule on them would need 9% and 12% a
+    year after costs in the two periods: 1% to 2% for any one rule. Shares dropped from the index, the natural idea there, have not beaten the index over the same ten years.
+  - **Omar (ideas), eToro's costs first.** Out on cost: pairs, dividend capture. Left with 1% to 3% each: euro and gold over weeks, oil, foreign indexes within the day, lock-up shorts, and two
+    new ones, selling the euro in London's morning and holding gold in Asian hours. Nearest is the euro by the clock: 0.018% a day on average 2003-26 against a cost of 0.011%; about $9 a
+    year on $500 if it holds, under $1 expected, and a true one of that size passes the two-period rule about 1 time in 12. Not put to a test.
+  - **Earnings dates:** no free source without an account or an email address was found. Still open before single stocks are bought under the leverage trial.
+  - **Count unchanged:** 14 tested, none passed. This was the look for the week of 01-04; the next is the week of 01-11.
+  - **To settle (Ravi, read by the chair in the saved copy of Alpaca's market data agreement of 2026-10-19, section on restrictions):** market data may not be given to an AI tool "that may
+    retain, train on or use" it for its own purposes. Whether that agreement covers the operator's account is not known. Until then raw price series stay out of the chat and agent briefs.
 
 ## 2026-12-31 (Thu)
 
