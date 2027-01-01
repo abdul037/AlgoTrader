@@ -26,12 +26,15 @@ from app.broker.etoro_live_mirror import (
 )
 from app.broker.etoro_live_room import ROOM_REASONS, room_verdict
 from app.performance.strategy_evidence import EVIDENCE_STREAK_MAX_GAP_HOURS, VERDICTS_KEY
+from app.risk.market_direction import INTRADAY_TIMEFRAMES
 from tests.test_etoro_live_mirror import (
     COPYABLE_METADATA,
     _Client,
     _mirror,
+    _PaperLedger,
     _proposal,
     _run,
+    _state,
     verdicts_cache,
 )
 from tests.test_etoro_live_room import _live, _order
@@ -274,6 +277,25 @@ def test_missing_extension_inputs_block(tmp_path) -> None:
     assert extension_blockers(COPYABLE_METADATA["entry_extension"], None) == [
         "etoro_live_extension_unknown"
     ]
+
+
+@pytest.mark.parametrize("timeframe", sorted(INTRADAY_TIMEFRAMES))
+@pytest.mark.parametrize("measured_on", ["1d", None])
+def test_no_entry_the_market_direction_check_covers_is_ever_copied(tmp_path, timeframe, measured_on) -> None:
+    """Operator 2027-01-01 ("Skip those copies"): no real-money copy when the market's direction
+    could not be read. The check covers intraday entries only and those are never copied at all, even
+    with every other rule met. If intraday copies are ever allowed, an unread check must refuse them."""
+
+    client = _Client()
+    service, _ = _mirror(
+        tmp_path,
+        client=client,
+        state=_state(passing=(f"momentum_breakout:{timeframe}",)),
+        paper_trades=_PaperLedger(timeframe=timeframe),
+    )
+    proposal = _proposal(timeframe=timeframe, metadata=_ext(timeframe=measured_on or timeframe))
+    assert _reasons(service, proposal) == ["etoro_live_extension_unknown"]  # this rule alone
+    assert _run(service, proposal) is None and client.orders == []
 
 
 # -- inputs: the order's metadata (scan proposals carry no signal) ------------------------

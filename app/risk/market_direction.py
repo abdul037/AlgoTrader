@@ -9,7 +9,9 @@ the prior session's close.
 
 Daily/weekly (swing) entries are exempt: some of them buy dips on purpose.
 Missing or stale benchmark data never blocks (logged instead); the other risk
-gates still apply.
+gates still apply. That is for practice trades: the entries this covers are never
+copied to eToro (daily signals only). Should intraday copies ever be allowed, an
+unread check must refuse the copy (operator 2027-01-01).
 
 Paper shorts (2026-11-16): the mirror image for a new intraday short (a SELL entry): blocked
 while the same benchmarks are both ABOVE today's session VWAP and UP at least
